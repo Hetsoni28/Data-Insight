@@ -2,20 +2,22 @@
 
 import uuid
 from collections.abc import AsyncGenerator
+from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, Header, Request
 from jose import JWTError, jwt
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import Row, and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.exceptions import TenantMovingException, UnauthorizedException
 from app.core.security import hash_token
 from app.db.redis import get_redis_pool
-from app.db.router import load_route
+from app.db.router import load_route, route_columns, route_from_row
 from app.db.session import AsyncSessionLocal as SharedAsyncSessionLocal
-from app.db.session import current_route
+from app.db.session import TenantRoute, current_route
+from app.models.tenant import Tenant
 from app.models.user import User
 from app.models.user_session import UserSession
 from app.repositories.user import UserRepository
@@ -69,8 +71,20 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 # ─── Current User ─────────────────────────────────────────────────────────────
+# "Last active" of a device is saved at most this often, not on every request
+ACTIVITY_INTERVAL = timedelta(minutes=1)
+
+
 async def authenticate_token(db: AsyncSession, token: str) -> tuple[User, UserSession | None]:
-    """The user of an access token, and the device session it belongs to.
+    """The user of an access token, and the device session it belongs to."""
+    user, device_session, _ = await _load_identity(db, token)
+    return user, device_session
+
+
+async def _load_identity(db: AsyncSession, token: str) -> tuple[User, UserSession | None, Row]:
+    """The user, the device session and where the organization's content is.
+
+    This runs on every request, so everything is read with one query.
 
     Raises UnauthorizedException when the token is not valid (anymore). Used for
     normal requests and for the live-update connection.
@@ -84,13 +98,27 @@ async def authenticate_token(db: AsyncSession, token: str) -> tuple[User, UserSe
             raise UnauthorizedException("Invalid token payload.")
         if token_type != "access":
             raise UnauthorizedException("Invalid token type for API access.")
-    except JWTError:
+        user_uuid = uuid.UUID(user_id)
+        session_id = uuid.UUID(payload["sid"]) if payload.get("sid") else None
+    except (JWTError, ValueError):
         raise UnauthorizedException("Token is invalid or has expired.")
 
-    user_repo = UserRepository(db)
-    user = await user_repo.get_by_id(user_id)
-    if not user:
+    this_session = (
+        UserSession.id == session_id
+        if session_id
+        else UserSession.token_hash == hash_token(token)
+    )
+    row = (
+        await db.execute(
+            select(User, UserSession, *route_columns())
+            .outerjoin(UserSession, and_(UserSession.user_id == User.id, this_session))
+            .outerjoin(Tenant, Tenant.id == User.tenant_id)
+            .where(User.id == user_uuid),
+        )
+    ).first()
+    if not row:
         raise UnauthorizedException("User not found.")
+    user, existing_session = row.User, row.UserSession
     if not user.is_active:
         raise UnauthorizedException("Your account has been deactivated.")
 
@@ -102,8 +130,6 @@ async def authenticate_token(db: AsyncSession, token: str) -> tuple[User, UserSe
 
     # Check brute-force account lockout
     if getattr(user, "locked_until", None):
-        from datetime import datetime, timezone
-
         now_utc = datetime.now(timezone.utc)
         if user.locked_until > now_utc:
             remaining_mins = max(
@@ -114,25 +140,14 @@ async def authenticate_token(db: AsyncSession, token: str) -> tuple[User, UserSe
             )
 
     # Reject devices that were signed out
-    session_id = payload.get("sid")
-    if session_id:
-        existing_session = await db.get(UserSession, uuid.UUID(session_id))
-        revoked = not existing_session or not existing_session.is_active
-    else:
-        existing_session = (
-            await db.execute(
-                select(UserSession).where(UserSession.token_hash == hash_token(token)),
-            )
-        ).scalar_one_or_none()
-        revoked = bool(existing_session) and not existing_session.is_active
+    revoked = not existing_session.is_active if existing_session else bool(session_id)
     if revoked:
         raise UnauthorizedException("Session was signed out. Please log in again.")
-    return user, existing_session
+    return user, existing_session, row
 
 
-async def _use_tenant_database(request: Request, db: AsyncSession, user: User) -> None:
+def _use_route(request: Request, route: TenantRoute | None) -> None:
     """Send the content queries of this request to the organization's own database."""
-    route = await load_route(db, user.tenant_id)
     if route and route.read_only and is_data_path(request.url.path):
         raise TenantMovingException()
     current_route.set(route)
@@ -152,24 +167,27 @@ async def get_current_user(
         if not user or not user.is_active or user.tenant_id != api_key.tenant_id:
             raise UnauthorizedException("This API key is not valid.")
         request.state.session_id = None
-        await _use_tenant_database(request, db, user)
+        _use_route(request, await load_route(db, user.tenant_id))
         return user
 
     if not authorization or not authorization.startswith("Bearer "):
         raise UnauthorizedException("No authentication token provided.")
 
     token = authorization.removeprefix("Bearer ").strip()
-    user, existing_session = await authenticate_token(db, token)
+    user, existing_session, row = await _load_identity(db, token)
     request.state.session_id = existing_session.id if existing_session else None
 
     # Record or touch real active user session
     try:
-        from datetime import datetime, timedelta, timezone
-
         now = datetime.now(timezone.utc)
 
         if existing_session:
-            existing_session.last_active_at = now
+            last_active = existing_session.last_active_at
+            if last_active.tzinfo is None:
+                last_active = last_active.replace(tzinfo=timezone.utc)
+            if now - last_active >= ACTIVITY_INTERVAL:
+                existing_session.last_active_at = now
+                await db.commit()
         else:
             user_agent = request.headers.get("user-agent", "")
             client_ip = request.headers.get(
@@ -223,12 +241,12 @@ async def get_current_user(
             )
             db.add(new_session)
             request.state.session_id = new_session.id
-        await db.commit()
+            await db.commit()
     except Exception as _exc:
         from loguru import logger
         logger.debug(f"[deps] Non-critical session tracking error (user still authenticated): {_exc}")
 
-    await _use_tenant_database(request, db, user)
+    _use_route(request, await route_from_row(user.tenant_id, row) if user.tenant_id else None)
     return user
 
 

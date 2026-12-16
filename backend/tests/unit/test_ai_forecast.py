@@ -10,6 +10,7 @@ async def test_ai_forecast_endpoint():
     mock_user = MagicMock()
     mock_user.id = "user-123"
     mock_user.tenant_id = "tenant-123"
+    mock_user.permissions = ["DATASET_ANALYZE"]
     
     app.dependency_overrides[get_current_active_tenant_user] = lambda: mock_user
 

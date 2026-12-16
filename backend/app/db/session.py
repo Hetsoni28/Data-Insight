@@ -1,9 +1,12 @@
 # app/db/session.py
 import sys
+import time
 import uuid
 from contextvars import ContextVar
 from dataclasses import dataclass
 
+from sqlalchemy import event
+from sqlalchemy.exc import DisconnectionError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -23,20 +26,49 @@ from app.db.content import is_content, tables_in
 # "Future attached to a different loop" errors when connections are reused.
 is_celery = "celery" in sys.argv[0]
 
-engine_kwargs = {
-    "echo": (settings.APP_ENV == "development"),
-    "pool_pre_ping": True,
-}
+engine_kwargs = {"echo": settings.DB_ECHO}
 
 _is_sqlite = "sqlite" in str(settings.DATABASE_URL).lower()
 
 if is_celery or _is_sqlite:
     engine_kwargs["poolclass"] = NullPool
 else:
-    engine_kwargs["pool_size"] = 3
-    engine_kwargs["max_overflow"] = 2
+    engine_kwargs["pool_size"] = settings.DB_POOL_SIZE
+    engine_kwargs["max_overflow"] = 0
+    engine_kwargs["pool_use_lifo"] = True  # prefers connections that are in use already
 
 engine = create_async_engine(settings.DATABASE_URL, **engine_kwargs)
+
+# A connection that was not used for this long is tested before it is used again
+IDLE_SECONDS = 30
+
+
+def check_idle_connections(target: AsyncEngine) -> None:
+    """Like pool_pre_ping, but only for connections that were idle for a while.
+
+    The test takes three round trips to the database. Before every request that is
+    a noticeable delay when the database is in another region.
+    """
+    pool_engine = target.sync_engine
+
+    @event.listens_for(pool_engine, "checkin")
+    def remember_time(_connection, record):
+        record.info["idle_since"] = time.monotonic()
+
+    @event.listens_for(pool_engine, "checkout")
+    def test_connection(connection, record, _proxy):
+        idle_since = record.info.get("idle_since")
+        if idle_since is None or time.monotonic() - idle_since < IDLE_SECONDS:
+            return
+        try:
+            pool_engine.dialect.do_ping(connection)
+        except Exception as exc:
+            # The pool opens a new connection instead
+            raise DisconnectionError("The idle connection was closed.") from exc
+
+
+if "pool_size" in engine_kwargs:
+    check_idle_connections(engine)
 
 
 # ─── Dedicated Databases ──────────────────────────────────────────────────────

@@ -5,7 +5,7 @@ from app.models.tenant import Tenant
 from app.models.user import User
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.main import app
-from app.api.deps import get_current_active_tenant_user
+from app.api.deps import get_current_user
 
 @pytest.mark.asyncio
 async def test_get_tenant_profile(client: AsyncClient, test_db: AsyncSession):
@@ -15,7 +15,7 @@ async def test_get_tenant_profile(client: AsyncClient, test_db: AsyncSession):
     test_db.add(user)
     await test_db.commit()
 
-    app.dependency_overrides[get_current_active_tenant_user] = lambda: user
+    app.dependency_overrides[get_current_user] = lambda: user
 
     response = await client.get("/api/v1/tenant-settings/profile")
     assert response.status_code == 200
@@ -32,7 +32,7 @@ async def test_update_tenant_profile(client: AsyncClient, test_db: AsyncSession)
     test_db.add(user)
     await test_db.commit()
 
-    app.dependency_overrides[get_current_active_tenant_user] = lambda: user
+    app.dependency_overrides[get_current_user] = lambda: user
 
     payload = {
         "name": "Updated Org Name",
@@ -54,7 +54,7 @@ async def test_get_tenant_branding(client: AsyncClient, test_db: AsyncSession):
     test_db.add(user)
     await test_db.commit()
 
-    app.dependency_overrides[get_current_active_tenant_user] = lambda: user
+    app.dependency_overrides[get_current_user] = lambda: user
 
     response = await client.get("/api/v1/tenant-settings/branding")
     assert response.status_code == 200
@@ -71,7 +71,7 @@ async def test_update_tenant_branding(client: AsyncClient, test_db: AsyncSession
     test_db.add(user)
     await test_db.commit()
 
-    app.dependency_overrides[get_current_active_tenant_user] = lambda: user
+    app.dependency_overrides[get_current_user] = lambda: user
 
     payload = {
         "logo_url": "https://example.com/logo.png",

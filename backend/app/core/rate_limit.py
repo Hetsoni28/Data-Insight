@@ -10,4 +10,6 @@ limiter = Limiter(
     key_func=get_remote_address,
     default_limits=["200/minute"],
     storage_uri=settings.REDIS_URL,
+    storage_options={"socket_connect_timeout": 1},
+    in_memory_fallback_enabled=True,  # keeps limiting when Redis is not available
 )

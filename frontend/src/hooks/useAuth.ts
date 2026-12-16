@@ -4,6 +4,9 @@ import api from "@/lib/api"
 import { useAuthStore } from "@/store/authStore"
 import type { User } from "@/types"
 
+// The last token that any component has seen
+let lastToken: string | null = null
+
 /**
  * Fetches the currently authenticated user from the backend.
  * Uses TanStack Query for caching, deduping, and automatic retries.
@@ -17,13 +20,14 @@ export function useAuth() {
   const queryClient = useQueryClient()
 
   // Whenever the stored JWT changes, bust the cached /auth/me response so that
-  // the next call gets a fresh user with the updated tenant_id + role.
+  // the next call gets a fresh user with the updated tenant_id + role. Many components
+  // use this hook, so opening one of them must not count as a change.
   useEffect(() => {
-    if (token) {
-      queryClient.invalidateQueries({ queryKey: ["auth", "me"] })
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token])
+    if (!token || token === lastToken) return
+    const changed = lastToken !== null
+    lastToken = token
+    if (changed) queryClient.invalidateQueries({ queryKey: ["auth", "me"] })
+  }, [token, queryClient])
 
   return useQuery({
     queryKey: ["auth", "me"],

@@ -8,7 +8,7 @@ from app.models.user import User
 from app.models.invoice import Invoice, InvoiceStatus
 from app.models.billing_activity import BillingActivity
 from app.main import app
-from app.api.deps import get_current_active_tenant_user
+from app.api.deps import get_current_user
 from app.core.security import get_password_hash
 
 pytestmark = pytest.mark.asyncio
@@ -35,7 +35,7 @@ async def create_test_tenant_and_user(test_db: AsyncSession, suffix: str):
 async def test_get_billing_summary(client: AsyncClient, test_db: AsyncSession):
     tenant, user = await create_test_tenant_and_user(test_db, "summary")
     
-    app.dependency_overrides[get_current_active_tenant_user] = lambda: user
+    app.dependency_overrides[get_current_user] = lambda: user
     
     res = await client.get("/api/v1/org/billing/summary")
     assert res.status_code == 200
@@ -49,7 +49,7 @@ async def test_get_billing_summary(client: AsyncClient, test_db: AsyncSession):
 async def test_get_billing_usage(client: AsyncClient, test_db: AsyncSession):
     tenant, user = await create_test_tenant_and_user(test_db, "usage")
     
-    app.dependency_overrides[get_current_active_tenant_user] = lambda: user
+    app.dependency_overrides[get_current_user] = lambda: user
     
     res = await client.get("/api/v1/org/billing/usage")
     assert res.status_code == 200
@@ -79,7 +79,7 @@ async def test_get_billing_invoices_idor(client: AsyncClient, test_db: AsyncSess
     test_db.add(inv2)
     await test_db.commit()
     
-    app.dependency_overrides[get_current_active_tenant_user] = lambda: user1
+    app.dependency_overrides[get_current_user] = lambda: user1
     
     res = await client.get("/api/v1/org/billing/invoices")
     assert res.status_code == 200

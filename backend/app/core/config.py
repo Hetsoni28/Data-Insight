@@ -13,6 +13,10 @@ class Settings(BaseSettings):
 
     # Master Database (Platform Registry)
     DATABASE_URL: str
+    # Connections per API process. They stay open, because opening one is slow.
+    # Supabase allows 15 in total on port 5432, and the worker needs a few.
+    DB_POOL_SIZE: int = 10
+    DB_ECHO: bool = False  # log every SQL statement (slow)
 
     # Supabase
     SUPABASE_URL: str

@@ -31,6 +31,7 @@ from app.db.session import (
 )
 from app.db.session import (
     TenantRoute,
+    check_idle_connections,
     current_route,
     is_celery,
 )
@@ -101,14 +102,13 @@ class TenantDatabaseRouter:
             from app.services.provisioning import decrypt_db_url
 
             db_url = decrypt_db_url(db_url)
-        options = {"echo": False, "pool_pre_ping": True}
-        if is_celery or "sqlite" in db_url:
-            options["poolclass"] = NullPool  # see app/db/session.py
-        else:
-            options.update(
-                pool_size=3, max_overflow=2, pool_recycle=1800, pool_timeout=30,
-            )
-        return create_dedicated_engine(db_url, **options)
+        if is_celery or "sqlite" in db_url:  # see app/db/session.py
+            return create_dedicated_engine(db_url, poolclass=NullPool)
+        engine = create_dedicated_engine(
+            db_url, pool_size=3, max_overflow=2, pool_recycle=1800, pool_timeout=30,
+        )
+        check_idle_connections(engine)
+        return engine
 
     async def get_engine_for_tenant(
         self, tenant_id: uuid.UUID | None, dedicated_url: str | None = None,
@@ -200,6 +200,13 @@ db_router = TenantDatabaseRouter.get_instance()
 
 
 # ─── Routes ───────────────────────────────────────────────────────────────────
+def route_columns() -> tuple:
+    """What route_from_row needs to know about an organization."""
+    from app.models.tenant import Tenant
+
+    return Tenant.db_connection_type, Tenant.dedicated_db_url, Tenant.provisioning_status
+
+
 async def load_route(db: AsyncSession, tenant_id: uuid.UUID | None) -> TenantRoute | None:
     """Look up where an organization's content is.
 
@@ -210,17 +217,13 @@ async def load_route(db: AsyncSession, tenant_id: uuid.UUID | None) -> TenantRou
 
     if not tenant_id:
         return None
-    row = (
-        await db.execute(
-            select(
-                Tenant.db_connection_type,
-                Tenant.dedicated_db_url,
-                Tenant.provisioning_status,
-            ).where(Tenant.id == tenant_id),
-        )
-    ).first()
-    if not row:
-        return None
+    query = select(*route_columns()).where(Tenant.id == tenant_id)
+    row = (await db.execute(query)).first()
+    return await route_from_row(tenant_id, row) if row else None
+
+
+async def route_from_row(tenant_id: uuid.UUID, row) -> TenantRoute:
+    """The route for a row with the route_columns of an organization."""
     engine = None
     if row.db_connection_type == "dedicated" and row.dedicated_db_url:
         engine = await db_router.get_engine_for_tenant(tenant_id, row.dedicated_db_url)
