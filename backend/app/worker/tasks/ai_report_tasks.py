@@ -39,7 +39,13 @@ async def _process_ai_report(
             await db.commit()
             return
 
+        uses_ai = report_category in ["executive", "ai-insight", "dashboard"]
         try:
+            if uses_ai:
+                from app.services.quota_service import QuotaService
+
+                await QuotaService(db).check_ai_quota(dataset.tenant_id)
+
             # 2. Download and parse Dataset (limiting to 1000 rows for token limits for now,
             # though Gemini supports millions, Pandas read overhead exists)
             file_bytes = await download_file_bytes(DATASETS_BUCKET, dataset.file_url)
@@ -235,8 +241,21 @@ async def _process_ai_report(
                     },
                 }
 
-            if report_category in ["executive", "ai-insight", "dashboard"]:
-                ai_blueprint = generate_structured_report(prompt, schema)
+            if uses_ai:
+                ai_blueprint, ai_response = generate_structured_report(prompt, schema)
+
+                from app.services.ai_usage import record_ai_usage
+
+                report.ai_tokens_used = ai_response.total_tokens
+                await record_ai_usage(
+                    db,
+                    ai_response,
+                    tenant_id=report.tenant_id,
+                    user_id=report.created_by_id,
+                    feature="report_generation",
+                    report_id=report.id,
+                    dataset_id=dataset.id,
+                )
 
             elif report_category in ["forecast", "trend_forecast"]:
                 # Use real Machine Learning Time-Series Forecasting Engine
@@ -248,7 +267,6 @@ async def _process_ai_report(
 
             # 5. Save blueprint to database
             report.ai_blueprint = ai_blueprint
-            report.status = ReportStatus.ready
             report.progress = 100
 
             # 6. Generate Excel output file and upload to storage so output_url is set
@@ -275,6 +293,7 @@ async def _process_ai_report(
                     content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 )
                 report.output_url = stored_path
+                report.output_size_bytes = len(excel_bytes)
                 # Also record in generation_config so the download endpoint can find it
                 existing_config = report.generation_config or {}
                 report.generation_config = {**existing_config, "output_file_url": stored_path}
@@ -284,7 +303,12 @@ async def _process_ai_report(
                     f"[ai_report] Excel upload failed for report {report_id}: {upload_err} — report still marked ready"
                 )
 
+            report.status = ReportStatus.ready
             await db.commit()
+
+            from app.services.report_delivery import deliver_scheduled_report
+
+            await deliver_scheduled_report(db, report)
 
         except Exception as e:
             import traceback

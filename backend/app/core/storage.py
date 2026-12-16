@@ -1,10 +1,15 @@
 """Supabase Storage helper — upload, download, signed URLs."""
 
+import hashlib
+import hmac
 import mimetypes
+import time
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 from loguru import logger
+from storage3.utils import StorageException
 from supabase import Client, create_client
 
 from app.core.config import settings
@@ -34,8 +39,34 @@ def _client() -> Client:
 
 DATASETS_BUCKET = "datasets"
 REPORTS_BUCKET = "reports"
+BACKUPS_BUCKET = "backups"  # private, see app/services/backups.py
 
 LOCAL_UPLOADS_DIR = Path("uploads")
+
+
+def _local_signature(bucket: str, path: str, expires: int) -> str:
+    message = f"local-storage:{bucket}/{path}:{expires}".encode()
+    return hmac.new(settings.SECRET_KEY.encode(), message, hashlib.sha256).hexdigest()
+
+
+def verify_local_signature(
+    bucket: str, path: str, expires: int, signature: str,
+) -> bool:
+    """Check a link made by get_signed_url() in local mode."""
+    if expires < time.time():
+        return False
+    expected = _local_signature(bucket, path, expires)
+    return hmac.compare_digest(expected.encode(), signature.encode())
+
+
+def resolve_local_path(bucket: str, path: str) -> Path | None:
+    """Locate a file in a local bucket, or None if the path escapes the bucket."""
+    root = LOCAL_UPLOADS_DIR.resolve()
+    bucket_dir = (root / bucket).resolve()
+    target = (bucket_dir / path).resolve()
+    if bucket_dir.parent != root or not target.is_relative_to(bucket_dir):
+        return None
+    return target
 
 
 import asyncio
@@ -92,6 +123,32 @@ async def download_file_bytes(bucket: str, path: str) -> bytes:
     return await asyncio.to_thread(_sync)
 
 
+def is_missing_file_error(exc: Exception) -> bool:
+    """Is the file gone, as opposed to a storage that cannot be reached?"""
+    if isinstance(exc, FileNotFoundError):
+        return True
+    text = f"{getattr(exc, 'status', '')} {getattr(exc, 'code', '')} {exc}".lower()
+    return isinstance(exc, StorageException) and (
+        "404" in text or "not_found" in text or "not found" in text
+    )
+
+
+async def ensure_private_bucket(bucket: str) -> None:
+    """Create a bucket if it does not exist. Refuses to use a public one."""
+
+    def _sync():
+        if is_local_storage():
+            return
+        storage = _client().storage
+        existing = {item.id: item for item in storage.list_buckets()}
+        if bucket not in existing:
+            storage.create_bucket(bucket, options={"public": False})
+        elif existing[bucket].public:
+            raise RuntimeError(f"The storage bucket '{bucket}' must not be public.")
+
+    await asyncio.to_thread(_sync)
+
+
 async def get_signed_url(bucket: str, path: str, expires_in: int = 3600) -> str:
     """Generate a signed download URL valid for `expires_in` seconds (or local URL fallback)."""
 
@@ -99,7 +156,12 @@ async def get_signed_url(bucket: str, path: str, expires_in: int = 3600) -> str:
         if is_local_storage():
             # Fallback to local API endpoint that serves the uploads directory
             logger.info(f"[Local Storage] Generating local URL for {bucket}/{path}")
-            return f"/api/v1/storage/{bucket}/{path}"
+            expires = int(time.time()) + expires_in
+            signature = _local_signature(bucket, path, expires)
+            return (
+                f"/api/v1/storage/{quote(bucket)}/{quote(path)}"
+                f"?expires={expires}&signature={signature}"
+            )
 
         client = _client()
         result = client.storage.from_(bucket).create_signed_url(path, expires_in)
@@ -129,6 +191,13 @@ def dataset_storage_path(tenant_id: uuid.UUID, filename: str) -> str:
     """Generate a deterministic storage path for a dataset."""
     safe_name = Path(filename).name.replace(" ", "_")
     return f"{tenant_id}/datasets/{uuid.uuid4()}_{safe_name}"
+
+
+def clean_export_storage_path(
+    tenant_id: uuid.UUID, dataset_id: uuid.UUID, filename: str,
+) -> str:
+    """Storage path for a clean export, unique per organization and dataset."""
+    return f"{tenant_id}/clean_exports/{dataset_id}/{filename}"
 
 
 def report_storage_path(

@@ -1,7 +1,15 @@
 # app/worker/celery_app.py
+import sys
+
 from celery import Celery
+from celery.schedules import crontab
+from loguru import logger
 
 from app.core.config import settings
+
+# Errors are logged without the values of variables, which can contain passwords
+logger.remove()
+logger.add(sys.stderr, level="INFO", diagnose=False)
 
 # --- Celery Application ---
 celery_app = Celery(
@@ -15,6 +23,8 @@ celery_app = Celery(
         "app.worker.tasks.ai_report_tasks",
         "app.worker.tasks.email_tasks",
         "app.worker.tasks.schedule_tasks",
+        "app.worker.tasks.backup_tasks",
+        "app.worker.tasks.tenancy_tasks",
     ],
 )
 
@@ -49,7 +59,12 @@ celery_app.conf.update(
             "task": "app.worker.tasks.schedule_tasks.process_scheduled_reports",
             "schedule": 60.0,
         },
+        "daily-backups": {
+            "task": "app.worker.tasks.backup_tasks.start_daily_backups",
+            "schedule": crontab(hour=2, minute=0),  # UTC
+        },
     },
 )
 
-# Removed dangerous signal handlers that cause MissingGreenlet errors
+# Sends each task to the database of its organization
+import app.worker.routing  # noqa: E402, F401

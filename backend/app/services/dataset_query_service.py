@@ -1,175 +1,118 @@
-import os
-import uuid
-from typing import Any
+"""Builds and runs structured (no raw SQL) queries against a dataset."""
+
+from typing import Any, Literal
 
 import polars as pl
-from loguru import logger
+from pydantic import BaseModel
 
-from app.services.ingestion.duckdb_engine import DuckDBEngine
+from app.services.ingestion.duckdb_engine import DuckDBEngine, quote_identifier
+
+MAX_ROWS = 10_000
+
+AGGREGATIONS = {
+    "sum": "SUM(TRY_CAST({col} AS DOUBLE))",
+    "avg": "AVG(TRY_CAST({col} AS DOUBLE))",
+    "min": "MIN({col})",
+    "max": "MAX({col})",
+    "count": "COUNT({col})",
+    "count_distinct": "COUNT(DISTINCT {col})",
+}
+
+COMPARISONS = {
+    "eq": "=", "neq": "!=", "gt": ">", "gte": ">=", "lt": "<", "lte": "<=",
+}
+
+
+class QueryMetric(BaseModel):
+    field: str
+    aggregation: Literal["sum", "avg", "min", "max", "count", "count_distinct"] = "sum"
+
+
+class QueryFilter(BaseModel):
+    field: str
+    operator: str = "eq"
+    value: Any = None
 
 
 class DatasetQueryService:
     @staticmethod
-    async def execute_query(
-        dataset_id: uuid.UUID,
-        tenant_id: uuid.UUID,
-        workspace_id: uuid.UUID | None,
-        query_payload: dict[str, Any],
-        dataset_metadata: dict[str, Any] | None = None,
-        storage_path: str | None = None,
-    ) -> list[dict[str, Any]]:
-        """Executes a structured query against a dataset, enforcing strict schema validation and executing via DuckDB.
+    def execute_query(df: pl.DataFrame, query: dict[str, Any]) -> dict[str, Any]:
+        """Run {"dimensions", "metrics", "filters", "limit"} against df.
+
+        A metric is a column name (summed) or {"field", "aggregation"}.
+        Raises ValueError with a readable message when the query is not valid.
         """
-        dimensions = query_payload.get("dimensions", [])
-        metrics = query_payload.get("metrics", [])
-        filters = query_payload.get("filters", [])
-        limit = query_payload.get("limit", 100)
+        dimensions: list[str] = query.get("dimensions") or []
+        metrics = [
+            {"field": m, "aggregation": "sum"} if isinstance(m, str) else m
+            for m in query.get("metrics") or []
+        ]
+        filters = query.get("filters") or []
+        limit = query.get("limit") or 100
 
-        # 1. Basic Structural Validation
         if not dimensions and not metrics:
-            raise ValueError("Query must contain at least one dimension or metric")
+            raise ValueError("Query must contain at least one dimension or metric.")
+        if limit > MAX_ROWS:
+            raise ValueError(f"Query limit cannot exceed {MAX_ROWS:,} rows.")
 
-        if limit > 10000:
-            raise ValueError(
-                "Query limit cannot exceed 10,000 rows for performance reasons",
-            )
+        def column(name: str) -> str:
+            if name not in df.columns:
+                raise ValueError(f"Column '{name}' does not exist in this dataset.")
+            return quote_identifier(name)
 
-        # 2. Schema Validation (Strong Logic)
-        if dataset_metadata and "schema" in dataset_metadata:
-            valid_columns = {
-                col["name"]: col["type"] for col in dataset_metadata.get("schema", [])
-            }
+        group_by = [column(d) for d in dimensions]
+        select = list(group_by)
+        for metric in metrics:
+            aggregation = str(metric.get("aggregation") or "sum").lower()
+            if aggregation not in AGGREGATIONS:
+                raise ValueError(f"Invalid aggregation: '{aggregation}'.")
+            expression = AGGREGATIONS[aggregation].format(col=column(metric["field"]))
+            alias = quote_identifier(f"{aggregation}_{metric['field']}")
+            select.append(f"{expression} AS {alias}")
 
-            # Validate Dimensions
-            for dim in dimensions:
-                if dim not in valid_columns:
-                    raise ValueError(
-                        f"Invalid dimension requested: '{dim}'. Column does not exist in dataset schema.",
-                    )
-
-            # Validate Metrics & Aggregations
-            allowed_aggregations = [
-                "sum",
-                "avg",
-                "min",
-                "max",
-                "count",
-                "count_distinct",
-            ]
-            for metric in metrics:
-                field = metric.get("field")
-                agg = metric.get("aggregation")
-
-                if field not in valid_columns:
-                    raise ValueError(
-                        f"Invalid metric requested: '{field}'. Column does not exist in dataset schema.",
-                    )
-                if agg not in allowed_aggregations:
-                    raise ValueError(
-                        f"Invalid aggregation: '{agg}'. Allowed aggregations are: {', '.join(allowed_aggregations)}",
-                    )
-
-            # Validate Filters
-            for f in filters:
-                field = f.get("field")
-                if field not in valid_columns:
-                    raise ValueError(
-                        f"Invalid filter field: '{field}'. Column does not exist in dataset schema.",
-                    )
-
-        # 3. Load Data
-        if not storage_path or not os.path.exists(storage_path):
-            raise ValueError("Dataset physical file not found.")
-
-        try:
-            if storage_path.endswith(".parquet"):
-                df = pl.read_parquet(storage_path)
-            else:
-                df = pl.read_csv(storage_path, ignore_errors=True)
-        except Exception as e:
-            logger.error(f"Failed to load dataset file: {e}")
-            raise ValueError("Failed to process dataset physical file.")
-
-        # 4. Construct Safe SQL Query
-        select_cols = [f'"{d}"' for d in dimensions]
-        for m in metrics:
-            agg = m.get("aggregation", "sum").upper()
-            field = m.get("field")
-            if agg == "COUNT_DISTINCT":
-                select_cols.append(
-                    f'COUNT(DISTINCT "{field}") as "count_distinct_{field}"',
-                )
-            else:
-                select_cols.append(f'{agg}("{field}") as "{agg}_{field}"')
-
-        select_clause = ", ".join(select_cols)
-        group_clause = ", ".join([f'"{d}"' for d in dimensions]) if dimensions else ""
-
-        # 4b. Build WHERE clause from filters
-        where_clauses = []
         params: dict[str, Any] = {}
-        for idx, f in enumerate(filters):
-            field = f.get("field")
-            operator = f.get("operator", "eq")
-            value = f.get("value")
-            param_key = f"p{idx}"
 
-            col_expr = f'"{field}"'
-            if operator == "eq":
-                where_clauses.append(f"{col_expr} = ${param_key}")
-                params[param_key] = value
-            elif operator == "neq":
-                where_clauses.append(f"{col_expr} != ${param_key}")
-                params[param_key] = value
-            elif operator == "gt":
-                where_clauses.append(f"{col_expr} > ${param_key}")
-                params[param_key] = value
-            elif operator == "gte":
-                where_clauses.append(f"{col_expr} >= ${param_key}")
-                params[param_key] = value
-            elif operator == "lt":
-                where_clauses.append(f"{col_expr} < ${param_key}")
-                params[param_key] = value
-            elif operator == "lte":
-                where_clauses.append(f"{col_expr} <= ${param_key}")
-                params[param_key] = value
-            elif operator == "in":
-                placeholders = ", ".join(
-                    [f"${param_key}_{j}" for j, _ in enumerate(value)]
-                )
-                where_clauses.append(f"{col_expr} IN ({placeholders})")
-                for j, v in enumerate(value):
-                    params[f"{param_key}_{j}"] = v
-            elif operator == "not_in":
-                placeholders = ", ".join(
-                    [f"${param_key}_{j}" for j, _ in enumerate(value)]
-                )
-                where_clauses.append(f"{col_expr} NOT IN ({placeholders})")
-                for j, v in enumerate(value):
-                    params[f"{param_key}_{j}"] = v
-            elif operator == "contains":
-                where_clauses.append(f"LOWER(CAST({col_expr} AS VARCHAR)) LIKE LOWER(${param_key})")
-                params[param_key] = f"%{value}%"
-            elif operator == "starts_with":
-                where_clauses.append(f"LOWER(CAST({col_expr} AS VARCHAR)) LIKE LOWER(${param_key})")
-                params[param_key] = f"{value}%"
-            elif operator == "is_null":
-                where_clauses.append(f"{col_expr} IS NULL")
-            elif operator == "is_not_null":
-                where_clauses.append(f"{col_expr} IS NOT NULL")
-            else:
-                raise ValueError(f"Unsupported filter operator: '{operator}'")
+        def param(value: Any) -> str:
+            name = f"p{len(params)}"
+            params[name] = value
+            return f"${name}"
 
-        sql = f"SELECT {select_clause} FROM data"
-        if where_clauses:
-            sql += " WHERE " + " AND ".join(where_clauses)
-        if group_clause:
-            sql += f" GROUP BY {group_clause}"
+        where = [
+            DatasetQueryService._condition(column(f["field"]), f, param)
+            for f in filters
+        ]
 
-        # 5. Execute via Enterprise DuckDBEngine
-        try:
-            result = DuckDBEngine.execute_query(df=df, sql=sql, limit=limit, params=params if params else None)
-            return result
-        except Exception as e:
-            logger.error(f"DuckDB Execution Error: {e}")
-            raise ValueError(f"Query execution failed: {e!s}")
+        sql = f"SELECT {', '.join(select)} FROM dataset"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        if group_by:
+            sql += " GROUP BY " + ", ".join(group_by)
+            if metrics:
+                sql += f" ORDER BY {len(group_by) + 1} DESC NULLS LAST"
+
+        return DuckDBEngine.execute_query(df=df, sql=sql, limit=limit, params=params)
+
+    @staticmethod
+    def _condition(col: str, query_filter: dict[str, Any], param) -> str:
+        """SQL for one filter. Values are always passed as parameters."""
+        operator = query_filter.get("operator") or "eq"
+        value = query_filter.get("value")
+
+        if operator in COMPARISONS:
+            return f"{col} {COMPARISONS[operator]} {param(value)}"
+        if operator in ("in", "not_in"):
+            if not isinstance(value, list) or not value:
+                raise ValueError(f"Filter '{operator}' needs a list of values.")
+            keyword = "IN" if operator == "in" else "NOT IN"
+            return f"{col} {keyword} ({', '.join(param(v) for v in value)})"
+        if operator == "contains":
+            return f"contains(lower(CAST({col} AS VARCHAR)), lower({param(str(value))}))"
+        if operator == "starts_with":
+            return (
+                f"starts_with(lower(CAST({col} AS VARCHAR)), lower({param(str(value))}))"
+            )
+        if operator == "is_null":
+            return f"{col} IS NULL"
+        if operator == "is_not_null":
+            return f"{col} IS NOT NULL"
+        raise ValueError(f"Unsupported filter operator: '{operator}'.")

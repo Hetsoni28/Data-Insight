@@ -7,6 +7,7 @@ from pydantic import BaseModel, EmailStr
 class InvitationCreate(BaseModel):
     email: EmailStr
     role: str
+    custom_role_id: UUID | None = None  # replaces `role` by its base role
     tenant_id: UUID | None = None
 
 

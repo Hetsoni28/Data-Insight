@@ -1,9 +1,12 @@
+import io
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from pathlib import PurePosixPath
+from typing import Any, Literal
 
+import polars as pl
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,17 +16,25 @@ from app.api.deps import (
     get_current_workspace,
     get_db,
 )
+from app.api.v1.tenant_dashboards import generate_dashboard_background_task
+from app.core.exceptions import DataInsightException
 from app.core.rate_limit import limiter
 from app.core.websockets import manager as ws_manager
 from app.models.ai_token_usage import AITokenUsage
 from app.models.audit_log import AuditLog
+from app.models.dashboard import Dashboard
 from app.models.dataset import Dataset, DatasetStatus
 from app.models.user import User
 from app.models.workspace import Workspace
-from app.permissions.dataset_permissions import (
-    ROLE_PERMISSIONS as DATASET_ROLE_PERMISSIONS,
+from app.permissions.dataset_permissions import can_delete_dataset
+from app.repositories.user import users_by_id
+from app.services.dataset import DatasetService
+from app.services.dataset_query_service import (
+    DatasetQueryService,
+    QueryFilter,
+    QueryMetric,
 )
-from app.services.dataset_query_service import DatasetQueryService
+from app.services.ingestion.duckdb_engine import DuckDBEngine, quote_identifier
 
 router = APIRouter()
 
@@ -33,7 +44,7 @@ class UploadDatasetRequest(BaseModel):
     description: str | None = None
     file_type: str
     file_url: str
-    file_size_bytes: int
+    file_size_bytes: int = Field(ge=0)
     original_filename: str
     workspace_id: uuid.UUID
 
@@ -112,15 +123,18 @@ async def get_dataset_stats(
 
         ai_reports = 0
         ai_excel = 0
-        dashboards = 0
+        dashboards = await db.scalar(
+            select(func.count(Dashboard.id)).where(
+                Dashboard.tenant_id == tenant_id, Dashboard.is_deleted == False,
+                *([Dashboard.workspace_id == workspace.id] if workspace else []),
+            ),
+        )
 
         for feature, count in ai_tasks_res:
             if feature == "report_generation":
                 ai_reports = count
             elif feature == "excel_generation":
                 ai_excel = count
-            elif feature == "dashboard_generation":
-                dashboards = count
 
         # Avg Quality Score
         q_stmt = select(func.avg(Dataset.data_quality_score)).where(
@@ -129,12 +143,17 @@ async def get_dataset_stats(
         q_res = await db.execute(q_stmt)
         avg_quality = float(q_res.scalar() or 0)
 
-        # Determine storage limit from tenant plan (fallback to 100 GB)
+        # The plan's storage limit. It covers all workspaces, so compare it with
+        # everything the organization has stored. None means unlimited.
         from app.models.tenant import Tenant as TenantModel
         tenant_row = await db.scalar(select(TenantModel).where(TenantModel.id == tenant_id))
-        # plan_limits is a JSON column: {"storage_bytes": N}
-        plan_limits = getattr(tenant_row, "plan_limits", None) or {}
-        storage_limit_bytes = plan_limits.get("storage_bytes", 107_374_182_400)  # default 100 GB
+        storage_remaining = None
+        if tenant_row and tenant_row.max_storage_gb:
+            storage_remaining = max(
+                0,
+                int(tenant_row.max_storage_gb * 1024**3)
+                - (tenant_row.current_storage_bytes or 0),
+            )
 
         return {
             "status": "success",
@@ -144,7 +163,7 @@ async def get_dataset_stats(
                 "completed_jobs": completed_datasets,
                 "failed_jobs": failed_datasets,
                 "storage_used_bytes": storage_used,
-                "storage_remaining_bytes": max(0, storage_limit_bytes - storage_used),
+                "storage_remaining_bytes": storage_remaining,
                 "rows_processed": rows_processed,
                 "columns_analyzed": cols_analyzed,
                 "ai_reports_generated": ai_reports,
@@ -180,10 +199,7 @@ async def list_datasets(
         base_conditions.append(Dataset.workspace_id == workspace.id)
 
     stmt = (
-        select(Dataset, User)
-        .outerjoin(User, Dataset.uploaded_by_id == User.id)
-        .where(*base_conditions)
-        .order_by(desc(Dataset.created_at))
+        select(Dataset).where(*base_conditions).order_by(desc(Dataset.created_at))
     )
 
     if search:
@@ -197,10 +213,12 @@ async def list_datasets(
     total = count_res.scalar() or 0
 
     stmt = stmt.offset(skip).limit(limit)
-    result = await db.execute(stmt)
+    rows = (await db.scalars(stmt)).all()
+    uploaders = await users_by_id(db, (d.uploaded_by_id for d in rows))
 
     datasets = []
-    for d, u in result:
+    for d in rows:
+        u = uploaders.get(d.uploaded_by_id)
         datasets.append(
             {
                 "id": str(d.id),
@@ -390,17 +408,17 @@ async def get_dataset_insights(
 
         # Try to parse the answer as JSON
         content = res.get("answer", "")
-        if content.startswith("```json"):
-            content = content.replace("```json", "").replace("```", "").strip()
+        content = content.replace("```json", "").replace("```", "").strip()
 
         try:
             data = json.loads(content)
-        except Exception:
+        except ValueError:
+            # Not JSON: show what the AI wrote instead of inventing findings
             data = {
-                "executive_summary": "Dataset analyzed successfully.",
-                "kpis": ["Analysis complete"],
-                "anomalies": ["No anomalies detected"],
-                "opportunities": ["Explore data further"],
+                "executive_summary": content,
+                "kpis": [],
+                "anomalies": [],
+                "opportunities": [],
             }
 
         return {"status": "success", "data": data}
@@ -422,7 +440,7 @@ async def get_dataset_charts(
     workspace: Workspace | None = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ):
-    # For now we'll construct mock charts based on the schema, as charting requires complex aggregation
+    # Charts built from the stored profile: real row count and category counts
     from app.repositories.dataset import DatasetRepository
 
     ds_repo = DatasetRepository(db)
@@ -517,17 +535,10 @@ async def get_dataset_details(
     if workspace:
         base_conditions.append(Dataset.workspace_id == workspace.id)
 
-    stmt = (
-        select(Dataset, User)
-        .outerjoin(User, Dataset.uploaded_by_id == User.id)
-        .where(*base_conditions)
-    )
-    res = await db.execute(stmt)
-    row = res.first()
-    if not row:
+    d = await db.scalar(select(Dataset).where(*base_conditions))
+    if not d:
         raise HTTPException(status_code=404, detail="Dataset not found")
-
-    d, u = row
+    u = (await users_by_id(db, [d.uploaded_by_id])).get(d.uploaded_by_id)
 
     return {
         "status": "success",
@@ -587,6 +598,17 @@ async def upload_dataset(
                 detail="Dataset quota exceeded for your organization's plan.",
             )
 
+        from app.services.quota_service import QuotaService
+
+        quota_service = QuotaService(db)
+        await quota_service.check_storage_quota(tenant_id, req.file_size_bytes)
+
+        # The path comes from the client. It must stay inside this organization's
+        # folder, or a dataset could be pointed at another organization's file.
+        path_parts = req.file_url.replace("\\", "/").split("/")
+        if path_parts[0] != str(tenant_id) or ".." in path_parts:
+            raise HTTPException(status_code=400, detail="Invalid file location.")
+
         # Default name to filename (without extension) if not provided
         dataset_name = req.name or (
             req.original_filename.rsplit(".", 1)[0].replace("_", " ").replace("-", " ").title()
@@ -619,6 +641,7 @@ async def upload_dataset(
         db.add(audit)
 
         await db.commit()
+        await quota_service.recount_storage(tenant_id)
         await db.refresh(d)
 
         await ws_manager.publish_tenant_event(
@@ -643,7 +666,7 @@ async def upload_dataset(
 
         return {"status": "success", "data": {"id": str(d.id)}}
 
-    except HTTPException:
+    except (HTTPException, DataInsightException):
         raise
     except Exception:
         raise HTTPException(status_code=500, detail="An unexpected error occurred.")
@@ -652,7 +675,8 @@ async def upload_dataset(
 @router.delete(
     "/{dataset_id}",
     summary="Delete Dataset",
-    dependencies=[Depends(RequirePermission("DATASET_DELETE"))],
+    # Who may delete depends on who uploaded it, so that is checked below
+    dependencies=[Depends(RequirePermission("DATASET_VIEW"))],
 )
 async def delete_dataset(
     dataset_id: uuid.UUID,
@@ -662,7 +686,11 @@ async def delete_dataset(
     db: AsyncSession = Depends(get_db),
 ):
     tenant_id = current_user.tenant_id
-    base_conditions = [Dataset.id == dataset_id, Dataset.tenant_id == tenant_id]
+    base_conditions = [
+        Dataset.id == dataset_id,
+        Dataset.tenant_id == tenant_id,
+        Dataset.is_deleted == False,
+    ]
     if workspace:
         base_conditions.append(Dataset.workspace_id == workspace.id)
 
@@ -673,15 +701,11 @@ async def delete_dataset(
     if not d:
         raise HTTPException(status_code=404, detail="Dataset not found")
 
-    user_perms = DATASET_ROLE_PERMISSIONS.get(current_user.role, [])
-    if "DATASET_DELETE_ALL" not in user_perms:
-        if "DATASET_DELETE_OWN" in user_perms and d.uploaded_by_id == current_user.id:
-            pass  # Allowed
-        else:
-            raise HTTPException(
-                status_code=403,
-                detail="You do not have permission to delete this dataset.",
-            )
+    if not can_delete_dataset(current_user, d):
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have permission to delete this dataset.",
+        )
 
     d.is_deleted = True
     d.deleted_at = datetime.now(timezone.utc)
@@ -698,6 +722,10 @@ async def delete_dataset(
 
     await db.commit()
 
+    from app.services.quota_service import QuotaService
+
+    await QuotaService(db).recount_storage(tenant_id)
+
     await ws_manager.publish_tenant_event(
         str(tenant_id), "dataset_deleted", {"dataset_id": str(d.id)},
     )
@@ -705,39 +733,41 @@ async def delete_dataset(
     return {"status": "success"}
 
 
-async def simulate_ai_workflow(
-    tenant_id: uuid.UUID, dataset_id: uuid.UUID, workflow_type: str, user_id: uuid.UUID,
+async def analyze_in_background(
+    tenant_id: uuid.UUID, dataset_id: uuid.UUID, user_id: uuid.UUID,
 ):
-    """Background task to update dataset status and fire real Celery tasks where applicable."""
+    """Read the file again, refresh the profile and quality score, then tell the page."""
     from app.db.session import AsyncSessionLocal
+    from app.worker.tasks.dataset_tasks import _profile_dataset
+
+    await _profile_dataset(None, str(dataset_id))
 
     async with AsyncSessionLocal() as db:
-        stmt = select(Dataset).where(
-            Dataset.id == dataset_id, Dataset.tenant_id == tenant_id,
+        d = await db.scalar(
+            select(Dataset).where(
+                Dataset.id == dataset_id, Dataset.tenant_id == tenant_id,
+            ),
         )
-        res = await db.execute(stmt)
-        d = res.scalars().first()
-        if d:
-            d.status = DatasetStatus.ready
-            if workflow_type == "analyze":
-                d.data_quality_score = d.data_quality_score or 85
-
-            audit = AuditLog(
+        if not d:
+            return
+        ok = d.status == DatasetStatus.ready
+        db.add(
+            AuditLog(
                 tenant_id=tenant_id,
                 user_id=user_id,
-                action=f"dataset.{workflow_type}.completed",
+                action="dataset.analyze.completed" if ok else "dataset.analyze.failed",
                 resource_type="dataset",
-                resource_id=str(d.id),
-                ip_address=None,
-            )
-            db.add(audit)
-            await db.commit()
+                resource_id=str(dataset_id),
+                status="success" if ok else "failure",
+            ),
+        )
+        await db.commit()
 
-            await ws_manager.publish_tenant_event(
-                str(tenant_id),
-                "dataset_processed",
-                {"dataset_id": str(d.id), "workflow_type": workflow_type},
-            )
+    await ws_manager.publish_tenant_event(
+        str(tenant_id),
+        "dataset_processed",
+        {"dataset_id": str(dataset_id), "workflow_type": "analyze"},
+    )
 
 
 @router.post(
@@ -778,22 +808,9 @@ async def analyze_dataset(
         )
         db.add(audit)
 
-        # Mock AI usage log for cost tracking
-        tokens = 1000
-        ai_log = AITokenUsage(
-            tenant_id=tenant_id,
-            feature="data_profiling",
-            model="gemini-3.6-flash",
-            prompt_tokens=tokens,
-            completion_tokens=50,
-            total_tokens=tokens + 50,
-            cost_usd=float(tokens + 50) * 0.00001,
-        )
-        db.add(ai_log)
-
         await db.commit()
         background_tasks.add_task(
-            simulate_ai_workflow, tenant_id, dataset_id, "analyze", current_user.id,
+            analyze_in_background, tenant_id, dataset_id, current_user.id,
         )
         return {"status": "success", "message": "Analysis started"}
 
@@ -855,21 +872,6 @@ async def generate_ai_excel(
     )
     db.add(audit)
 
-    # Log estimated token usage — actual counts are updated when the Celery task completes
-    from app.core.config import settings as _s
-    _est_prompt = 4500
-    _est_completion = 1500
-    ai_log = AITokenUsage(
-        tenant_id=tenant_id,
-        feature="excel_generation",
-        model=getattr(_s, "GEMINI_DEFAULT_MODEL", "gemini-3.6-flash"),
-        prompt_tokens=_est_prompt,
-        completion_tokens=_est_completion,
-        total_tokens=_est_prompt + _est_completion,
-        cost_usd=float(_est_prompt + _est_completion) * 0.000015,
-    )
-    db.add(ai_log)
-
     await db.commit()
     from app.worker.tasks.excel_tasks import generate_ai_excel_task
 
@@ -904,7 +906,17 @@ async def create_dashboard(
         if not d:
             raise HTTPException(status_code=404, detail="Dataset not found")
 
-        d.status = DatasetStatus.profiling
+        prompt = f"Overview of {d.name}"
+        dashboard = Dashboard(
+            tenant_id=tenant_id,
+            workspace_id=d.workspace_id,
+            created_by_id=current_user.id,
+            primary_dataset_id=d.id,
+            name=prompt[:255],
+            description=f"AI-generated dashboard for {d.name}",
+            layout_json={"widgets": []},
+        )
+        db.add(dashboard)
 
         audit = AuditLog(
             tenant_id=tenant_id,
@@ -916,25 +928,15 @@ async def create_dashboard(
         )
         db.add(audit)
 
-        from app.core.config import settings as _s
-        _est_prompt = 2500
-        _est_completion = 800
-        ai_log = AITokenUsage(
-            tenant_id=tenant_id,
-            feature="dashboard_generation",
-            model=getattr(_s, "GEMINI_DEFAULT_MODEL", "gemini-3.6-flash"),
-            prompt_tokens=_est_prompt,
-            completion_tokens=_est_completion,
-            total_tokens=_est_prompt + _est_completion,
-            cost_usd=float(_est_prompt + _est_completion) * 0.000015,
-        )
-        db.add(ai_log)
-
         await db.commit()
         background_tasks.add_task(
-            simulate_ai_workflow, tenant_id, dataset_id, "dashboard", current_user.id,
+            generate_dashboard_background_task, dashboard.id, d.id, prompt, tenant_id,
         )
-        return {"status": "success", "message": "Dashboard generation started"}
+        return {
+            "status": "success",
+            "message": "Dashboard generation started",
+            "dashboard_id": str(dashboard.id),
+        }
 
     except HTTPException:
         raise
@@ -956,7 +958,7 @@ async def generate_nl_chart(
     dataset_id: uuid.UUID,
     req: NLChartRequest,
     request: Request,
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("DATASET_QUERY")),
     workspace: Workspace | None = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ):
@@ -978,14 +980,13 @@ async def generate_nl_chart(
 
         from app.services.ai.router import LLMRouter
         from app.services.ai.visual_sql_agent import VisualSQLAgent
-        from app.services.dataset import DatasetService
 
         # Get preview data and DF to feed into AI
         ds_service = DatasetService(db)
         df = await ds_service.load_dataframe(d)
         preview_data = await ds_service.get_preview_data(dataset_id, current_user)
 
-        router_instance = LLMRouter(db=db, tenant_id=tenant_id, user_id=current_user.id)
+        router_instance = LLMRouter()
         agent = VisualSQLAgent(router_instance)
 
         result = await agent.execute_and_synthesize(
@@ -996,6 +997,8 @@ async def generate_nl_chart(
         )
 
         return {"status": "success", "data": result}
+    except (HTTPException, DataInsightException):
+        raise
     except Exception as e:
         import logging
 
@@ -1007,7 +1010,10 @@ async def generate_nl_chart(
 
 class QueryRequest(BaseModel):
     dimensions: list[str] = []
-    metrics: list[str] = []
+    # Either plain column names (summed) or {"field": ..., "aggregation": ...}
+    metrics: list[str | QueryMetric] = []
+    filters: list[QueryFilter] = []
+    limit: int = Field(default=100, ge=1, le=10_000)
 
 
 class StructuredQueryRequest(BaseModel):
@@ -1034,8 +1040,6 @@ async def structured_chart_query(
     Execute a dimension × metric GROUP BY query via DuckDB.
     Used by the Chart Builder preview pane.
     """
-    import re
-
     tenant_id = current_user.tenant_id
     base_conditions = [Dataset.id == dataset_id, Dataset.tenant_id == tenant_id, Dataset.is_deleted == False]
     if workspace:
@@ -1047,57 +1051,37 @@ async def structured_chart_query(
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found")
 
-    # Sanitise identifiers — only allow alphanumeric + underscore + space
-    def _safe_col(name: str) -> str:
-        if not re.match(r'^[\w\s]+$', name):
-            raise HTTPException(status_code=422, detail=f"Invalid column name: {name!r}")
-        return f'"{name}"'
-
     agg = body.aggregation.upper()
     if agg not in ("SUM", "AVG", "COUNT", "MIN", "MAX"):
         raise HTTPException(status_code=422, detail=f"Unsupported aggregation: {agg}")
 
-    dim_col = _safe_col(body.dimension)
-    met_col = _safe_col(body.metric)
-    limit = max(1, min(body.limit, 500))
-
-    sql = (
-        f"SELECT {dim_col} AS dimension, {agg}(TRY_CAST({met_col} AS DOUBLE)) AS metric "
-        f"FROM dataset "
-        f"GROUP BY {dim_col} "
-        f"ORDER BY metric DESC NULLS LAST "
-        f"LIMIT {limit}"
-    )
-
     try:
-        import os
-        import polars as pl
-        from app.services.ingestion.duckdb_engine import DuckDBEngine
+        df = await DatasetService(db).load_dataframe(dataset)
+        for column in (body.dimension, body.metric):
+            if column not in df.columns:
+                raise HTTPException(
+                    status_code=422, detail=f"Column '{column}' does not exist.",
+                )
 
-        storage_path = dataset.file_url
-        if not storage_path or not os.path.exists(storage_path):
-            raise HTTPException(status_code=404, detail="Dataset physical file not found on disk.")
-
-        if storage_path.endswith(".parquet"):
-            df = pl.read_parquet(storage_path)
-        else:
-            df = pl.read_csv(storage_path, ignore_errors=True)
-
-        raw = DuckDBEngine.execute_query(df=df, sql=sql, table_name="dataset", limit=limit)
-
-        # raw = {columns: [...], rows: [[dim, metric], ...], ...}
-        cols = raw.get("columns", [])
-        rows = raw.get("rows", [])
-
-        # Map column names back to user-friendly keys
-        dim_idx = cols.index("dimension") if "dimension" in cols else 0
-        met_idx = cols.index("metric") if "metric" in cols else 1
-        data = [
-            {body.dimension: r[dim_idx], body.metric: r[met_idx]}
-            for r in rows
-            if r[dim_idx] is not None
-        ]
+        dim_col = quote_identifier(body.dimension)
+        met_col = quote_identifier(body.metric)
+        # COUNT works on any column; the other aggregations need numbers
+        value = met_col if agg == "COUNT" else f"TRY_CAST({met_col} AS DOUBLE)"
+        limit = max(1, min(body.limit, 500))
+        raw = DuckDBEngine.execute_query(
+            df=df,
+            sql=(
+                f"SELECT {dim_col} AS dimension, {agg}({value}) AS metric "
+                f"FROM dataset WHERE {dim_col} IS NOT NULL "
+                f"GROUP BY {dim_col} ORDER BY metric DESC NULLS LAST"
+            ),
+            limit=limit,
+        )
+        rows = raw["rows"]
+        data = [{body.dimension: dim, body.metric: met} for dim, met in rows]
         return {"columns": [body.dimension, body.metric], "rows": rows, "data": data}
+    except DataInsightException:
+        raise
     except HTTPException:
         raise
     except Exception as e:
@@ -1119,7 +1103,11 @@ async def query_dataset(
 ):
     try:
         tenant_id = current_user.tenant_id
-        base_conditions = [Dataset.id == dataset_id, Dataset.tenant_id == tenant_id]
+        base_conditions = [
+            Dataset.id == dataset_id,
+            Dataset.tenant_id == tenant_id,
+            Dataset.is_deleted == False,
+        ]
         if workspace:
             base_conditions.append(Dataset.workspace_id == workspace.id)
 
@@ -1129,18 +1117,12 @@ async def query_dataset(
         if not d:
             raise HTTPException(status_code=404, detail="Dataset not found")
 
-        results = await DatasetQueryService.execute_query(
-            dataset_id=dataset_id,
-            tenant_id=tenant_id,
-            workspace_id=workspace.id if workspace else None,
-            query_payload={
-                "dimensions": request.dimensions,
-                "metrics": request.metrics,
-            },
-            dataset_metadata=d.profile or {},
-            storage_path=d.file_url,
+        results = DatasetQueryService.execute_query(
+            await DatasetService(db).load_dataframe(d), request.model_dump(),
         )
         return {"status": "success", "data": results}
+    except (HTTPException, DataInsightException):
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception:
@@ -1363,6 +1345,12 @@ async def download_clean_export(
         raise HTTPException(status_code=404, detail="Clean export not ready yet")
 
     stored_filename = d.excel_url.removeprefix("clean_export::")
+    # Exports saved before paths were scoped per organization may hold another
+    # organization's data, so they are never served — the user regenerates them.
+    if not stored_filename.startswith(f"{d.tenant_id}/"):
+        raise HTTPException(
+            status_code=404, detail="Please generate the clean export again.",
+        )
     is_zip = stored_filename.endswith(".zip")
     media_type = "application/zip" if is_zip else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -1374,7 +1362,7 @@ async def download_clean_export(
         local_path = LOCAL_UPLOADS_DIR / DATASETS_BUCKET / stored_filename
         if not local_path.exists():
             raise HTTPException(status_code=404, detail="Clean export file missing on disk")
-        return FileResponse(path=str(local_path), filename=stored_filename, media_type=media_type)
+        return FileResponse(path=str(local_path), filename=local_path.name, media_type=media_type)
 
     from fastapi.responses import RedirectResponse
 
@@ -1387,7 +1375,7 @@ async def download_clean_export(
 @router.get("/{dataset_id}/excel-download", summary="Download AI Excel")
 async def download_ai_excel(
     dataset_id: uuid.UUID,
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("DATASET_DOWNLOAD")),
     workspace: Workspace | None = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1435,7 +1423,7 @@ async def download_ai_excel(
 @router.get("/{dataset_id}/pdf-download", summary="Download AI PDF Report")
 async def download_ai_pdf(
     dataset_id: uuid.UUID,
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("DATASET_DOWNLOAD")),
     workspace: Workspace | None = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1484,7 +1472,7 @@ async def download_ai_pdf(
 class DatasetAlertCreate(BaseModel):
     name: str
     metric_column: str
-    condition: str
+    condition: Literal[">", "<", ">=", "<=", "==", "!="]
     threshold_value: float
 
 
@@ -1521,6 +1509,16 @@ async def create_dataset_alert(
     db: AsyncSession = Depends(get_db),
 ):
     from app.models.dataset_alert import DatasetAlert
+
+    owned = await db.scalar(
+        select(Dataset.id).where(
+            Dataset.id == dataset_id,
+            Dataset.tenant_id == current_user.tenant_id,
+            Dataset.is_deleted == False,
+        ),
+    )
+    if not owned:
+        raise HTTPException(status_code=404, detail="Dataset not found")
 
     alert = DatasetAlert(
         tenant_id=current_user.tenant_id,
@@ -1574,6 +1572,27 @@ async def delete_dataset_alert(
 
 class CleanApplyRequest(BaseModel):
     operations: list[dict[str, Any]]
+
+
+EXCEL_MAX_ROWS = 1_048_575
+
+
+def write_dataframe(df: pl.DataFrame, ext: str) -> bytes | None:
+    """Serialize df in the given file format, or None if that is not possible."""
+    buf = io.BytesIO()
+    if ext in ("csv", "txt"):
+        df.write_csv(buf)
+    elif ext in ("tsv", "tab"):
+        df.write_csv(buf, separator="\t")
+    elif ext == "json":
+        df.write_json(buf)
+    elif ext in ("parquet", "pq"):
+        df.write_parquet(buf)
+    elif ext == "xlsx" and len(df) <= EXCEL_MAX_ROWS:
+        df.write_excel(buf)
+    else:
+        return None
+    return buf.getvalue()
 
 
 @router.post(
@@ -1642,35 +1661,50 @@ async def apply_cleaning_operations(
     if not d:
         raise HTTPException(status_code=404, detail="Dataset not found")
 
-    import io
-
-    from app.core.storage import DATASETS_BUCKET, upload_file
+    from app.core.storage import (
+        DATASETS_BUCKET,
+        dataset_storage_path,
+        delete_file,
+        upload_file,
+    )
     from app.services.ai.cleaning_agent import CleaningAgent
-    from app.services.dataset import DatasetService
+    from app.services.quota_service import QuotaService
 
     ds_svc = DatasetService(db)
     df = await ds_svc.load_dataframe(d)
 
     agent = CleaningAgent(None)  # Router not needed for apply
-    df_cleaned = agent.apply_operations(df, req.operations)
+    try:
+        df_cleaned = agent.apply_operations(df, req.operations)
+    except pl.exceptions.PolarsError as e:
+        raise HTTPException(
+            status_code=422, detail=f"This cleaning step does not fit the data: {e}",
+        )
+    if df_cleaned.is_empty():
+        raise HTTPException(
+            status_code=422, detail="These steps would remove every row.",
+        )
 
-    # Excel has a hard limit of 1,048,575 rows — export as CSV for large datasets
-    EXCEL_MAX_ROWS = 1_048_575
-    buf = io.BytesIO()
-    if len(df_cleaned) > EXCEL_MAX_ROWS:
-        csv_bytes = df_cleaned.write_csv().encode("utf-8")
-        buf.write(csv_bytes)
-    else:
-        df_cleaned.write_excel(buf)
-    buf.seek(0)
-    file_bytes = buf.read()
-
-    await upload_file(DATASETS_BUCKET, d.file_url, file_bytes)
-
-    # Re-profile dataset
+    # Re-profile first: if that fails, the stored file is still untouched
     from app.services.ingestion.profiler import DataProfiler
 
     profile = DataProfiler.profile_dataframe(df_cleaned)
+
+    # Keep the file format, because the extension decides how the file is read back
+    old_path = d.file_url
+    new_path = old_path
+    ext = PurePosixPath(old_path).suffix.lower().lstrip(".")
+    file_bytes = write_dataframe(df_cleaned, ext)
+    if file_bytes is None:
+        # Too big for Excel, or a format that cannot be written: store it as CSV
+        stem = PurePosixPath(d.original_filename or d.name).stem
+        new_path = dataset_storage_path(d.tenant_id, f"{stem}.csv")
+        file_bytes = write_dataframe(df_cleaned, "csv")
+        d.file_type = "csv"
+
+    await upload_file(DATASETS_BUCKET, file_bytes, new_path)
+    d.file_url = new_path
+    d.file_size_bytes = len(file_bytes)
     d.profile = profile
     d.row_count = profile["row_count"]
     d.column_count = profile["column_count"]
@@ -1678,6 +1712,10 @@ async def apply_cleaning_operations(
     d.updated_at = datetime.now(timezone.utc)
 
     await db.commit()
+
+    await QuotaService(db).recount_storage(d.tenant_id)
+    if new_path != old_path:
+        await delete_file(DATASETS_BUCKET, old_path)
 
     # Re-trigger AI Excel gen to update the PDF
     from app.worker.tasks.excel_tasks import generate_ai_excel_task

@@ -1,11 +1,9 @@
 ﻿import React, { useState } from "react";
+import Image from "next/image";
 import { motion, AnimatePresence, Variants } from "framer-motion";
-import { 
-  User, ShieldAlert, KeyRound, Save, Loader2, Image as ImageIcon, Smartphone, 
-  Mail, BellRing, Code, Globe, CheckCircle2, ShieldCheck, QrCode, Terminal, 
-  Trash2, Plus, Copy, Building2, MapPin, Briefcase, Clock, Calendar, Laptop2,
-  AlertTriangle, History, Activity, Database, Server, Fingerprint, Lock, Eye, EyeOff,
-  Download, ShieldX, Check, RefreshCw
+import {
+  User, KeyRound, Loader2, Code, Globe, ShieldCheck, Terminal, Copy, Briefcase, AlertTriangle, Activity, Database, Server, Fingerprint,
+  Lock, Download, ShieldX, Check,
 } from "lucide-react";
 import { SettingCard } from "@/components/molecules/SettingCard";
 import { FormInput } from "@/components/molecules/FormInput";
@@ -32,9 +30,9 @@ const itemVariants: Variants = {
 
 export function ProfileContentTabs({ 
   activeTab, user, profileData, formData, setFormData, 
-  sessions, activities, auditLogs, apiKeys,
-  setIsPasswordModalOpen, handleTerminateSession, handleTerminateAllOtherSessions,
-  setIsApiKeyModalOpen, handleRevokeApiKey, reloadProfile 
+  sessions, auditLogs,
+  setIsPasswordModalOpen,
+  reloadProfile 
 }: any) {
   // MFA Modal States
   const [isMfaSetupOpen, setIsMfaSetupOpen] = useState(false);
@@ -50,26 +48,17 @@ export function ProfileContentTabs({
 
   // Login History State
   const [loginHistory, setLoginHistory] = useState<LoginHistoryItem[]>([]);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
   // Pagination States
-  const [sessionsPage, setSessionsPage] = useState(1);
-  const [sessionsPageSize, setSessionsPageSize] = useState(5);
-
-  const [loginPage, setLoginPage] = useState(1);
-  const [loginPageSize, setLoginPageSize] = useState(5);
-
   const [auditPage, setAuditPage] = useState(1);
   const [auditPageSize, setAuditPageSize] = useState(5);
 
   // Load Login History when tab changes
   React.useEffect(() => {
     if (activeTab === "activity") {
-      setIsLoadingHistory(true);
       getLoginHistory()
         .then((data) => setLoginHistory(data))
-        .catch(() => setLoginHistory([]))
-        .finally(() => setIsLoadingHistory(false));
+        .catch(() => setLoginHistory([]));
     }
   }, [activeTab]);
 
@@ -78,7 +67,7 @@ export function ProfileContentTabs({
     try {
       const res = await setupMFA();
       setMfaSecret(res.secret);
-      setMfaQrCode(res.qr_code_url);
+      setMfaQrCode(res.qr_code_base64);
       setMfaRecoveryCodes(res.recovery_codes || []);
       setMfaSetupStep(1);
       setMfaVerificationCode("");
@@ -100,10 +89,7 @@ export function ProfileContentTabs({
     }
     setIsMfaLoading(true);
     try {
-      const res = await enableMFA(mfaVerificationCode);
-      if (res.recovery_codes && res.recovery_codes.length > 0) {
-        setMfaRecoveryCodes(res.recovery_codes);
-      }
+      await enableMFA(mfaVerificationCode, { secret: mfaSecret, recovery_codes: mfaRecoveryCodes });
       setMfaSetupStep(2);
       toast.success("Two-Factor Authentication activated!");
       if (reloadProfile) reloadProfile();
@@ -328,44 +314,6 @@ export function ProfileContentTabs({
               <ActiveSessionsCard sessions={sessions} onUpdate={reloadProfile} />
             </motion.div>
 
-            {/* API KEYS & DEVELOPER ACCESS */}
-            <motion.div variants={itemVariants}>
-              <SettingCard title="API Keys & Developer Access" description="Manage personal access tokens for programmatic API operations." icon={Terminal}>
-                <div className="mt-4 space-y-4">
-                  <div className="flex items-center justify-between p-4 border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 rounded-xl mb-4">
-                    <div>
-                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Personal Access Tokens</h4>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-[400px]">Secure keys for automation, CLI utilities, and SDK connections.</p>
-                    </div>
-                    <Button onClick={() => setIsApiKeyModalOpen(true)} className="bg-slate-900 hover:bg-slate-800 text-white">
-                      <Plus className="w-4 h-4 mr-2" /> Generate new token
-                    </Button>
-                  </div>
-
-                  {apiKeys.length === 0 ? (
-                    <p className="text-sm text-slate-500 dark:text-slate-400 text-center py-4">No API keys generated yet.</p>
-                  ) : (
-                    <div className="border rounded-xl divide-y overflow-hidden">
-                      {apiKeys.map((key: any) => (
-                        <div key={key.id} className="p-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-white/5">
-                          <div>
-                            <h5 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                              {key.name}
-                              {key.is_active ? <span className="w-2 h-2 rounded-full bg-emerald-500" title="Active"></span> : <span className="w-2 h-2 rounded-full bg-red-500" title="Revoked"></span>}
-                            </h5>
-                            <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-1">{key.prefix}••••••••••••••••••••••••••••••••</p>
-                            <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">Created on {new Date(key.created_at).toLocaleDateString()}</p>
-                          </div>
-                          <Button variant="ghost" size="sm" onClick={() => handleRevokeApiKey(key.id)} className="text-red-600 hover:text-red-700 hover:bg-red-50">
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </SettingCard>
-            </motion.div>
           </motion.div>
         )}
 
@@ -446,7 +394,7 @@ export function ProfileContentTabs({
             <form onSubmit={handleConfirmEnableMfa} className="space-y-4 py-2">
               <div className="flex flex-col items-center justify-center p-4 bg-slate-50 dark:bg-white/5 rounded-2xl border border-slate-200 dark:border-white/10">
                 {mfaQrCode ? (
-                  <img src={mfaQrCode} alt="TOTP QR Code" className="w-48 h-48 rounded-xl shadow-md bg-white p-2" />
+                  <Image unoptimized width={192} height={192} src={mfaQrCode} alt="TOTP QR Code" className="w-48 h-48 rounded-xl shadow-md bg-white p-2" />
                 ) : (
                   <div className="w-48 h-48 flex items-center justify-center bg-slate-100 rounded-xl"><Loader2 className="w-6 h-6 animate-spin text-emerald-600" /></div>
                 )}

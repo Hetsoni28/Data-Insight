@@ -67,9 +67,9 @@ export const ViewerAnalyticsComparisons = React.memo(function ViewerAnalyticsCom
             </div>
 
             <div className="mt-4 pt-4 border-t border-slate-200/80 dark:border-white/5 text-[13px] font-medium text-slate-500 flex justify-between items-center">
-              <span>Absolute variance</span>
+              <span>Difference</span>
               <span className={`font-bold px-2 py-0.5 rounded-md ${isUp ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400' : isDown ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400' : 'bg-slate-100 text-slate-600 dark:bg-white/5'}`}>
-                {(comp.absolute_difference ?? 0) > 0 ? "+" : ""}{(comp.absolute_difference ?? 0).toLocaleString()}
+                {(comp.absolute_difference ?? 0).toLocaleString()}
               </span>
             </div>
           </motion.div>

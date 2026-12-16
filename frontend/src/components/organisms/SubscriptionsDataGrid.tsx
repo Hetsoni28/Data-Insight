@@ -38,12 +38,13 @@ export function SubscriptionsDataGrid() {
   }
 
   const handleCancelSub = async (id: string, name: string) => {
+    if (!window.confirm(`Cancel the subscription of ${name}? Billing stops and the organization is suspended right away.`)) return
     try {
       await api.post(`/owner/billing/${id}/cancel`)
-      toast.success(`Subscription for ${name} has been marked for cancellation at the end of the billing cycle.`)
-      setSubs(subs.map(s => s.id === id ? { ...s, status: 'suspended' } : s))
-    } catch (error) {
-      toast.error("Failed to cancel subscription.")
+      toast.success(`Subscription for ${name} was canceled and the organization is suspended.`)
+      setSubs(subs.map(s => s.id === id ? { ...s, status: 'canceled' } : s))
+    } catch (error: any) {
+      toast.error(error.response?.data?.detail ?? "Failed to cancel subscription.")
     }
   }
 

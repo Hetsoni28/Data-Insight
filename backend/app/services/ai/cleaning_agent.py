@@ -66,8 +66,8 @@ Suggest 3 to 5 cleaning operations."""
         raw_json = response.content.strip()
         import re
         if raw_json.startswith("``"):
-            raw_json = re.sub(r"^`(?:json)?\s*", "", raw_json)
-            raw_json = re.sub(r"\s*`$", "", raw_json)
+            raw_json = re.sub(r"^`+(?:json)?\s*", "", raw_json)
+            raw_json = re.sub(r"\s*`+$", "", raw_json)
             
         try:
             suggestions = json.loads(raw_json)
@@ -86,7 +86,7 @@ Suggest 3 to 5 cleaning operations."""
             val = op.get("value")
             
             if operation == "drop_duplicates":
-                df_cleaned = df_cleaned.unique()
+                df_cleaned = df_cleaned.unique(maintain_order=True)
             elif operation == "drop_null_rows" and col in df_cleaned.columns:
                 df_cleaned = df_cleaned.filter(pl.col(col).is_not_null())
             elif operation == "fill_null" and col in df_cleaned.columns:

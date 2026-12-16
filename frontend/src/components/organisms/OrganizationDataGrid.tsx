@@ -18,7 +18,7 @@ const ORG_COLUMNS = [
   { id: "plan_mrr",     label: "Plan & MRR" },
   { id: "health",       label: "Health" },
   { id: "usage",        label: "Usage & Storage" },
-  { id: "security",     label: "Security" },
+  { id: "security",     label: "2-Step Login" },
 ] as const
 
 type OrgColId = typeof ORG_COLUMNS[number]["id"]
@@ -267,7 +267,7 @@ export function OrganizationDataGrid() {
                 {col("plan_mrr")     && <th className="px-6 py-4 font-semibold text-[13px] uppercase tracking-wider">Plan & MRR</th>}
                 {col("health")       && <th className="px-6 py-4 font-semibold text-[13px] uppercase tracking-wider">Health</th>}
                 {col("usage")        && <th className="px-6 py-4 font-semibold text-[13px] uppercase tracking-wider">Usage & Storage</th>}
-                {col("security")     && <th className="px-6 py-4 font-semibold text-[13px] uppercase tracking-wider">Security</th>}
+                {col("security")     && <th className="px-6 py-4 font-semibold text-[13px] uppercase tracking-wider">2-Step Login</th>}
                 <th className="px-6 py-4 font-semibold text-[13px] uppercase tracking-wider text-right">Actions</th>
               </tr>
             </thead>
@@ -367,7 +367,7 @@ export function OrganizationDataGrid() {
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-1.5 text-slate-900 dark:text-white font-medium">
                           <Shield className="w-4 h-4 text-emerald-500" />
-                          {tenant.security_score}/100
+                          {tenant.security_score}% of users
                         </div>
                       </td>
                     )}

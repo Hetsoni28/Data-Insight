@@ -3,6 +3,7 @@ import dynamic from "next/dynamic"
 
 import { useState, useEffect, useCallback } from "react"
 import api from "@/lib/api"
+import { ReportService } from "@/lib/report.service"
 import { toast } from "sonner"
 import { motion } from "framer-motion"
 import { FileText, RefreshCw } from "lucide-react"
@@ -47,14 +48,8 @@ export default function AnalystReportsCenterPage() {
   const [isExportModalOpen, setIsExportModalOpen] = useState(false)
   const [exportReportId, setExportReportId] = useState("")
 
-  const handleExportSubmit = async (format: string) => {
-    try {
-      await api.post(`/tenant-reports/${exportReportId}/export`, { format_type: format })
-      toast.success(`Exporting as ${format.toUpperCase()}`)
-    } catch (e) {
-      toast.error("Export failed")
-    }
-  }
+  // The modal shows the success or error message
+  const handleExportSubmit = (format: string) => ReportService.exportReport(exportReportId, format)
 
   // Explicitly tie fetching to the current workspace
   const { activeWs } = useWorkspaceStore()
@@ -123,27 +118,15 @@ export default function AnalystReportsCenterPage() {
     }
   }
 
-  const handleActionIntercept = (action: string, id?: string) => {
-    if (action === 'schedule' && id) {
-      setViewingReportId(id)
-      setIsScheduleModalOpen(true)
-    } else if (action === 'export' && id) {
-      setExportReportId(id)
-      setIsExportModalOpen(true)
-    } else {
-      if (id) setViewingReportId(id)
-      handleQuickAction(action)
-    }
-  }
-
   const handleRowAction = async (action: string, id: string) => {
-    if (action === 'delete' || action === 'archive') {
-      toast(`${action === 'delete' ? 'Delete' : 'Archive'} this report?`, {
+    if (action === 'delete' || action === 'archive' || action === 'duplicate') {
+      const label = action.charAt(0).toUpperCase() + action.slice(1)
+      toast(`${label} this report?`, {
         action: {
-          label: action === 'delete' ? 'Delete' : 'Archive',
+          label,
           onClick: async () => {
             try {
-              await api.post(`/tenant-reports/${id}/action/delete`)
+              await api.post(`/tenant-reports/${id}/action/${action}`)
               toast.success(`Report ${action}d successfully`)
               fetchData()
             } catch (e: any) {
@@ -156,6 +139,9 @@ export default function AnalystReportsCenterPage() {
     } else if (action === 'preview') {
       setViewingReportId(id)
       setIsViewerOpen(true)
+    } else if (action === 'export') {
+      setExportReportId(id)
+      setIsExportModalOpen(true)
     } else if (action === 'download') {
       toast.loading("Preparing download...", { id: `dl-${id}` })
       try {
@@ -247,7 +233,7 @@ export default function AnalystReportsCenterPage() {
             className="lg:col-span-2 flex flex-col gap-6"
           >
             <ReportExecutiveKPIs stats={stats} />
-            <ReportQuickActions onAction={handleActionIntercept} />
+            <ReportQuickActions onAction={handleQuickAction} />
           </motion.div>
           
           {/* Timeline in a smaller side panel at the top */}
@@ -282,22 +268,14 @@ export default function AnalystReportsCenterPage() {
               <ReportExplorerTable 
                 reports={reports}
                 isLoading={isLoading}
-                onAction={handleActionIntercept}
+                onAction={handleRowAction}
                 searchQuery={searchQuery}
                 setSearchQuery={setSearchQuery}
               />
             </TabsContent>
             
             <TabsContent value="builder">
-              <ReportBuilder onSave={async (config) => {
-                try {
-                  toast.loading("Building query...", { id: "build" })
-                  const res = await api.post('/tenant-reports/query', config)
-                  toast.success("Query configured successfully!", { id: "build" })
-                } catch (e) {
-                  toast.error("Failed to build query", { id: "build" })
-                }
-              }} />
+              <ReportBuilder onRun={ReportService.runQuery} />
             </TabsContent>
             
             <TabsContent value="schedules">
@@ -328,7 +306,6 @@ export default function AnalystReportsCenterPage() {
       <ReportExportModal 
         isOpen={isExportModalOpen}
         onClose={() => setIsExportModalOpen(false)}
-        reportId={exportReportId}
         onExport={handleExportSubmit}
       />
       

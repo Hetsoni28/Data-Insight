@@ -37,7 +37,7 @@ from app.core.security import (
     verify_password,
 )
 from app.models.auth import LoginHistory, RefreshToken
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.models.user_session import UserSession
 from app.repositories.user import UserRepository
 from app.schemas.user import UserCreate
@@ -106,6 +106,9 @@ class AuthService:
         self, email: str, password: str, full_name: str, requested_role: str,
     ) -> User:
         """Creates a new user in a Pending Approval state."""
+        if requested_role not in UserRole.REQUESTABLE:
+            raise ValidationException("This role cannot be requested.")
+
         if settings.OWNER_EMAIL and email.lower() == settings.OWNER_EMAIL.lower():
             raise ConflictException("This email address is reserved.")
 
@@ -173,9 +176,7 @@ class AuthService:
         verification_otp = await otp_service.create_email_verification_otp(
             self.redis, new_user.email,
         )
-        logger.info(
-            f"[Auth] New user registered: {new_user.email} | OTP: {verification_otp}",
-        )
+        logger.info(f"[Auth] New user registered: {new_user.email}")
 
         await email_service.send_email_verification(
             to_email=new_user.email,
@@ -187,16 +188,21 @@ class AuthService:
     async def verify_email_otp(self, email: str, otp: str) -> dict[str, Any]:
         """Validate OTP on registration, mark verified, and issue tokens."""
         user = await self.user_repo.get_by_email(email)
-        if not user:
-            raise ResourceNotFoundException("User not found.")
 
-        if not user.is_email_verified:
-            valid = await otp_service.verify_email_otp(self.redis, email, otp)
-            if not valid:
-                raise ValidationException("Invalid or expired verification code.")
-            user.is_email_verified = True
-            await self.session.commit()
-            await self.session.refresh(user)
+        # This endpoint issues login tokens, so it must only ever work for an
+        # unverified account with a valid code. Everyone else signs in normally
+        # (password + MFA). One message for all cases: don't reveal which emails exist.
+        if (
+            not user
+            or user.is_email_verified
+            or not user.is_active
+            or not await otp_service.verify_email_otp(self.redis, email, otp)
+        ):
+            raise ValidationException("Invalid or expired verification code.")
+
+        user.is_email_verified = True
+        await self.session.commit()
+        await self.session.refresh(user)
 
         return await self._create_tokens_and_session(user=user)
 
@@ -407,6 +413,21 @@ class AuthService:
                 "Session has been revoked. Please log in again.",
             )
 
+        # A device that was signed out must not be able to refresh its way back in.
+        # This is checked before reuse detection: it is a normal rejection, not an attack.
+        device_session = None
+        session_id = payload.get("sid")
+        if session_id:
+            device_session = await self.session.get(UserSession, uuid.UUID(session_id))
+            if (
+                not device_session
+                or not device_session.is_active
+                or device_session.user_id != user.id
+            ):
+                raise UnauthorizedException(
+                    "Session has been revoked. Please log in again.",
+                )
+
         incoming_hash = hash_token(refresh_token_str)
         stmt = select(RefreshToken).where(RefreshToken.token_hash == incoming_hash)
         res = await self.session.execute(stmt)
@@ -437,16 +458,31 @@ class AuthService:
         # Mark current token as consumed / revoked
         stored_token.is_revoked = True
 
+        now = datetime.now(timezone.utc)
+        if not device_session:
+            # Token issued before sessions were linked to tokens: link it from now on.
+            device_session = self._new_device_session(
+                user, parse_client_metadata(user_agent, ip_address), user_agent, now,
+            )
+            self.session.add(device_session)
+
         # Issue new token pair
         new_access_token = create_access_token(
             subject=str(user.id),
             role=user.role,
             tenant_id=str(user.tenant_id) if user.tenant_id else None,
             token_version=user.token_version,
+            session_id=str(device_session.id),
         )
         new_refresh_token = create_refresh_token(
             subject=str(user.id),
             token_version=user.token_version,
+            session_id=str(device_session.id),
+        )
+        device_session.token_hash = hash_token(new_access_token)
+        device_session.last_active_at = now
+        device_session.expires_at = now + timedelta(
+            minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES,
         )
 
         # Save new refresh token
@@ -581,6 +617,29 @@ class AuthService:
         logger.info(f"[Auth] All sessions revoked globally for user {user.email}")
         return True
 
+    async def change_password(
+        self,
+        user: User,
+        current_password: str,
+        new_password: str,
+        keep_session_id: uuid.UUID | None = None,
+    ) -> None:
+        """Change the password and sign out every other device."""
+        if not verify_password(current_password, user.hashed_password):
+            # Not a 401: the caller is signed in, and a 401 would make clients
+            # refresh the token and replay the request.
+            raise ValidationException("Current password is incorrect.")
+        if len(new_password) < 8:
+            raise ValidationException("New password must be at least 8 characters.")
+
+        user.hashed_password = get_password_hash(new_password)
+        others = update(UserSession).where(UserSession.user_id == user.id)
+        if keep_session_id:
+            others = others.where(UserSession.id != keep_session_id)
+        await self.session.execute(others.values(is_active=False))
+        await self.session.commit()
+        logger.info(f"[Auth] Password changed for user {user.id}")
+
     async def list_login_history(
         self, user: User, limit: int = 20,
     ) -> list[LoginHistory]:
@@ -629,43 +688,16 @@ class AuthService:
 
     # ── Internal Helpers ──────────────────────────────────────────────────────
 
-    async def _create_tokens_and_session(
-        self,
-        user: User,
-        meta: dict[str, str] | None = None,
-        user_agent: str | None = None,
-    ) -> dict[str, Any]:
-        """Helper to create access/refresh token pair, persist session and login history."""
-        if not meta:
-            meta = parse_client_metadata(user_agent, "127.0.0.1")
-
-        access_token = create_access_token(
-            subject=str(user.id),
-            role=user.role,
-            tenant_id=str(user.tenant_id) if user.tenant_id else None,
-            token_version=getattr(user, "token_version", 1),
-        )
-        refresh_token = create_refresh_token(
-            subject=str(user.id),
-            token_version=getattr(user, "token_version", 1),
-        )
-
-        now = datetime.now(timezone.utc)
-        token_hash_val = hash_token(access_token)
-
-        # 1. Create RefreshToken record
-        refresh_record = RefreshToken(
+    @staticmethod
+    def _new_device_session(
+        user: User, meta: dict[str, str], user_agent: str | None, now: datetime,
+    ) -> UserSession:
+        """Build the UserSession row that a login's tokens are tied to."""
+        session_id = uuid.uuid4()
+        return UserSession(
+            id=session_id,
             user_id=user.id,
-            token_hash=hash_token(refresh_token),
-            expires_at=now + timedelta(days=30),
-            is_revoked=False,
-        )
-        self.session.add(refresh_record)
-
-        # 2. Create UserSession record
-        session_record = UserSession(
-            user_id=user.id,
-            token_hash=token_hash_val,
+            token_hash=hash_token(str(session_id)),  # replaced by the access token hash
             device_name=meta.get("device", "Desktop"),
             os=meta.get("os", "Windows"),
             browser=meta.get("browser", "Chrome"),
@@ -678,6 +710,45 @@ class AuthService:
             expires_at=now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
             last_active_at=now,
         )
+
+    async def _create_tokens_and_session(
+        self,
+        user: User,
+        meta: dict[str, str] | None = None,
+        user_agent: str | None = None,
+    ) -> dict[str, Any]:
+        """Helper to create access/refresh token pair, persist session and login history."""
+        if not meta:
+            meta = parse_client_metadata(user_agent, "127.0.0.1")
+
+        now = datetime.now(timezone.utc)
+        session_record = self._new_device_session(user, meta, user_agent, now)
+
+        access_token = create_access_token(
+            subject=str(user.id),
+            role=user.role,
+            tenant_id=str(user.tenant_id) if user.tenant_id else None,
+            token_version=getattr(user, "token_version", 1),
+            session_id=str(session_record.id),
+        )
+        refresh_token = create_refresh_token(
+            subject=str(user.id),
+            token_version=getattr(user, "token_version", 1),
+            session_id=str(session_record.id),
+        )
+
+        session_record.token_hash = hash_token(access_token)
+
+        # 1. Create RefreshToken record
+        refresh_record = RefreshToken(
+            user_id=user.id,
+            token_hash=hash_token(refresh_token),
+            expires_at=now + timedelta(days=30),
+            is_revoked=False,
+        )
+        self.session.add(refresh_record)
+
+        # 2. Save the UserSession record
         self.session.add(session_record)
 
         # 3. Record Login History (Success)

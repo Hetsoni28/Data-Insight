@@ -10,15 +10,15 @@ import { useRouter } from "next/navigation"
 import { useRealtimeSync } from "@/hooks/useRealtimeSync"
 import type { User as UserType } from "@/types"
 
-const MEMBER_NAV = [
+const MEMBER_NAV: { icon: typeof Users; label: string; href: string; permission?: string; allowedRoles: string[] }[] = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/dashboard", allowedRoles: ["organization-admin", "manager", "analyst", "viewer", "org_admin"] },
   
   { icon: Users, label: "Team Management", href: "/dashboard/team", allowedRoles: ["organization-admin", "org_admin"] },
   
   { icon: Database, label: "Datasets", href: "/dashboard/datasets", allowedRoles: ["organization-admin", "org_admin", "manager", "analyst", "viewer"] },
-  { icon: UploadCloud, label: "Upload Dataset", href: "/dashboard/upload-dataset", allowedRoles: ["organization-admin", "org_admin", "manager", "analyst"] },
+  { icon: UploadCloud, label: "Upload Dataset", href: "/dashboard/upload-dataset", permission: "DATASET_UPLOAD", allowedRoles: ["organization-admin", "org_admin", "manager", "analyst"] },
   
-  { icon: Brain, label: "AI Copilot", href: "/dashboard/ai", allowedRoles: ["organization-admin", "org_admin", "manager", "analyst"] },
+  { icon: Brain, label: "AI Copilot", href: "/dashboard/ai", permission: "AI_CHAT", allowedRoles: ["organization-admin", "org_admin", "manager", "analyst"] },
   
   { icon: LayoutTemplate, label: "Dashboard Builder", href: "/dashboard/builder", allowedRoles: ["organization-admin", "org_admin", "manager", "analyst"] },
   
@@ -89,8 +89,11 @@ export function MemberLayout({ children, user, handleLogout }: MemberLayoutProps
     return `/${role}`
   }
 
+  // A custom role can switch off what the basic role allows
+  const may = (permission?: string) => !permission || !user?.permissions || user.permissions.includes(permission)
+
   const navItems: NavItem[] = MEMBER_NAV.filter(item =>
-    item.allowedRoles.includes(user?.role ?? "")
+    item.allowedRoles.includes(user?.role ?? "") && may(item.permission)
   ).map(({ icon, label, href }) => ({
     icon,
     label,
@@ -111,7 +114,7 @@ export function MemberLayout({ children, user, handleLogout }: MemberLayoutProps
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
         <DashboardNavbar
           onUploadClick={() => router.push(`${getBasePath(user?.role ?? "")}/dashboard/upload-dataset`)}
-          showUploadButton={["analyst", "organization-admin", "org_admin", "manager"].includes(user?.role ?? "")}
+          showUploadButton={["analyst", "organization-admin", "org_admin", "manager"].includes(user?.role ?? "") && may("DATASET_UPLOAD")}
         />
         <main className="flex-1 overflow-y-auto relative z-0">
           {children}

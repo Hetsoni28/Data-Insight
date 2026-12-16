@@ -1,6 +1,6 @@
 "use client"
 
-import { FileText, TrendingUp, Sparkles, Clock, CheckCircle2, Calendar } from "lucide-react"
+import { FileText, Sparkles, CheckCircle2, Calendar } from "lucide-react"
 import { motion } from "framer-motion"
 
 interface ReportStats {
@@ -38,14 +38,14 @@ export function ReportExecutiveKPIs({ stats }: ReportExecutiveKPIsProps) {
     {
       title: "Total Reports",
       value: stats.total_reports,
-      change: "+12% this month",
+      change: "In this workspace",
       icon: <FileText className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
       bg: "bg-emerald-50 dark:bg-emerald-500/10",
     },
     {
       title: "AI Generated Reports",
       value: stats.ai_reports,
-      change: "+24% this week",
+      change: "Written by AI",
       icon: <Sparkles className="w-5 h-5 text-teal-600 dark:text-teal-400" />,
       bg: "bg-teal-50 dark:bg-teal-500/10",
     },
@@ -105,7 +105,6 @@ export function ReportExecutiveKPIs({ stats }: ReportExecutiveKPIsProps) {
             </div>
           </div>
           <div className="mt-4 flex items-center text-xs font-semibold text-emerald-600 dark:text-emerald-400 relative z-10">
-            <TrendingUp className="w-3.5 h-3.5 mr-1" />
             {kpi.change}
           </div>
         </motion.div>

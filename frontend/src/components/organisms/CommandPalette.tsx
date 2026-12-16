@@ -58,11 +58,11 @@ export function CommandPalette({ isOpen, setIsOpen }: { isOpen: boolean, setIsOp
     
     { icon: Activity, label: "Analytics", desc: "View platform usage", allowed: ["owner", "organization-admin", "org_admin", "manager", "analyst", "viewer"], action: () => router.push(`${basePath}/dashboard/analytics`) },
     
-    { icon: Users, label: "Users & Team", desc: "Manage team members", allowed: ["owner", "organization-admin", "org_admin"], action: () => router.push(`${basePath}/dashboard/team`) },
+    { icon: Users, label: "Users & Team", desc: "Manage team members", allowed: ["owner", "organization-admin", "org_admin"], action: () => router.push(`${basePath}/dashboard/${r === "owner" ? "users" : "team"}`) },
     
     { icon: Settings, label: "System Settings", desc: "Manage workspace settings", allowed: ["owner", "organization-admin", "org_admin"], action: () => router.push(`${basePath}/dashboard/settings`) },
     
-    { icon: CreditCard, label: "Billing", desc: "Manage billing", allowed: ["owner", "organization-admin", "org_admin"], action: () => router.push(`${basePath}/dashboard/billing`) },
+    { icon: CreditCard, label: "Billing", desc: "Manage billing", allowed: ["owner", "organization-admin", "org_admin"], action: () => router.push(`${basePath}/dashboard/${r === "owner" ? "subscriptions" : "billing"}`) },
     
     { icon: Users, label: "Profile", desc: "Manage your account", allowed: ["owner", "organization-admin", "org_admin", "manager", "analyst", "viewer"], action: () => router.push(`${basePath}/dashboard/profile`) },
 
@@ -79,7 +79,11 @@ export function CommandPalette({ isOpen, setIsOpen }: { isOpen: boolean, setIsOp
   ];
 
   // Filter out items not allowed for this user role
-  const items = allItems.filter(item => item.allowed.includes(r));
+  // An owner without an own organization cannot use the pages that work with its data
+  const needsOrganization = ["Upload Dataset", "AI Copilot", "Dashboard Builder", "Charts", "System Settings"];
+  const items = allItems.filter(item =>
+    item.allowed.includes(r) && (r !== "owner" || user?.tenant_id || !needsOrganization.includes(item.label))
+  );
 
   const filteredItems = items.filter(item => 
     item.label.toLowerCase().includes(query.toLowerCase()) || 

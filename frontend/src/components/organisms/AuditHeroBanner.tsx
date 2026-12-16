@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import { motion } from 'framer-motion';
-import { FileSearch, AlertTriangle, ShieldAlert, Activity, CheckCircle2, Zap } from 'lucide-react';
+import { FileSearch, AlertTriangle, ShieldAlert, Activity, Zap } from 'lucide-react';
 import { AuditOverview } from '@/lib/auditOpsService';
 
 interface AuditHeroBannerProps {
@@ -41,16 +41,13 @@ export function AuditHeroBanner({ overview, isLoading }: AuditHeroBannerProps) {
                         <Activity className="h-6 w-6 text-emerald-400" />
                     </div>
                     <div>
-                        <p className="text-sm text-white/70 font-medium">Log Ingestion Rate</p>
+                        <p className="text-sm text-white/70 font-medium">Events Today</p>
                         <div className="flex items-baseline gap-2">
                             {isLoading ? (
                                 <div className="h-8 w-16 bg-slate-700 rounded animate-pulse" />
                             ) : (
                                 <span className="text-3xl font-bold text-emerald-400">
-                                    {(overview?.total_events && overview.total_events > 0) 
-                                        ? Math.min((overview.total_events / 86400), 99.9).toFixed(1) 
-                                        : "0.0"} 
-                                    <span className="text-sm font-medium text-emerald-400/70 ml-1">ev/s</span>
+                                    {(overview?.today_events ?? 0).toLocaleString()}
                                 </span>
                             )}
                         </div>

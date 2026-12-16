@@ -44,7 +44,7 @@ export function ExecutiveKpiGrid() {
     );
   }
 
-  const generateSparkline = (base: number, _volatility: number) => Array.from({ length: 14 }).map((_, i) => ({ value: base, day: i }));
+  const toSparkline = (values?: number[]) => (values || []).map((value, day) => ({ value, day }));
 
   return (
     <div className="space-y-8">
@@ -56,7 +56,7 @@ export function ExecutiveKpiGrid() {
           trend={parseFloat(data.users.trend)}
           icon={<Users className="h-5 w-5" />}
           color="blue"
-          sparklineData={generateSparkline(100, 0.2)}
+          sparklineData={toSparkline(data.users.sparkline)}
           delay={0.1}
         />
         
@@ -66,17 +66,17 @@ export function ExecutiveKpiGrid() {
           trend={data.revenue.growth}
           icon={<Banknote className="h-5 w-5" />}
           color="emerald"
-          sparklineData={generateSparkline(5000, 0.1)}
+          sparklineData={toSparkline(data.revenue.sparkline)}
           delay={0.2}
         />
 
         <MetricCard
-          title="AI Tokens Processed"
+          title="AI Requests (30 days)"
           value={data.ai.total_requests.toLocaleString()}
           trend={data.ai.growth}
           icon={<BrainCircuit className="h-5 w-5" />}
           color="violet"
-          sparklineData={generateSparkline(1000, 0.4)}
+          sparklineData={toSparkline(data.ai.sparkline)}
           delay={0.3}
         />
 
@@ -86,7 +86,7 @@ export function ExecutiveKpiGrid() {
           trend={data.organizations.growth}
           icon={<Building2 className="h-5 w-5" />}
           color="amber"
-          sparklineData={generateSparkline(50, 0.1)}
+          sparklineData={toSparkline(data.organizations.sparkline)}
           delay={0.4}
         />
       </div>
@@ -96,7 +96,6 @@ export function ExecutiveKpiGrid() {
         <MetricCard
           title="Monthly Active Users (MAU)"
           value={data.users.mau.toLocaleString()}
-          trend={12.4}
           icon={<Activity className="h-5 w-5" />}
           color="blue"
           delay={0.5}
@@ -110,19 +109,18 @@ export function ExecutiveKpiGrid() {
           delay={0.6}
         />
         <MetricCard
-          title="AI Feature Adoption"
+          title="Organizations Using AI"
           value={`${data.ai.feature_adoption}%`}
-          trend={5.1}
           icon={<BrainCircuit className="h-5 w-5" />}
           color="violet"
           delay={0.7}
         />
         <MetricCard
-          title="User Bounce Rate"
-          value={`${data.platform.bounce_rate}%`}
-          trend={-2.4}
+          title="Datasets"
+          value={data.platform.datasets.toLocaleString()}
+          trend={data.platform.dataset_growth}
           icon={<Activity className="h-5 w-5" />}
-          color="rose"
+          color="amber"
           delay={0.8}
         />
       </div>

@@ -1,13 +1,33 @@
+import asyncio
+import os
+import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import PurePosixPath
 from typing import Any
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+)
 from fastapi.responses import FileResponse
+from loguru import logger
+from pydantic import BaseModel
 from sqlalchemy import and_, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 
 from app.api.deps import get_current_user, get_db
+from app.core.config import settings
+from app.db.router import from_dedicated_databases
+from app.models.audit_log import AuditLog
+from app.models.dataset import Dataset
 from app.models.storage import (
     StorageActivityLog,
     StorageBackup,
@@ -16,6 +36,14 @@ from app.models.storage import (
 )
 from app.models.tenant import Tenant
 from app.models.user import User
+from app.services.backups import (
+    BackupError,
+    check_restore,
+    delete_backup,
+    request_backup,
+    write_zip,
+)
+from app.worker.tasks.backup_tasks import restore_backup_task, run_backup_task
 
 router = APIRouter(prefix="", tags=["owner-storage"])
 
@@ -99,7 +127,6 @@ async def get_analytics(
 
     # Growth by day
     # Detect dialect from DATABASE_URL setting (db.bind not available on async sessions)
-    from app.core.config import settings
     db_url = str(settings.DATABASE_URL) if hasattr(settings, "DATABASE_URL") else ""
     if "sqlite" in db_url:
         day_expr = func.strftime("%Y-%m-%d", StorageFile.created_at).label("day")
@@ -141,24 +168,42 @@ async def get_organization_storage(
     current_user: User = Depends(require_owner),
 ) -> Any:
     """Get storage usage grouped by tenant."""
-    # Query tenants and join with storage_files
+    # An organization's storage is its datasets plus any other stored files
+    used_bytes_expr = func.coalesce(
+        func.sum(StorageFile.file_size_bytes), 0,
+    ) + func.coalesce(Tenant.current_storage_bytes, 0)
+    datasets_sq = (
+        select(func.count(Dataset.id))
+        .where(Dataset.tenant_id == Tenant.id, Dataset.is_deleted == False)
+        .correlate(Tenant)
+        .scalar_subquery()
+    )
     query = (
         select(
             Tenant.id,
             Tenant.name,
             Tenant.max_storage_gb,
-            func.sum(StorageFile.file_size_bytes).label("used_bytes"),
-            func.count(StorageFile.id).label("file_count"),
+            used_bytes_expr.label("used_bytes"),
+            (func.count(StorageFile.id) + datasets_sq).label("file_count"),
         )
         .outerjoin(
             StorageFile,
             and_(Tenant.id == StorageFile.tenant_id, StorageFile.deleted_at.is_(None)),
         )
+        .where(Tenant.is_deleted == False)
         .group_by(Tenant.id)
         .order_by(desc("used_bytes"))
         .limit(limit)
     )
     result = await db.execute(query)
+
+    # Organizations with their own database are counted there
+    dedicated_datasets = await from_dedicated_databases(
+        db,
+        lambda session: session.scalar(
+            select(func.count(Dataset.id)).where(Dataset.is_deleted == False),
+        ),
+    )
 
     orgs = []
     for row in result.all():
@@ -173,7 +218,7 @@ async def get_organization_storage(
                 "name": row.name,
                 "used_bytes": used_bytes,
                 "max_storage_gb": max_gb,
-                "file_count": row.file_count,
+                "file_count": row.file_count + (dedicated_datasets.get(row.id) or 0),
                 "percent_used": min(round(percent_used, 1), 100),
             },
         )
@@ -288,9 +333,12 @@ async def get_backups(
 ) -> Any:
     """Get backup center status."""
     result = await db.execute(
-        select(StorageBackup).order_by(desc(StorageBackup.started_at)).limit(limit),
+        select(StorageBackup, Tenant.name)
+        .outerjoin(Tenant, StorageBackup.tenant_id == Tenant.id)
+        .order_by(desc(StorageBackup.started_at))
+        .limit(limit),
     )
-    backups = result.scalars().all()
+    backups = result.all()
 
     return {
         "backups": [
@@ -303,10 +351,134 @@ async def get_backups(
                 "is_automated": b.is_automated,
                 "created_at": b.started_at.isoformat() if b.started_at else None,
                 "completed_at": b.completed_at.isoformat() if b.completed_at else None,
+                "tenant_id": str(b.tenant_id) if b.tenant_id else None,
+                "tenant_name": tenant_name,
+                "error_message": b.error_message,
+                "details": b.details,
+                "can_restore": b.status == "completed" and bool(b.file_path),
             }
-            for b in backups
+            for b, tenant_name in backups
         ],
+        "retention_days": settings.BACKUP_RETENTION_DAYS,
     }
+
+
+class BackupRequest(BaseModel):
+    tenant_id: uuid.UUID
+
+
+async def _backup_or_404(db: AsyncSession, backup_id: uuid.UUID) -> StorageBackup:
+    backup = await db.get(StorageBackup, backup_id)
+    if not backup:
+        raise HTTPException(status_code=404, detail="Backup not found.")
+    return backup
+
+
+def _log_backup(db: AsyncSession, owner: User, backup: StorageBackup, action: str) -> None:
+    db.add(
+        AuditLog(
+            tenant_id=backup.tenant_id,
+            user_id=owner.id,
+            action=action,
+            resource_type="backup",
+            resource_id=str(backup.id),
+            module="storage",
+        ),
+    )
+
+
+NO_WORKER = "The background worker cannot be reached, so nothing was started."
+
+
+@router.post("/backups", status_code=202)
+async def start_backup(
+    body: BackupRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_owner),
+) -> Any:
+    """Back up one organization now, in the background."""
+    tenant = await db.get(Tenant, body.tenant_id)
+    if not tenant or tenant.is_deleted:
+        raise HTTPException(status_code=404, detail="Organization not found.")
+    name = f"Manual backup {datetime.now(timezone.utc):%Y-%m-%d %H:%M}"
+    try:
+        backup = await request_backup(db, body.tenant_id, name)
+    except BackupError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    try:
+        run_backup_task.delay(str(backup.id))
+    except Exception as exc:
+        logger.error(f"[Backup] Not started: {exc}")
+        await db.delete(backup)
+        await db.commit()
+        raise HTTPException(status_code=503, detail=NO_WORKER)
+    _log_backup(db, current_user, backup, "backup.started")
+    await db.commit()
+    return {"id": str(backup.id), "status": "pending"}
+
+
+@router.post("/backups/{backup_id}/restore", status_code=202)
+async def restore_backup(
+    backup_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_owner),
+) -> Any:
+    """Restore a backup in the background. The current state is backed up first."""
+    backup = await _backup_or_404(db, backup_id)
+    try:
+        await check_restore(db, backup)
+    except BackupError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    try:
+        restore_backup_task.delay(str(backup.id), str(current_user.id))
+    except Exception as exc:
+        logger.error(f"[Backup] Restore not started: {exc}")
+        raise HTTPException(status_code=503, detail=NO_WORKER)
+    _log_backup(db, current_user, backup, "backup.restore_started")
+    await db.commit()
+    return {"id": str(backup.id), "status": "restoring"}
+
+
+@router.get("/backups/{backup_id}/download")
+async def download_backup(
+    backup_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_owner),
+) -> Any:
+    """A ZIP file with the data as JSON, and the files."""
+    backup = await _backup_or_404(db, backup_id)
+    if backup.status != "completed" or not backup.file_path:
+        raise HTTPException(status_code=409, detail="This backup is not complete.")
+    _log_backup(db, current_user, backup, "backup.downloaded")
+    await db.commit()
+
+    # On disk, because a backup can be larger than the memory
+    handle, name = tempfile.mkstemp(suffix=".zip")
+    try:
+        with os.fdopen(handle, "wb") as target:
+            await write_zip(backup, target)
+    except Exception:
+        os.unlink(name)
+        raise
+    return FileResponse(
+        name,
+        filename=f"backup_{backup.started_at:%Y-%m-%d}_{backup.id.hex[:8]}.zip",
+        media_type="application/zip",
+        background=BackgroundTask(os.unlink, name),
+    )
+
+
+@router.delete("/backups/{backup_id}", status_code=204)
+async def remove_backup(
+    backup_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_owner),
+) -> None:
+    backup = await _backup_or_404(db, backup_id)
+    if backup.status not in ("completed", "failed"):
+        raise HTTPException(status_code=409, detail="This backup is in use right now.")
+    _log_backup(db, current_user, backup, "backup.deleted")
+    await delete_backup(db, backup)
 
 
 @router.get("/activity")
@@ -404,8 +576,6 @@ async def get_security(
     }
 
 
-from pydantic import BaseModel
-
 
 class BucketCreate(BaseModel):
     name: str
@@ -413,6 +583,108 @@ class BucketCreate(BaseModel):
     is_public: bool = False
     description: str | None = None
     region: str = "us-east-1"
+
+
+async def _add_bucket(data: BucketCreate, db: AsyncSession) -> StorageBucket:
+    """Create a bucket in Supabase (unless local) and add its record."""
+    from app.core import storage as storage_core
+
+    if not storage_core.is_local_storage():
+        try:
+            client = storage_core._client()
+            await asyncio.to_thread(
+                client.storage.create_bucket,
+                data.name,
+                options={"public": data.is_public},
+            )
+        except Exception:
+            # Continue even if it exists in Supabase
+            pass
+
+    bucket = StorageBucket(
+        name=data.name,
+        bucket_type=data.bucket_type,
+        is_public=data.is_public,
+        description=data.description,
+        region=data.region,
+    )
+    db.add(bucket)
+    return bucket
+
+
+PLATFORM_BUCKET = "platform-files"
+MAX_OWNER_UPLOAD_BYTES = 100 * 1024 * 1024
+FILE_CATEGORIES = {
+    "spreadsheet": {".xlsx", ".xls", ".csv", ".tsv"},
+    "data": {".json", ".parquet"},
+    "document": {".pdf", ".doc", ".docx", ".txt", ".md", ".ppt", ".pptx"},
+    "image": {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"},
+    "archive": {".zip", ".gz", ".tar", ".7z", ".rar"},
+}
+
+
+@router.post("/files/upload", status_code=201)
+async def upload_platform_file(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_owner),
+) -> Any:
+    """Upload a file that belongs to the platform, not to a tenant."""
+    from app.core import storage as storage_core
+
+    # Read one byte more than allowed, so a huge file is never loaded completely
+    content = await file.read(MAX_OWNER_UPLOAD_BYTES + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail="The file is empty.")
+    if len(content) > MAX_OWNER_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File too large (max 100 MB).")
+
+    bucket = await db.scalar(
+        select(StorageBucket).where(StorageBucket.name == PLATFORM_BUCKET),
+    )
+    if not bucket:
+        bucket = await _add_bucket(
+            BucketCreate(
+                name=PLATFORM_BUCKET, description="Files uploaded by the platform owner",
+            ),
+            db,
+        )
+        await db.flush()
+
+    original_name = (file.filename or "upload").replace("\\", "/").split("/")[-1][:200]
+    extension = PurePosixPath(original_name).suffix.lower()
+    # The stored name is generated: the original may contain unsafe characters
+    path = f"uploads/{uuid.uuid4()}{extension if extension[1:].isalnum() else ''}"
+    content_type = file.content_type or "application/octet-stream"
+    await storage_core.upload_file(PLATFORM_BUCKET, content, path, content_type)
+
+    record = StorageFile(
+        bucket_id=bucket.id,
+        owner_id=current_user.id,
+        file_name=original_name,
+        file_path=path,
+        file_size_bytes=len(content),
+        file_type=content_type[:50],
+        category=next(
+            (name for name, exts in FILE_CATEGORIES.items() if extension in exts),
+            "other",
+        ),
+    )
+    db.add(record)
+    await db.flush()
+    db.add(
+        StorageActivityLog(
+            action="file.uploaded",
+            resource_type="file",
+            metadata_json={
+                "file_name": original_name,
+                "file_id": str(record.id),
+                "bucket": PLATFORM_BUCKET,
+            },
+        ),
+    )
+    await db.commit()
+    return {"message": "File uploaded successfully", "file_id": str(record.id)}
 
 
 @router.post("/buckets")
@@ -428,25 +700,7 @@ async def create_bucket(
     if existing:
         raise HTTPException(status_code=400, detail="Bucket name already exists")
 
-    # Try creating in Supabase Storage if not local
-    from app.core import storage as storage_core
-
-    if not storage_core.is_local_storage():
-        try:
-            client = storage_core._client()
-            client.storage.create_bucket(data.name, options={"public": data.is_public})
-        except Exception:
-            # Continue even if it exists in Supabase
-            pass
-
-    new_bucket = StorageBucket(
-        name=data.name,
-        bucket_type=data.bucket_type,
-        is_public=data.is_public,
-        description=data.description,
-        region=data.region,
-    )
-    db.add(new_bucket)
+    new_bucket = await _add_bucket(data, db)
     await db.commit()
     await db.refresh(new_bucket)
     return {"message": "Bucket created successfully", "bucket_id": str(new_bucket.id)}
@@ -558,7 +812,23 @@ async def download_file(
                 media_type=file.file_type or "application/octet-stream",
             )
 
-    # File not available on local disk — do not serve fake data
+    if not storage_core.is_local_storage():
+        try:
+            content = await storage_core.download_file_bytes(
+                bucket_name, file.file_path or file.file_name,
+            )
+            return Response(
+                content=content,
+                media_type=file.file_type or "application/octet-stream",
+                headers={
+                    "Content-Disposition": "attachment; "
+                    f"filename*=UTF-8''{quote(file.file_name)}",
+                },
+            )
+        except Exception as exc:
+            logger.warning(f"[Storage] Download of {file.id} failed: {exc}")
+
+    # File not available — do not serve fake data
     raise HTTPException(
         status_code=404,
         detail=f"File '{file.file_name}' is not available for download. It may be stored in a remote bucket or has been moved.",

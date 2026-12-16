@@ -2,7 +2,7 @@
 
 import React from "react"
 import { motion } from "framer-motion"
-import { DollarSign, CreditCard, ShieldCheck, ArrowRight } from "lucide-react"
+import { DollarSign, CreditCard } from "lucide-react"
 import { CostBreakdownData } from "@/lib/billing.service"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -69,7 +69,7 @@ export function CostBreakdownCard({ costs, onOpenPortal }: CostBreakdownCardProp
                   Dedicated Environment Base Rental
                 </span>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  Single-Tenant VPC, PostgreSQL 16 DB, 8 vCPU / 32 GB RAM Engine
+                  Monthly price in your contract
                 </p>
               </div>
               <span className="font-mono font-extrabold text-slate-900 dark:text-white text-base">
@@ -81,7 +81,7 @@ export function CostBreakdownCard({ costs, onOpenPortal }: CostBreakdownCardProp
             <div className="flex items-center justify-between py-1.5 border-t border-slate-100 dark:border-white/5">
               <div>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  Storage Allocation ({costs.storage_allocation_gb} GB Contracted)
+                  Storage Allocation ({costs.storage_allocation_gb === null ? "Unlimited" : `${costs.storage_allocation_gb} GB Contracted`})
                 </span>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
                   Current usage: {costs.storage_used_gb} GB • {costs.storage_overage_gb > 0 ? `${costs.storage_overage_gb} GB Overage` : "Included in Base Rental"}
@@ -96,29 +96,14 @@ export function CostBreakdownCard({ costs, onOpenPortal }: CostBreakdownCardProp
             <div className="flex items-center justify-between py-1.5 border-t border-slate-100 dark:border-white/5">
               <div>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  AI Processing Tokens ({(costs.ai_token_allocation / 1_000_000).toFixed(0)}M Monthly Quota)
+                  AI Processing Tokens ({costs.ai_token_allocation === null ? "Unlimited" : `${costs.ai_token_allocation.toLocaleString()} Monthly Quota`})
                 </span>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  Current usage: {(costs.ai_tokens_used / 1_000_000).toFixed(2)}M Tokens • {costs.ai_overage_tokens > 0 ? "Overage Tier Active" : "Included in Base Rental"}
+                  Current usage: {costs.ai_tokens_used.toLocaleString()} Tokens • {costs.ai_overage_tokens > 0 ? "Overage Tier Active" : "Included in Base Rental"}
                 </p>
               </div>
               <span className="font-mono font-extrabold text-slate-900 dark:text-white text-base">
                 {costs.ai_overage_fee > 0 ? formatCurrency(costs.ai_overage_fee) : "$0.00"}
-              </span>
-            </div>
-
-            {/* Backup & Disaster Recovery */}
-            <div className="flex items-center justify-between py-1.5 border-t border-slate-100 dark:border-white/5">
-              <div>
-                <span className="font-bold text-slate-900 dark:text-white">
-                  Automated 30-Day Backup & Disaster Recovery
-                </span>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  Multi-AZ WAL Archival, 15-min RPO, 1-hr RTO
-                </p>
-              </div>
-              <span className="font-mono font-extrabold text-slate-900 dark:text-white text-base">
-                $0.00
               </span>
             </div>
 

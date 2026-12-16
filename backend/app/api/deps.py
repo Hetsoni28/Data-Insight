@@ -1,22 +1,25 @@
 """FastAPI dependency injection — auth, DB session, Redis, current user."""
 
+import uuid
 from collections.abc import AsyncGenerator
 
 from fastapi import Depends, Header, Request
 from jose import JWTError, jwt
 from redis.asyncio import Redis
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.exceptions import UnauthorizedException
-from app.core.tenant_context import (
-    get_tenant_context,
-)
+from app.core.exceptions import TenantMovingException, UnauthorizedException
+from app.core.security import hash_token
 from app.db.redis import get_redis_pool
-from app.db.router import db_router
+from app.db.router import load_route
 from app.db.session import AsyncSessionLocal as SharedAsyncSessionLocal
+from app.db.session import current_route
 from app.models.user import User
+from app.models.user_session import UserSession
 from app.repositories.user import UserRepository
+from app.services.api_keys import is_data_path
 
 
 # ─── Redis ────────────────────────────────────────────────────────────────────
@@ -50,38 +53,13 @@ async def get_shared_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """FastAPI dependency that provides a scoped AsyncSession dynamically routed
-    to either the shared database or dedicated tenant database.
+    """FastAPI dependency that provides a scoped AsyncSession.
+
+    Accounts, organizations and billing always use the shared database. Datasets,
+    reports and other content use the organization's own database if it has one:
+    get_current_user sets that up, see app/db/session.py.
     """
-    ctx = get_tenant_context()
-    if ctx and ctx.has_dedicated_db:
-        session_factory = await db_router.get_sessionmaker_for_tenant(
-            tenant_id=ctx.tenant_id, dedicated_url=ctx.dedicated_db_url,
-        )
-    else:
-        session_factory = SharedAsyncSessionLocal
-
-    async with session_factory() as session:
-        try:
-            yield session
-            await session.commit()
-        except Exception:
-            await session.rollback()
-            raise
-
-
-async def get_tenant_db(
-    request: Request,
-) -> AsyncGenerator[AsyncSession, None]:
-    """Explicit tenant-routed DB session. Ensures tenant context is present and routes appropriately.
-    """
-    ctx = get_tenant_context()
-    tenant_id = ctx.tenant_id if ctx else getattr(request.state, "tenant_id", None)
-    dedicated_url = ctx.dedicated_db_url if ctx else None
-    session_factory = await db_router.get_sessionmaker_for_tenant(
-        tenant_id=tenant_id, dedicated_url=dedicated_url,
-    )
-    async with session_factory() as session:
+    async with SharedAsyncSessionLocal() as session:
         try:
             yield session
             await session.commit()
@@ -91,19 +69,12 @@ async def get_tenant_db(
 
 
 # ─── Current User ─────────────────────────────────────────────────────────────
-async def get_current_user(
-    request: Request,
-    authorization: str | None = Header(default=None),
-    db: AsyncSession = Depends(get_db),
-) -> User:
-    """Decodes the Bearer JWT and returns the authenticated User.
-    Raises UnauthorizedException if token is missing, invalid, or user not found.
+async def authenticate_token(db: AsyncSession, token: str) -> tuple[User, UserSession | None]:
+    """The user of an access token, and the device session it belongs to.
+
+    Raises UnauthorizedException when the token is not valid (anymore). Used for
+    normal requests and for the live-update connection.
     """
-    if not authorization or not authorization.startswith("Bearer "):
-        raise UnauthorizedException("No authentication token provided.")
-
-    token = authorization.removeprefix("Bearer ").strip()
-
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
         user_id: str | None = payload.get("sub")
@@ -142,23 +113,63 @@ async def get_current_user(
                 f"Account is temporarily locked. Please try again in {remaining_mins} minute(s).",
             )
 
+    # Reject devices that were signed out
+    session_id = payload.get("sid")
+    if session_id:
+        existing_session = await db.get(UserSession, uuid.UUID(session_id))
+        revoked = not existing_session or not existing_session.is_active
+    else:
+        existing_session = (
+            await db.execute(
+                select(UserSession).where(UserSession.token_hash == hash_token(token)),
+            )
+        ).scalar_one_or_none()
+        revoked = bool(existing_session) and not existing_session.is_active
+    if revoked:
+        raise UnauthorizedException("Session was signed out. Please log in again.")
+    return user, existing_session
+
+
+async def _use_tenant_database(request: Request, db: AsyncSession, user: User) -> None:
+    """Send the content queries of this request to the organization's own database."""
+    route = await load_route(db, user.tenant_id)
+    if route and route.read_only and is_data_path(request.url.path):
+        raise TenantMovingException()
+    current_route.set(route)
+
+
+async def get_current_user(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    """Returns the user behind the Bearer token or API key of a request.
+    Raises UnauthorizedException if token is missing, invalid, or user not found.
+    """
+    api_key = getattr(request.state, "api_key", None)  # verified by TenantMiddleware
+    if api_key:
+        user = await UserRepository(db).get_by_id(api_key.user_id)
+        if not user or not user.is_active or user.tenant_id != api_key.tenant_id:
+            raise UnauthorizedException("This API key is not valid.")
+        request.state.session_id = None
+        await _use_tenant_database(request, db, user)
+        return user
+
+    if not authorization or not authorization.startswith("Bearer "):
+        raise UnauthorizedException("No authentication token provided.")
+
+    token = authorization.removeprefix("Bearer ").strip()
+    user, existing_session = await authenticate_token(db, token)
+    request.state.session_id = existing_session.id if existing_session else None
+
     # Record or touch real active user session
     try:
-        import hashlib
         from datetime import datetime, timedelta, timezone
 
-        from sqlalchemy import select
-
-        from app.models.user_session import UserSession
-
-        token_hash = hashlib.sha256(token.encode()).hexdigest()
-        session_stmt = select(UserSession).where(UserSession.token_hash == token_hash)
-        existing_session = (await db.execute(session_stmt)).scalar_one_or_none()
         now = datetime.now(timezone.utc)
 
         if existing_session:
             existing_session.last_active_at = now
-            existing_session.is_active = True
         else:
             user_agent = request.headers.get("user-agent", "")
             client_ip = request.headers.get(
@@ -196,8 +207,9 @@ async def get_current_user(
                     browser_name = "Chrome"
 
             new_session = UserSession(
+                id=uuid.uuid4(),
                 user_id=user.id,
-                token_hash=token_hash,
+                token_hash=hash_token(token),
                 device_name=device,
                 os=os_name,
                 browser=browser_name,
@@ -210,11 +222,13 @@ async def get_current_user(
                 last_active_at=now,
             )
             db.add(new_session)
+            request.state.session_id = new_session.id
         await db.commit()
     except Exception as _exc:
         from loguru import logger
         logger.debug(f"[deps] Non-critical session tracking error (user still authenticated): {_exc}")
 
+    await _use_tenant_database(request, db, user)
     return user
 
 
@@ -250,18 +264,32 @@ class RequireRole:
     """Dependency that enforces RBAC.
     Checks if the user's role is within the allowed roles.
     The platform OWNER always passes — they have unrestricted access.
+
+    The owner belongs to no organization. Endpoints that pick the organization
+    themselves set ``owner_without_tenant``; the others get the usual 403.
+    ``permission`` is checked as well, so a custom role can switch the action off.
     """
 
-    def __init__(self, allowed_roles: list[str]):
+    def __init__(
+        self,
+        allowed_roles: list[str],
+        *,
+        owner_without_tenant: bool = False,
+        permission: str | None = None,
+    ):
         self.allowed_roles = allowed_roles
+        self.permission = permission
+        self.owner_without_tenant = owner_without_tenant
 
-    async def __call__(
-        self, current_user: User = Depends(get_current_active_tenant_user),
-    ) -> User:
+    async def __call__(self, current_user: User = Depends(get_current_user)) -> User:
+        if not (current_user.is_owner and self.owner_without_tenant):
+            await get_current_active_tenant_user(current_user)
         # Platform OWNER bypasses all role checks
         if current_user.is_owner:
             return current_user
-        if current_user.role not in self.allowed_roles:
+        if current_user.role not in self.allowed_roles or (
+            self.permission and self.permission not in current_user.permissions
+        ):
             from app.core.exceptions import ForbiddenException
 
             raise ForbiddenException(
@@ -276,73 +304,8 @@ get_current_manager = RequireRole(["manager", "org_admin", "owner"])
 get_current_viewer = RequireRole(["viewer"])
 
 # ─── Permission-Based RBAC ────────────────────────────────────────────────────
-ROLE_PERMISSIONS = {
-    "org_admin": [
-        "DATASET_VIEW",
-        "DATASET_QUERY",
-        "DATASET_ANALYZE",
-        "DATASET_AI_EXCEL",
-        "DATASET_CREATE_REPORT",
-        "DATASET_CREATE_DASHBOARD",
-        "DATASET_DELETE",
-        "DATASET_EXPORT",
-        "DATASET_UPLOAD",
-        "REPORT_VIEW",
-        "REPORT_CREATE",
-        "REPORT_EDIT",
-        "REPORT_DELETE",
-        "REPORT_EXPORT",
-        "REPORT_PUBLISH",
-        "REPORT_SHARE",
-        "REPORT_SCHEDULE",
-        "REPORT_AI",
-    ],
-    "manager": [
-        "DATASET_VIEW",
-        "DATASET_QUERY",
-        "DATASET_ANALYZE",
-        "DATASET_AI_EXCEL",
-        "DATASET_CREATE_REPORT",
-        "DATASET_CREATE_DASHBOARD",
-        "DATASET_DELETE_OWN",
-        "DATASET_EXPORT",
-        "DATASET_UPLOAD",
-        "REPORT_VIEW",
-        "REPORT_CREATE",
-        "REPORT_EDIT",
-        "REPORT_DELETE",
-        "REPORT_EXPORT",
-        "REPORT_PUBLISH",
-        "REPORT_SHARE",
-        "REPORT_SCHEDULE",
-        "REPORT_AI",
-    ],
-    "analyst": [
-        "DATASET_VIEW",
-        "DATASET_QUERY",
-        "DATASET_ANALYZE",
-        "DATASET_AI_EXCEL",
-        "DATASET_CREATE_REPORT",
-        "DATASET_CREATE_DASHBOARD",
-        "DATASET_DELETE_OWN",
-        "DATASET_UPLOAD",
-        "REPORT_VIEW",
-        "REPORT_CREATE",
-        "REPORT_EDIT",
-        "REPORT_DELETE_OWN",
-        "REPORT_EXPORT",
-        "REPORT_PUBLISH",
-        "REPORT_SHARE",
-        "REPORT_SCHEDULE",
-        "REPORT_AI",
-    ],
-    "viewer": ["DATASET_VIEW", "DATASET_QUERY", "REPORT_VIEW", "REPORT_EXPORT"],
-}
-
-
 class RequirePermission:
-    """Dependency that enforces fine-grained permissions based on the user's role.
-    """
+    """Dependency that enforces one permission of the user's built-in or custom role."""
 
     def __init__(self, permission: str):
         self.permission = permission
@@ -350,14 +313,7 @@ class RequirePermission:
     async def __call__(
         self, current_user: User = Depends(get_current_active_tenant_user),
     ) -> User:
-        if current_user.is_owner or current_user.role in [
-            "owner",
-            "org_admin",
-        ]:
-            return current_user
-
-        user_perms = ROLE_PERMISSIONS.get(current_user.role, [])
-        if self.permission not in user_perms:
+        if self.permission not in current_user.permissions:
             from app.core.exceptions import ForbiddenException
 
             raise ForbiddenException(

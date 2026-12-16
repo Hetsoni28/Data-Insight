@@ -1,53 +1,59 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import React, { useState, useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { 
-  Building2, Users, Shield, Database, Sparkles, Link as LinkIcon, 
-  CreditCard, Bell, ScrollText, Settings, Upload, Save,
-  MessageSquare, Cloud, Mail, AlertTriangle
+import {
+  Building2,
+  Shield,
+  Database,
+  Sparkles,
+  Link as LinkIcon,
+  Bell,
+  ScrollText,
+  Settings,
+  Upload,
+  Download,
+  MessageSquare,
+  Cloud,
+  Mail,
+  AlertTriangle,
 } from "lucide-react";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import api from "@/lib/api";
+import api, { assetUrl } from "@/lib/api";
+import { downloadBlob } from "@/lib/download";
 
-interface TenantProfile {
-  id: string;
-  name: string;
-  slug: string;
-  industry: string | null;
-  timezone: string;
-  currency: string;
-  domain: string | null;
-}
-
-interface TenantBranding {
-  logo_url: string | null;
-  white_label_config: {
-    primary_color?: string;
-  };
-}
+const TABS = [
+  { id: "general", label: "General", icon: Building2 },
+  { id: "branding", label: "Branding", icon: Sparkles },
+  { id: "security", label: "Security & SSO", icon: Shield },
+  { id: "data", label: "Data Connections", icon: Database },
+  { id: "integrations", label: "Integrations", icon: LinkIcon },
+  { id: "notifications", label: "Notifications", icon: Bell },
+  { id: "audit", label: "Audit Logs", icon: ScrollText },
+  { id: "advanced", label: "Advanced", icon: Settings },
+];
 
 export default function OrganizationSettingsPage() {
   const queryClient = useQueryClient();
-  const [isDirty, setIsDirty] = useState(false);
   const [activeTab, setActiveTab] = useState("general");
   
-  const [profile, setProfile] = useState<TenantProfile | null>(null);
-  const [branding, setBranding] = useState<TenantBranding | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testingConnection, setTestingConnection] = useState(false);
-  const [testResult, setTestResult] = useState<{status: string, message: string} | null>(null);
+  const [testResult, setTestResult] = useState<{
+    status: string;
+    message: string;
+    record?: { type: string; name: string; value: string };
+  } | null>(null);
+  const logoInput = useRef<HTMLInputElement>(null);
   const [dbCredentials, setDbCredentials] = useState({ host: "", port: "", database: "", username: "", password: "" });
-  const [apiKeys, setApiKeys] = useState({ slack: "", salesforce: "" });
   
   const testDataConnection = async (provider: string) => {
     setTestingConnection(true);
@@ -73,26 +79,10 @@ export default function OrganizationSettingsPage() {
       const { data } = await api.post("/tenant-settings/advanced/verify-domain", {
         domain: advancedConfig?.custom_domain
       });
-      setTestResult({ status: data.status, message: data.message });
-      if (data.status === 'verified') {
-        setAdvancedConfig({...advancedConfig, domain_verified: true});
-      }
+      setTestResult({ status: data.status, message: data.message, record: data.record });
+      setAdvancedConfig({...advancedConfig, custom_domain: data.domain});
     } catch (err: any) {
-      setTestResult({ status: 'error', message: 'Verification failed' });
-    } finally {
-      setTestingConnection(false);
-    }
-  };
-
-  const connectIntegration = async (provider: string) => {
-    setTestingConnection(true);
-    try {
-      const key = provider === 'slack' ? apiKeys.slack : apiKeys.salesforce;
-      const { data } = await api.post("/tenant-settings/integrations/connect", { provider, api_key: key });
-      setTestResult({ status: 'success', message: data.message });
-      setIntegrations({...integrations, [`${provider}_enabled`]: true});
-    } catch (err: any) {
-      setTestResult({ status: 'error', message: err?.response?.data?.detail || 'Connection failed' });
+      setTestResult({ status: 'failed', message: err?.response?.data?.detail || 'Verification failed' });
     } finally {
       setTestingConnection(false);
     }
@@ -100,6 +90,7 @@ export default function OrganizationSettingsPage() {
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ""; // lets the same file be chosen again
     if (!file) return;
     
     setTestingConnection(true);
@@ -107,9 +98,10 @@ export default function OrganizationSettingsPage() {
     formData.append("file", file);
     
     try {
-      await api.post("/tenant-settings/branding/logo", formData, {
+      const { data } = await api.post("/tenant-settings/branding/logo", formData, {
         headers: { "Content-Type": "multipart/form-data" }
       });
+      setLogoUrl(data.logo_url);
       toast.success("Logo uploaded successfully");
       queryClient.invalidateQueries({ queryKey: ['orgSettings'] });
     } catch (err: any) {
@@ -140,23 +132,8 @@ export default function OrganizationSettingsPage() {
   const [primaryColor, setPrimaryColor] = useState("#059669");
   const [logoUrl, setLogoUrl] = useState("");
   
-  const [securityConfig, setSecurityConfig] = useState<any>({});
-  const [dataConnections, setDataConnections] = useState<any>({});
-  const [integrations, setIntegrations] = useState<any>({});
-  const [notifications, setNotifications] = useState<any>({});
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [advancedConfig, setAdvancedConfig] = useState<any>({});
-
-  const TABS = [
-    { id: "general", label: "General", icon: Building2 },
-    { id: "branding", label: "Branding", icon: Sparkles },
-    { id: "security", label: "Security & SSO", icon: Shield },
-    { id: "data", label: "Data Connections", icon: Database },
-    { id: "integrations", label: "Integrations", icon: LinkIcon },
-    { id: "notifications", label: "Notifications", icon: Bell },
-    { id: "audit", label: "Audit Logs", icon: ScrollText },
-    { id: "advanced", label: "Advanced", icon: Settings },
-  ];
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -172,20 +149,15 @@ export default function OrganizationSettingsPage() {
     const fetchSettings = async () => {
       setLoading(true);
       try {
-        const [profileRes, brandingRes, secRes, dataRes, intRes, notifRes, advRes, auditRes] = await Promise.allSettled([
+        const [profileRes, brandingRes, advRes, auditRes] = await Promise.allSettled([
           api.get("/tenant-settings/profile"),
           api.get("/tenant-settings/branding"),
-          api.get("/tenant-settings/security"),
-          api.get("/tenant-settings/data-connections"),
-          api.get("/tenant-settings/integrations"),
-          api.get("/tenant-settings/notifications"),
           api.get("/tenant-settings/advanced"),
           api.get("/tenant-settings/audit-logs"),
         ]);
 
         if (profileRes.status === "fulfilled") {
           const data = profileRes.value.data;
-          setProfile(data);
           setName(data.name || "");
           setIndustry(data.industry || "");
           setTimezone(data.timezone || "UTC");
@@ -193,14 +165,9 @@ export default function OrganizationSettingsPage() {
         }
         if (brandingRes.status === "fulfilled") {
           const data = brandingRes.value.data;
-          setBranding(data);
           setLogoUrl(data.logo_url || "");
           setPrimaryColor(data.white_label_config?.primary_color || "#059669");
         }
-        if (secRes.status === "fulfilled") setSecurityConfig(secRes.value.data);
-        if (dataRes.status === "fulfilled") setDataConnections(dataRes.value.data);
-        if (intRes.status === "fulfilled") setIntegrations(intRes.value.data);
-        if (notifRes.status === "fulfilled") setNotifications(notifRes.value.data);
         if (advRes.status === "fulfilled") setAdvancedConfig(advRes.value.data);
         if (auditRes.status === "fulfilled") setAuditLogs(auditRes.value.data);
       } catch (err) {
@@ -213,13 +180,24 @@ export default function OrganizationSettingsPage() {
     fetchSettings();
   }, []);
 
+  const exportAuditLogs = () => {
+    // A leading quote stops Excel from running a cell as a formula
+    const cell = (value: unknown) => {
+      const text = String(value ?? "");
+      return `"${(/^[=+\-@]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+    };
+    const rows = auditLogs.map(log => [log.created_at, log.action, log.user_email, log.status, log.ip_address]);
+    const csv = [["Timestamp", "Action", "Actor", "Status", "IP Address"], ...rows]
+      .map(row => row.map(cell).join(",")).join("\r\n");
+    downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), "audit-logs.csv");
+  };
+
   const handleSaveProfile = async () => {
     setSaving(true);
     try {
       await api.patch("/tenant-settings/profile", { name, industry, timezone, currency });
       toast.success("Profile saved successfully");
       queryClient.invalidateQueries({ queryKey: ["orgSettings"] });
-      setIsDirty(false);
     } catch (err: any) {
       console.error(err);
       toast.error(err?.response?.data?.detail || "Failed to save profile");
@@ -250,7 +228,6 @@ export default function OrganizationSettingsPage() {
       });
       toast.success("Branding saved successfully");
       queryClient.invalidateQueries({ queryKey: ["orgSettings"] });
-      setIsDirty(false);
     } catch (err: any) {
       console.error(err);
       toast.error(err?.response?.data?.detail || "Failed to save branding");
@@ -290,7 +267,7 @@ export default function OrganizationSettingsPage() {
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => { setActiveTab(tab.id); setTestResult(null); }}
                   className={`
                     w-full flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-md transition-colors
                     ${isActive 
@@ -413,9 +390,10 @@ export default function OrganizationSettingsPage() {
                       <div className="flex items-center gap-6">
                         <div className="h-24 w-24 rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center bg-slate-50 dark:bg-[#1a1a1a] overflow-hidden">
                           {logoUrl ? (
-                            <img src={logoUrl} alt="Logo" className="object-contain h-full w-full p-2" />
+                            // eslint-disable-next-line @next/next/no-img-element -- uploaded logo, the server is only known at run time
+                            <img src={assetUrl(logoUrl)} alt="Logo" className="object-contain h-full w-full p-2" />
                           ) : (
-                            <img src="/icon.svg" className="h-8 w-8 text-slate-400" alt="Data Insight Logo" />
+                            <Image src="/icon.svg" width={32} height={32} className="h-8 w-8 text-slate-400" alt="Data Insight Logo" />
                           )}
                         </div>
                         <div className="space-y-2">
@@ -425,8 +403,13 @@ export default function OrganizationSettingsPage() {
                             placeholder="https://example.com/logo.png"
                             className="w-full max-w-sm"
                           />
+                          <input ref={logoInput} type="file" accept="image/png,image/jpeg,image/svg+xml" className="hidden" onChange={handleLogoUpload} />
+                          <Button type="button" variant="outline" size="sm" onClick={() => logoInput.current?.click()} disabled={testingConnection}>
+                            <Upload className="h-4 w-4 mr-2" />
+                            {testingConnection ? "Uploading..." : "Upload Logo"}
+                          </Button>
                           <p className="text-xs text-slate-500">
-                            Provide a URL to your logo. We recommend a square or wide logo with a transparent background.
+                            Upload a PNG, JPEG or SVG (up to 2 MB), or enter the web address of your logo. We recommend a square or wide logo with a transparent background.
                           </p>
                         </div>
                       </div>
@@ -489,36 +472,15 @@ export default function OrganizationSettingsPage() {
                         <Label className="text-base font-medium">Enforce Two-Factor Authentication</Label>
                         <p className="text-sm text-slate-500 dark:text-slate-400">Require 2FA for all organization members. Highly recommended.</p>
                       </div>
-                      <Switch 
-                        checked={securityConfig?.enforce_2fa || false}
-                        onCheckedChange={(checked) => setSecurityConfig({...securityConfig, enforce_2fa: checked})}
-                      />
+                      <Badge variant="secondary" className="shrink-0">Not available yet</Badge>
                     </div>
                     
                     <div className="space-y-3">
                       <Label className="text-base font-medium">SSO Provider (SAML/OIDC)</Label>
-                      <p className="text-sm text-slate-500 dark:text-slate-400 -mt-2">Delegate authentication to an enterprise identity provider.</p>
-                      <Select 
-                        value={securityConfig?.sso_provider || "none"}
-                        onValueChange={(val) => setSecurityConfig({...securityConfig, sso_provider: val})}
-                      >
-                        <SelectTrigger className="w-full md:w-[300px]">
-                          <SelectValue placeholder="Select a provider" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="none">Disabled</SelectItem>
-                          <SelectItem value="okta">Okta</SelectItem>
-                          <SelectItem value="azure">Azure Active Directory</SelectItem>
-                          <SelectItem value="google">Google Workspace</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <p className="text-sm text-slate-500 dark:text-slate-400 -mt-2">Sign in with Okta, Azure Active Directory or Google Workspace.</p>
+                      <Badge variant="secondary" className="shrink-0">Not available yet</Badge>
                     </div>
                   </CardContent>
-                  <CardFooter className="flex justify-end border-t border-slate-100 p-6 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20">
-                    <Button onClick={() => handleSaveConfig('security', securityConfig)} disabled={saving} className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">
-                      {saving ? "Saving..." : "Save Security Settings"}
-                    </Button>
-                  </CardFooter>
                 </Card>
               </div>
             )}
@@ -544,10 +506,7 @@ export default function OrganizationSettingsPage() {
                         <Label className="text-base font-medium">Snowflake Data Cloud</Label>
                         <p className="text-sm text-slate-500 dark:text-slate-400">Nightly automated data sync from your Snowflake instance.</p>
                       </div>
-                      <Switch 
-                        checked={dataConnections?.snowflake_enabled || false}
-                        onCheckedChange={(checked) => setDataConnections({...dataConnections, snowflake_enabled: checked})}
-                      />
+                      <Badge variant="secondary" className="shrink-0">Not available yet</Badge>
                     </div>
                     
                     <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-4">
@@ -557,15 +516,11 @@ export default function OrganizationSettingsPage() {
                         </div>
                         <div className="flex-1 space-y-1">
                           <Label className="text-base font-medium">PostgreSQL Direct Query</Label>
-                          <p className="text-sm text-slate-500 dark:text-slate-400">Connect to your external Postgres database.</p>
+                          <p className="text-sm text-slate-500 dark:text-slate-400">Check whether Data Insight can reach your Postgres database. Reading data from it is not available yet.</p>
                         </div>
-                        <Switch 
-                          checked={dataConnections?.postgres_enabled || false}
-                          onCheckedChange={(checked) => setDataConnections({...dataConnections, postgres_enabled: checked})}
-                        />
+                        <Badge variant="secondary" className="shrink-0">Connection test only</Badge>
                       </div>
                       
-                      {dataConnections?.postgres_enabled && (
                         <div className="pl-14 space-y-4 animate-in slide-in-from-top-2">
                           <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
@@ -578,6 +533,10 @@ export default function OrganizationSettingsPage() {
                             </div>
                           </div>
                           <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                              <Label>Database name</Label>
+                              <Input placeholder="analytics" value={dbCredentials.database} onChange={e => setDbCredentials({...dbCredentials, database: e.target.value})} />
+                            </div>
                             <div className="space-y-2">
                               <Label>Username</Label>
                               <Input placeholder="admin" value={dbCredentials.username} onChange={e => setDbCredentials({...dbCredentials, username: e.target.value})} />
@@ -603,14 +562,8 @@ export default function OrganizationSettingsPage() {
                             )}
                           </div>
                         </div>
-                      )}
                     </div>
                   </CardContent>
-                  <CardFooter className="flex justify-end border-t border-slate-100 p-6 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20">
-                    <Button onClick={() => handleSaveConfig('data-connections', dataConnections)} disabled={saving} className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">
-                      {saving ? "Saving..." : "Save Connections"}
-                    </Button>
-                  </CardFooter>
                 </Card>
               </div>
             )}
@@ -635,25 +588,7 @@ export default function OrganizationSettingsPage() {
                     <CardContent className="space-y-4 mt-2">
                       <p className="text-sm text-slate-500 dark:text-slate-400">Send automated reports, alerts, and insights directly to your team&apos;s Slack channels.</p>
                       
-                      {!integrations?.slack_enabled ? (
-                        <div className="space-y-2 pt-2">
-                          <Label className="text-xs">Slack API Key</Label>
-                          <div className="flex gap-2">
-                            <Input 
-                              type="password" 
-                              placeholder="xoxb-..." 
-                              value={apiKeys.slack} 
-                              onChange={e => setApiKeys({...apiKeys, slack: e.target.value})}
-                            />
-                            <Button size="sm" onClick={() => connectIntegration('slack')} disabled={!apiKeys.slack || testingConnection}>Connect</Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between bg-emerald-50 dark:bg-emerald-900/20 p-2 rounded border border-emerald-200 dark:border-emerald-800">
-                          <span className="text-sm text-emerald-700 dark:text-emerald-400 font-medium flex items-center"><Sparkles className="w-4 h-4 mr-2"/> Connected</span>
-                          <Button variant="ghost" size="sm" className="h-7 text-xs text-slate-500" onClick={() => setIntegrations({...integrations, slack_enabled: false})}>Disconnect</Button>
-                        </div>
-                      )}
+                      <Badge variant="secondary" className="shrink-0">Not available yet</Badge>
                     </CardContent>
                   </Card>
 
@@ -665,20 +600,12 @@ export default function OrganizationSettingsPage() {
                         </div>
                         <CardTitle className="text-base">Salesforce</CardTitle>
                       </div>
-                      <Switch 
-                        checked={integrations?.salesforce_enabled || false}
-                        onCheckedChange={(checked) => setIntegrations({...integrations, salesforce_enabled: checked})}
-                      />
+                      <Badge variant="secondary" className="shrink-0">Not available yet</Badge>
                     </CardHeader>
                     <CardContent>
                       <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">Sync CRM data bidirectionally and enrich your analytics with live customer data.</p>
                     </CardContent>
                   </Card>
-                </div>
-                <div className="flex justify-end pt-4">
-                  <Button onClick={() => handleSaveConfig('integrations', integrations)} disabled={saving} className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">
-                    {saving ? "Saving..." : "Save Integrations"}
-                  </Button>
                 </div>
               </div>
             )}
@@ -698,19 +625,8 @@ export default function OrganizationSettingsPage() {
                         <Label className="text-base font-medium">Email Alerts for Data Anomalies</Label>
                         <p className="text-sm text-slate-500 dark:text-slate-400">Receive immediate alerts when our AI detects significant deviations in your primary metrics.</p>
                         
-                        {notifications?.anomaly_emails && (
-                           <div className="pt-2 flex items-center gap-3">
-                             <Button variant="outline" size="sm" onClick={() => testNotification('email')} disabled={testingConnection}>
-                               {testingConnection ? "Sending..." : "Send Test Alert"}
-                             </Button>
-                             {testResult && testResult.status === 'success' && <span className="text-xs text-emerald-600">{testResult.message}</span>}
-                           </div>
-                        )}
                       </div>
-                      <Switch 
-                        checked={notifications?.anomaly_emails || false}
-                        onCheckedChange={(checked) => setNotifications({...notifications, anomaly_emails: checked})}
-                      />
+                      <Badge variant="secondary" className="shrink-0">Not available yet</Badge>
                     </div>
                     <Separator />
                     <div className="flex items-start space-x-4">
@@ -719,15 +635,15 @@ export default function OrganizationSettingsPage() {
                         <Label className="text-base font-medium">Weekly Executive Summary</Label>
                         <p className="text-sm text-slate-500 dark:text-slate-400">Send an automated AI-generated summary report to all org admins every Monday morning.</p>
                       </div>
-                      <Switch 
-                        checked={notifications?.weekly_summary || false}
-                        onCheckedChange={(checked) => setNotifications({...notifications, weekly_summary: checked})}
-                      />
+                      <Badge variant="secondary" className="shrink-0">Not available yet</Badge>
                     </div>
                   </CardContent>
-                  <CardFooter className="flex justify-end border-t border-slate-100 p-6 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20">
-                    <Button onClick={() => handleSaveConfig('notifications', notifications)} disabled={saving} className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">
-                      {saving ? "Saving..." : "Save Notification Preferences"}
+                  <CardFooter className="flex items-center justify-between gap-4 border-t border-slate-100 p-6 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20">
+                    <p className={`text-sm ${testResult?.status === 'error' ? 'text-red-600' : 'text-slate-500'}`}>
+                      {testResult?.message || "For a weekly report by email, create a schedule on the Reports page."}
+                    </p>
+                    <Button variant="outline" className="shrink-0" onClick={() => testNotification('email')} disabled={testingConnection}>
+                      {testingConnection ? "Sending..." : "Send Test Email"}
                     </Button>
                   </CardFooter>
                 </Card>
@@ -741,8 +657,8 @@ export default function OrganizationSettingsPage() {
                     <h3 className="text-lg font-medium text-slate-900 dark:text-white">Audit Logs</h3>
                     <p className="text-sm text-slate-500">Immutable record of significant organization events.</p>
                   </div>
-                  <Button variant="outline" className="text-slate-600 dark:text-slate-300">
-                    <Upload className="h-4 w-4 mr-2" />
+                  <Button variant="outline" className="text-slate-600 dark:text-slate-300" onClick={exportAuditLogs} disabled={auditLogs.length === 0}>
+                    <Download className="h-4 w-4 mr-2" />
                     Export CSV
                   </Button>
                 </div>
@@ -810,7 +726,7 @@ export default function OrganizationSettingsPage() {
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <div className="space-y-2">
-                      <Label>CNAME Record</Label>
+                      <Label>Your domain</Label>
                       <div className="flex gap-3">
                         <div className="relative flex-1">
                           <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-500">
@@ -829,7 +745,14 @@ export default function OrganizationSettingsPage() {
                       </div>
                       {testResult && (testResult.status === 'verified' || testResult.status === 'failed') && (
                         <div className={`p-3 rounded-md text-sm font-medium ${testResult.status === 'verified' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
-                          {testResult.message}
+                          <p>{testResult.message}</p>
+                          {testResult.status === 'failed' && testResult.record && (
+                            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-xs break-all">
+                              <dt>Type</dt><dd>{testResult.record.type}</dd>
+                              <dt>Name</dt><dd>{testResult.record.name}</dd>
+                              <dt>Value</dt><dd>{testResult.record.value}</dd>
+                            </dl>
+                          )}
                         </div>
                       )}
                     </div>
@@ -853,11 +776,8 @@ export default function OrganizationSettingsPage() {
                     <div className="flex items-center justify-between">
                       <div className="space-y-1">
                         <p className="text-sm font-medium text-slate-900 dark:text-slate-100">Delete Organization</p>
-                        <p className="text-sm text-slate-500 dark:text-slate-400">Permanently remove your organization and all associated data.</p>
+                        <p className="text-sm text-slate-500 dark:text-slate-400">To remove your organization and all its data, please contact platform support.</p>
                       </div>
-                      <Button variant="destructive" className="shrink-0">
-                        Delete Organization
-                      </Button>
                     </div>
                   </CardContent>
                 </Card>

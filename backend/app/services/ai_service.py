@@ -17,14 +17,15 @@ from app.core.exceptions import (
     ResourceNotFoundException,
     ValidationException,
 )
-from app.models.ai_token_usage import AITokenUsage
 from app.models.user import User
 from app.repositories.chat import ChatRepository
+from app.services.ai.base import LLMResponse
 from app.services.ai.narrative_generator import NarrativeGenerator
 from app.services.ai.nl_sql_agent import NLSQLAgent
 from app.services.ai.router import LLMRouter
 from app.services.ai.suggestions_service import SuggestionsService
 from app.services.ai.visual_sql_agent import VisualSQLAgent
+from app.services.ai_usage import record_ai_usage
 from app.services.quota_service import QuotaService
 
 logger = logging.getLogger(__name__)
@@ -75,27 +76,24 @@ class AIService:
         dataset_id: uuid.UUID | None = None,
     ) -> None:
         """Record token consumption in DB and consume tenant quota."""
-        total_tokens = prompt_tokens + completion_tokens
-
-        usage = AITokenUsage(
+        await record_ai_usage(
+            self.session,
+            LLMResponse(
+                content="",
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=prompt_tokens + completion_tokens,
+                cost_usd=cost_usd,
+                latency_ms=latency_ms,
+                provider=provider,
+                model=model,
+            ),
             tenant_id=tenant_id,
             user_id=user_id,
             feature=feature,
-            model=f"{provider}:{model}",
-            prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens,
-            total_tokens=total_tokens,
-            cost_usd=cost_usd,
-            latency_ms=latency_ms,
-            status_code=200,
             report_id=report_id,
             dataset_id=dataset_id,
         )
-        self.session.add(usage)
-        await self.session.flush()
-
-        quota_svc = QuotaService(self.session)
-        await quota_svc.consume_ai_tokens(tenant_id, total_tokens)
 
     def list_providers(self) -> list[dict[str, Any]]:
         """List all available LLM providers and supported models."""

@@ -1,6 +1,6 @@
 "use client"
 import dynamic from "next/dynamic"
-import { Building2, Plus, Download, Command } from "lucide-react"
+import { Building2, Plus, Download } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { motion } from "framer-motion"
 import { toast } from "sonner"
@@ -39,7 +39,7 @@ export default function OrganizationsPage() {
         toast.error("No data to export.")
         return
       }
-      const headers = ["ID", "Name", "Plan", "Status", "Created At", "MRR", "Health Score", "Security Score"]
+      const headers = ["ID", "Name", "Plan", "Status", "Created At", "MRR", "Health Score", "Users With 2-Step Login (%)"]
       const csvRows = [headers.join(",")]
       
       list.forEach((t: any) => {
@@ -62,7 +62,7 @@ export default function OrganizationsPage() {
       a.download = `organizations_export_${new Date().toISOString().split('T')[0]}.csv`
       a.click()
       toast.success("Export complete.")
-    } catch (e) {
+    } catch {
       toast.error("Failed to export data.")
     }
   }

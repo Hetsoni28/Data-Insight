@@ -51,6 +51,9 @@ export interface User {
   full_name: string | null;
   avatar_url: string | null;
   role: UserRole;
+  /** Set when `role` is restricted by a custom role of the organization */
+  custom_role_name?: string | null;
+  permissions?: string[];
   account_type: AccountType;
   tenant_id: string | null;
   is_active: boolean;

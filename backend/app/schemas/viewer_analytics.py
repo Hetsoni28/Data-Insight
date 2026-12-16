@@ -47,7 +47,7 @@ class ViewerAnalyticsPerformanceItem(BaseModel):
     id: str
     name: str
     value: float
-    growth: float | None = 0.0
+    growth: float | None = None
     contribution: float | None = 0.0
     trend: str | None = "neutral"
 
@@ -103,7 +103,7 @@ class ViewerAnalyticsForecastResponse(BaseModel):
 class ViewerAnalyticsAnomaly(BaseModel):
     id: str
     metric: str
-    date: str
+    date: str | None = None
     expected_value: float
     actual_value: float
     magnitude: float

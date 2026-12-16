@@ -1,6 +1,6 @@
 ﻿"use client"
 import { motion } from "framer-motion"
-import { Activity, Search, RefreshCw, ArrowRight } from "lucide-react"
+import { Activity, Search, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
 interface GatewayLiveStreamProps {
@@ -136,11 +136,6 @@ export function GatewayLiveStream({ requests, refetch, isRefetching }: GatewayLi
             )}
           </tbody>
         </table>
-      </div>
-      <div className="p-3 border-t border-slate-200/60 dark:border-white/10 bg-slate-50/50 dark:bg-white/[0.02] text-center">
-        <Button variant="link" className="text-emerald-600 hover:text-emerald-700 text-sm h-auto py-1">
-          View all logs <ArrowRight className="w-3 h-3 ml-1" />
-        </Button>
       </div>
     </motion.div>
   )

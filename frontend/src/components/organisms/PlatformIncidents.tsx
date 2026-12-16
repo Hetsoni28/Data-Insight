@@ -3,7 +3,6 @@
 import { motion } from "framer-motion";
 import { AlertTriangle, CheckCircle2, Info, Activity, Clock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 
 interface PlatformIncidentsProps {
   incidents: any[];
@@ -34,15 +33,14 @@ export function PlatformIncidents({ incidents }: PlatformIncidentsProps) {
           <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Platform Incidents</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Active outages and service degradation.</p>
         </div>
-        <Button variant="outline" size="sm" className="h-8 w-fit shrink-0 border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/10">View Status Page</Button>
       </div>
 
       <div className="p-6">
         {(!incidents || incidents.length === 0) ? (
           <div className="text-center py-8">
             <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-3" />
-            <p className="text-slate-900 dark:text-white font-medium">All Systems Operational</p>
-            <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">No active incidents reported in the last 24 hours.</p>
+            <p className="text-slate-900 dark:text-white font-medium">No active incidents</p>
+            <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Nothing has been reported. Live service status is on the main dashboard.</p>
           </div>
         ) : (
           <div className="space-y-4">

@@ -35,7 +35,7 @@ export function ViewerAnalyticsAI({ insights, summary, isLoading }: ViewerAnalyt
       const workspaceId = activeWs?.id || "";
       const res = await AnalyticsService.chatAi(workspaceId, userMsg, { context: "viewer_analytics_page" });
       setChatHistory(prev => [...prev, { role: 'ai', content: res.response }]);
-    } catch (err) {
+    } catch {
       setChatHistory(prev => [...prev, { role: 'ai', content: "I'm sorry, I couldn't process that request right now." }]);
     } finally {
       setIsChatting(false);

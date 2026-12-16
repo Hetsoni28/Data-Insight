@@ -2,13 +2,13 @@
 import { useEffect, useState } from "react"
 import { motion } from "framer-motion"
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from "recharts"
-import { Activity, Loader2 } from "lucide-react"
+import { Activity } from "lucide-react"
 import api from "@/lib/api"
 import { ChartTooltip } from "@/components/molecules/ChartTooltip"
 
-export function DashboardUsageChart({ initialData }: { initialData?: any }) {
+export function DashboardUsageChart() {
   const [data, setData] = useState<any[]>([])
-  const [growth, setGrowth] = useState(0)
+  const [growth, setGrowth] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [mounted, setMounted] = useState(false)
 
@@ -19,16 +19,9 @@ export function DashboardUsageChart({ initialData }: { initialData?: any }) {
   useEffect(() => {
     const fetchUsage = async () => {
       try {
-        const { data: res } = initialData ? { data: initialData } : await api.get("/owner/analytics/users")
-        // Map daily_breakdown to the chart's expected `trends` shape
-        const trends = (res.daily_breakdown || res.trends || []).map((d: any) => ({
-          date: d.date,
-          rows: d.active ?? d.count ?? d.rows ?? 0,
-        }))
-        
-        setGrowth(res.growth_percentage ?? res.mau_growth ?? 0)
-        
-        setData(trends)
+        const { data: res } = await api.get("/admin/usage-trends")
+        setGrowth(res.growth_percentage ?? null)
+        setData(res.trends || [])
       } catch (error) {
         console.error("Failed to fetch usage trends", error)
       } finally {
@@ -57,14 +50,16 @@ export function DashboardUsageChart({ initialData }: { initialData?: any }) {
             <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center border border-emerald-100 dark:border-emerald-500/20">
               <Activity className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-200">Processing Trends</h3>
+            <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-200">AI Usage</h3>
           </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Data rows processed by AI over the last 30 days</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">AI tokens used per day over the last 30 days</p>
         </div>
         <div className="text-right">
-          <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-100 dark:border-emerald-500/20">
-            +{growth}% vs last month
-          </p>
+          {growth !== null && (
+            <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-100 dark:border-emerald-500/20">
+              {growth > 0 ? "+" : ""}{growth}% vs previous 30 days
+            </p>
+          )}
         </div>
       </div>
 
@@ -102,7 +97,7 @@ export function DashboardUsageChart({ initialData }: { initialData?: any }) {
               <Area 
                 type="monotone" 
                 dataKey="rows" 
-                name="Rows Processed"
+                name="AI tokens"
                 stroke="#10B981" 
                 strokeWidth={3}
                 fillOpacity={1} 

@@ -241,7 +241,7 @@ export function DatasetDetailTabs({
                 Dataset Intelligence Report
               </h3>
               <p className="text-emerald-50 md:text-xl font-medium leading-relaxed drop-shadow-sm">
-                {insights?.executive_summary || "Our AI is analyzing this dataset to uncover hidden patterns, trends, and anomalies. Check back shortly for a comprehensive executive summary."}
+                {insights?.executive_summary || "No summary is available for this dataset yet."}
               </p>
             </div>
           </div>
@@ -276,7 +276,7 @@ export function DatasetDetailTabs({
                     {anom}
                   </li>
                 )) : (
-                   <li className="text-slate-500 italic">No anomalies detected in this dataset.</li>
+                   <li className="text-slate-500 italic">{insights?.failed ? "Not checked." : "The AI did not report any anomalies."}</li>
                 )}
               </ul>
             </div>

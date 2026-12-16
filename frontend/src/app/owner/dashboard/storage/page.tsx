@@ -5,7 +5,7 @@ import { useState, useCallback, useMemo } from "react"
 import { motion } from "framer-motion"
 import { toast } from "sonner"
 
-import { storageService } from "@/lib/storageService"
+import { isBackupRunning, storageService } from "@/lib/storageService"
 
 
 
@@ -60,7 +60,9 @@ export default function StorageCommandCenterPage() {
   // Fetch Backups
   const { data: backups } = useQuery({
     queryKey: ['owner-storage', 'backups'],
-    queryFn: storageService.getBackups
+    queryFn: storageService.getBackups,
+    // Show the progress of a running backup
+    refetchInterval: (query) => (query.state.data?.backups?.some(isBackupRunning) ? 3000 : false),
   })
 
   // Fetch Security
@@ -135,8 +137,8 @@ export default function StorageCommandCenterPage() {
       {/* 2. KPI Dashboard */}
       <StorageLiveKpis overview={overview} />
 
-      {/* 3. Executive AI Summary */}
-      <StorageExecutiveSummary overview={overview} />
+      {/* 3. Summary */}
+      <StorageExecutiveSummary overview={overview} organizations={organizations?.organizations} backups={backups?.backups} />
 
       {/* 4. Analytics */}
       <StorageAnalyticsCharts trends={analytics?.trends} overview={overview} />
@@ -161,7 +163,7 @@ export default function StorageCommandCenterPage() {
           <StorageBucketManagement buckets={filteredBuckets} />
         </div>
         <div className="xl:col-span-1">
-          <StorageBackupCenter backups={backups?.backups} />
+          <StorageBackupCenter backups={backups?.backups} retentionDays={backups?.retention_days} />
         </div>
         <div className="xl:col-span-1">
           <StorageSecurityCenter security={security?.security} />

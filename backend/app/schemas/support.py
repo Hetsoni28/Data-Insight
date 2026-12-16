@@ -42,7 +42,12 @@ class SupportTicketResponse(SupportTicketBase):
     requester_id: UUID
     assigned_to_id: UUID | None
     status: TicketStatus
-    metadata_: dict[str, Any] = Field(default_factory=dict, alias="metadata")
+    # Read from "metadata_": on a database model, "metadata" is SQLAlchemy's own
+    metadata_: dict[str, Any] | None = Field(
+        default_factory=dict,
+        validation_alias="metadata_",
+        serialization_alias="metadata",
+    )
     created_at: datetime
     updated_at: datetime
     resolved_at: datetime | None

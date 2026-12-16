@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, Asyn
 from sqlalchemy.pool import StaticPool
 
 from app.main import app
-from app.db.session import Base, get_async_session
+from app.db.session import Base, RoutedSession, get_async_session
 from app.core.config import settings
 
 # ─── In-Memory SQLite Engine for Tests ───────────────────────────────────────
@@ -32,10 +32,19 @@ test_engine = create_async_engine(
 TestSessionLocal = async_sessionmaker(
     bind=test_engine,
     class_=AsyncSession,
+    sync_session_class=RoutedSession,
     expire_on_commit=False,
     autoflush=False,
     autocommit=False,
 )
+
+
+@pytest.fixture(autouse=True)
+def no_rate_limit(monkeypatch):
+    """The rate limiter counts requests in Redis, which tests do not need."""
+    from app.core.rate_limit import limiter
+
+    monkeypatch.setattr(limiter, "enabled", False)
 
 
 # ─── Database Fixtures ────────────────────────────────────────────────────────

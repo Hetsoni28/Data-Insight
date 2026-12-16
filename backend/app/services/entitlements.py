@@ -1,4 +1,5 @@
 import enum
+from datetime import datetime, timezone
 
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -7,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.dashboard import Dashboard
 from app.models.dataset import Dataset
 from app.models.report import Report
-from app.models.tenant import Tenant
+from app.models.tenant import PlanType, Tenant
 from app.models.user import User
 
 
@@ -111,6 +112,53 @@ def get_plan_limits(plan_name: str) -> PlanLimits:
     return PLAN_CATALOG.get(plan_name.lower(), PLAN_CATALOG["starter"])
 
 
+# The tenants table cannot store "no limit", so unlimited plans get these values.
+UNLIMITED_USERS = 9_999
+UNLIMITED_STORAGE_GB = 999_999
+UNLIMITED_AI_TOKENS = 10_000_000
+
+
+def apply_plan(tenant: Tenant, plan: str) -> None:
+    """Put a tenant on a plan. Always use this instead of setting tenant.plan:
+    the limits that are enforced live in their own columns.
+    """
+    plan = PlanType(plan).value
+    limits = get_plan_limits(plan)
+    tenant.plan = plan
+    tenant.max_users = (
+        UNLIMITED_USERS
+        if limits.users is None
+        else limits.users + (tenant.seats_purchased or 0)
+    )
+    tenant.max_storage_gb = (
+        UNLIMITED_STORAGE_GB if limits.storage_gb is None else limits.storage_gb
+    )
+    tenant.max_ai_tokens_per_month = (
+        UNLIMITED_AI_TOKENS if limits.ai_tokens is None else limits.ai_tokens
+    )
+
+
+def next_quota_reset(now: datetime | None = None) -> datetime:
+    """Monthly AI quotas restart at midnight UTC on the 1st."""
+    now = now or datetime.now(timezone.utc)
+    year, month = (now.year + 1, 1) if now.month == 12 else (now.year, now.month + 1)
+    return datetime(year, month, 1, tzinfo=timezone.utc)
+
+
+def is_ai_quota_reset_due(tenant: Tenant) -> bool:
+    reset_at = getattr(tenant, "quota_reset_at", None)
+    if not reset_at:
+        return False
+    if reset_at.tzinfo is None:
+        reset_at = reset_at.replace(tzinfo=timezone.utc)
+    return reset_at <= datetime.now(timezone.utc)
+
+
+def ai_tokens_used_this_month(tenant: Tenant) -> int:
+    """The counter is only cleared by the next AI call, so ignore last month's value."""
+    return 0 if is_ai_quota_reset_due(tenant) else tenant.current_ai_tokens_used or 0
+
+
 def get_entitlements(tenant: Tenant) -> dict[str, bool]:
     """Return a mapping of all features and whether the tenant has access to them."""
     limits = get_plan_limits(tenant.plan)
@@ -150,7 +198,7 @@ async def get_usage(tenant: Tenant, db: AsyncSession) -> UsageMap:
     return UsageMap(
         users=users_count or 0,
         storage_gb=tenant.current_storage_bytes / (1024**3),
-        ai_tokens=tenant.current_ai_tokens_used,
+        ai_tokens=ai_tokens_used_this_month(tenant),
         datasets=datasets_count or 0,
         reports=reports_count or 0,
         dashboards=dashboards_count or 0,

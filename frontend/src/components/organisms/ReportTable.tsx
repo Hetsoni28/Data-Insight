@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { format } from "date-fns";
-import { Loader2, FileSpreadsheet, Download, Trash2, FileText, CheckCircle2, XCircle } from "lucide-react";
+import { Loader2, FileSpreadsheet, Download, Trash2, CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import {
   Table,
@@ -55,7 +55,7 @@ export function ReportTable({ reports, isLoading, onRefresh, onGenerate }: Repor
     toast.loading("Preparing download...", { id: toastId })
     try {
       const res = await api.get(`/tenant-reports/${reportId}/download`, { responseType: 'blob' })
-      const blob = new Blob([res.data], { type: res.headers['content-type'] || 'application/octet-stream' })
+      const blob = new Blob([res.data], { type: String(res.headers['content-type'] || 'application/octet-stream') })
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url

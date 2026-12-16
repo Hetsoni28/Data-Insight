@@ -32,6 +32,12 @@ class Invitation(Base):
 
     # We store the intended role (e.g., manager, analyst, viewer)
     role: Mapped[str] = mapped_column(String(50), nullable=False)
+    # Set when the person joins with one of the organization's custom roles
+    custom_role_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tenant_roles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     token: Mapped[str] = mapped_column(
         String(255), unique=True, index=True, nullable=False,

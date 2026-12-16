@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useAuth } from "@/hooks/useAuth"
-import api from "@/lib/api"
 import { useWorkspaceStore } from "@/store/workspaceStore"
 import { TenantDashboardService } from "@/lib/tenant-dashboard.service"
 import { ShieldCheck, Calendar, Database, Activity, Star, Download } from "lucide-react"
@@ -74,15 +73,11 @@ export function ViewerDatasetExplorer() {
       title: "Shared Datasets",
       value: isLoading ? "-" : datasets.length.toString(),
       icon: <Database className="w-5 h-5 text-emerald-500" />,
-      trend: 2,
-      trendLabel: "vs last week",
     },
     {
       title: "Avg. Data Quality",
       value: isLoading ? "-" : `${Math.round(avgQuality)}%`,
       icon: <Activity className="w-5 h-5 text-emerald-500" />,
-      trend: 5,
-      trendLabel: "vs last month",
     },
     {
       title: "Favorite Datasets",

@@ -4,6 +4,7 @@ import { motion } from "framer-motion"
 import { ArrowLeft, BrainCircuit, LineChart } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 
 interface DatasetHeaderBannerProps {
   title: string | React.ReactNode
@@ -24,6 +25,8 @@ export function DatasetHeaderBanner({
   backLink,
   actions
 }: DatasetHeaderBannerProps) {
+  const role = usePathname()?.split("/")[1] || "viewer"
+
   return (
     <motion.div
       initial={{ opacity: 0, y: -20 }}
@@ -73,13 +76,19 @@ export function DatasetHeaderBanner({
         <div className="flex flex-wrap gap-3 w-full">
           {actions || (
             <>
-              <Button className="bg-emerald-500 hover:bg-emerald-400 border-none text-white shadow-[0_0_20px_rgba(16,185,129,0.4)] h-12 px-6 rounded-xl font-bold transition-all hover:scale-105 active:scale-95">
+              {role !== "viewer" && (
+              <Button asChild className="bg-emerald-500 hover:bg-emerald-400 border-none text-white shadow-[0_0_20px_rgba(16,185,129,0.4)] h-12 px-6 rounded-xl font-bold transition-all hover:scale-105 active:scale-95">
+                <Link href={`/${role}/dashboard/ai`}>
                 <BrainCircuit className="w-5 h-5 mr-2.5" />
                 Ask AI Copilot
+                </Link>
               </Button>
-              <Button variant="outline" className="bg-transparent border-white/30 text-white hover:bg-white/10 hover:text-white backdrop-blur-md h-12 px-6 rounded-xl font-bold transition-all hover:scale-105 active:scale-95">
+              )}
+              <Button asChild variant="outline" className="bg-transparent border-white/30 text-white hover:bg-white/10 hover:text-white backdrop-blur-md h-12 px-6 rounded-xl font-bold transition-all hover:scale-105 active:scale-95">
+                <Link href={role === "viewer" ? "/viewer/dashboard" : `/${role}/dashboard/builder`}>
                 <LineChart className="w-5 h-5 mr-2.5 text-emerald-400" />
                 Dashboards
+                </Link>
               </Button>
             </>
           )}

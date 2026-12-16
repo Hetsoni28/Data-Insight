@@ -1,28 +1,23 @@
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
-from jose import jwt
 from loguru import logger
 
-from app.core.config import settings
+from app.api.deps import authenticate_token
+from app.core.exceptions import UnauthorizedException
 from app.core.websockets import manager
 from app.db.session import AsyncSessionLocal
-from app.repositories.user import UserRepository
 
 router = APIRouter()
 
 
 async def get_user_from_token(token: str):
+    """Same checks as a normal request: signed-out sessions get no live updates."""
     try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
-        user_id: str | None = payload.get("sub")
-        if not user_id:
-            return None
-
         async with AsyncSessionLocal() as session:
-            user_repo = UserRepository(session)
-            user = await user_repo.get_by_id(user_id)
-            if user and user.is_active:
-                return user
+            user, _ = await authenticate_token(session, token)
+            return user
+    except UnauthorizedException:
+        return None
     except Exception as e:
         logger.error(f"WebSocket auth failed: {e}")
     return None

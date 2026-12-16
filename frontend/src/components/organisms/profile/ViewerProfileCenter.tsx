@@ -1,24 +1,14 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { ArrowLeft } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { User, Shield, Laptop, Bell, Settings } from "lucide-react";
+import { User, Shield, Laptop, Settings } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { TenantProfileService } from "@/lib/tenant-profile.service";
-import type {
-  ViewerProfile,
-  ViewerSecurityOverview,
-  ViewerSession,
-  ViewerLoginHistoryEntry,
-  ViewerNotificationPreferences,
-  ViewerPreferences,
-  ViewerActivityEntry,
-} from "@/lib/tenant-profile.service";
 
 import { ViewerProfileHeader } from "./ViewerProfileHeader";
 import { ViewerPersonalInfo } from "./ViewerPersonalInfo";
@@ -28,6 +18,7 @@ import { ViewerLoginHistory } from "./ViewerLoginHistory";
 import { ViewerNotificationPrefs } from "./ViewerNotificationPrefs";
 import { ViewerDangerZone } from "./ViewerDangerZone";
 import { ViewerActivity } from "./ViewerActivity";
+import { ApiKeysCard } from "./ApiKeysCard";
 
 export function ViewerProfileCenter() {
   const queryClient = useQueryClient();
@@ -64,7 +55,7 @@ export function ViewerProfileCenter() {
     queryFn: () => TenantProfileService.getNotificationPreferences(),
   });
 
-  const { data: preferences, isLoading: loadingPrefs } = useQuery({
+  const { isLoading: loadingPrefs } = useQuery({
     queryKey: ['viewer-preferences'],
     queryFn: () => TenantProfileService.getPreferences(),
   });
@@ -129,6 +120,7 @@ export function ViewerProfileCenter() {
         <TabsContent value="security" className="space-y-6 focus-visible:outline-none focus-visible:ring-0">
           <ViewerSecurityCenter security={security || null} isLoading={loading} onRefresh={refreshSecurity} />
           <ViewerSessionManager sessions={sessions} isLoading={loading} onRefresh={refreshSecurity} />
+          <ApiKeysCard />
         </TabsContent>
 
         <TabsContent value="activity" className="space-y-6 focus-visible:outline-none focus-visible:ring-0">

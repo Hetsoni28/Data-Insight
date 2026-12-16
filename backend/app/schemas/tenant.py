@@ -5,13 +5,17 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.models.tenant import PlanType
+
 PLAN_TYPES = ["starter", "professional", "enterprise", "custom"]
 DB_CONNECTION_TYPES = ["shared", "dedicated"]
 
 
 class TenantCreateRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
-    plan: str = "starter"
+    # Only the platform owner may pick a plan here; everyone else starts on
+    # "starter" and upgrades through checkout.
+    plan: PlanType = PlanType.starter
 
 
 class TenantUpdateRequest(BaseModel):
@@ -97,8 +101,8 @@ class TenantResponse(BaseModel):
     industry: str | None
     timezone: str
     currency: str
+    # dedicated_db_url is deliberately absent: it contains database credentials.
     db_connection_type: str = "shared"
-    dedicated_db_url: str | None = None
     max_users: int
     max_storage_gb: int
     max_ai_tokens_per_month: int

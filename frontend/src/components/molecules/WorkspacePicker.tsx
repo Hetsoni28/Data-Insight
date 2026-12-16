@@ -3,6 +3,7 @@ import { Plus, ChevronsUpDown, Check, X, Loader2 } from "lucide-react"
 import type { Workspace } from "@/types"
 import { useState, useRef, useEffect } from "react"
 import { createPortal } from "react-dom"
+import { toast } from "sonner"
 import api from "@/lib/api"
 import { useWorkspaceStore } from "@/store/workspaceStore"
 
@@ -82,8 +83,8 @@ export function WorkspacePicker({ workspaces, activeWs, loadingWs, isCollapsed =
       setNewWsName("")
       setIsOpen(false)
       window.location.reload()
-    } catch (err) {
-      console.error(err)
+    } catch {
+      toast.error("The workspace could not be created.")
     } finally {
       setIsCreating(false)
     }

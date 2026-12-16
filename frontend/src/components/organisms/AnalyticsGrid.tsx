@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
 import { Area, AreaChart, Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid, Legend } from "recharts"
-import { Activity, DollarSign, Users, Database } from "lucide-react"
+import { DollarSign, Users } from "lucide-react"
 
 interface AnalyticsGridProps {
   analyticsData?: any;
@@ -60,13 +60,8 @@ export function AnalyticsGrid({ analyticsData }: AnalyticsGridProps) {
             </div>
             <div>
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">Revenue Overview</h3>
-              <p className="text-sm text-slate-500 dark:text-slate-400">Monthly Recurring Revenue</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">Paid invoices per month</p>
             </div>
-          </div>
-          <div className="text-right">
-            <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-100 dark:border-emerald-500/20">
-              +25% YTD
-            </p>
           </div>
         </div>
 
@@ -85,7 +80,6 @@ export function AnalyticsGrid({ analyticsData }: AnalyticsGridProps) {
               <Tooltip content={<CustomTooltip />} cursor={{ fill: '#334155', opacity: 0.1 }} />
               <Legend verticalAlign="top" height={36} iconType="circle" />
               <Area type="monotone" dataKey="amount" name="Actual Revenue" stroke="#10B981" strokeWidth={3} fillOpacity={1} fill="url(#colorAmount)" />
-              <Area type="monotone" dataKey="target" name="Target" stroke="#64748b" strokeWidth={2} strokeDasharray="5 5" fill="none" />
             </AreaChart>
           </ResponsiveContainer>
         </div>

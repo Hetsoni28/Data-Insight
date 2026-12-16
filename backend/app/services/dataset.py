@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.dataset import Dataset, DatasetStatus, DatasetFileType
 from app.models.user import User
+from app.permissions.dataset_permissions import can_delete_dataset
 from app.repositories.dataset import DatasetRepository
 from app.repositories.workspace import WorkspaceRepository
 from app.repositories.audit_log import AuditLogRepository
@@ -104,7 +105,7 @@ class DatasetService:
         dataset = await self.dataset_repo.save(dataset)
 
         # Atomically record storage usage
-        await quota_svc.consume_storage(actor.tenant_id, len(file_bytes))
+        await quota_svc.recount_storage(actor.tenant_id)
 
         # Trigger profiling task via BackgroundTasks instead of Celery for native offline execution
         from app.worker.tasks.dataset_tasks import _profile_dataset
@@ -158,6 +159,10 @@ class DatasetService:
 
     async def delete_dataset(self, dataset_id: uuid.UUID, actor: User) -> None:
         ds = await self.get_dataset(dataset_id, actor)
+        if not can_delete_dataset(actor, ds):
+            raise ForbiddenException(
+                "You do not have permission to delete this dataset.",
+            )
         # Delete from Supabase Storage
         try:
             await delete_file(DATASETS_BUCKET, ds.file_url)
@@ -169,7 +174,7 @@ class DatasetService:
         from app.services.quota_service import QuotaService
 
         quota_svc = QuotaService(self.session)
-        await quota_svc.release_storage(actor.tenant_id, ds.file_size_bytes or 0)
+        await quota_svc.recount_storage(actor.tenant_id)
 
         await self.audit_repo.log(
             "dataset.delete",
@@ -194,8 +199,10 @@ class DatasetService:
             signed_url = await get_signed_url(
                 DATASETS_BUCKET, dataset.file_url, expires_in=300
             )
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(timeout=120) as client:
                 response = await client.get(signed_url)
+                # Without this an error page would be parsed as if it were data
+                response.raise_for_status()
                 file_bytes = response.content
                 
         from pathlib import Path as _Path

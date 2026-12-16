@@ -6,7 +6,6 @@ import {
 } from "recharts"
 import { Activity, Server, Cpu, Database, AlertCircle, CheckCircle2 } from "lucide-react"
 import api from "@/lib/api"
-import { toast } from "sonner"
 
 const CustomTooltip = ({ active, payload, label, suffix = "" }: any) => {
   if (active && payload && payload.length) {
@@ -24,6 +23,14 @@ const CustomTooltip = ({ active, payload, label, suffix = "" }: any) => {
     )
   }
   return null
+}
+
+function formatUptime(seconds: number) {
+  const days = Math.floor(seconds / 86400)
+  const hours = Math.floor((seconds % 86400) / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  if (days > 0) return `${days}d ${hours}h`
+  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`
 }
 
 export function SystemMonitoring() {
@@ -97,8 +104,8 @@ export function SystemMonitoring() {
               <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Live
             </span>
           </div>
-          <h3 className="text-sm font-medium text-slate-500 dark:text-slate-400">System Uptime</h3>
-          <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1">{currentMetrics.uptime}%</p>
+          <h3 className="text-sm font-medium text-slate-500 dark:text-slate-400">Running Since Restart</h3>
+          <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1">{formatUptime(currentMetrics.uptime_seconds)}</p>
         </motion.div>
 
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="bg-white dark:bg-white/5 border border-slate-200/60 dark:border-white/10 rounded-xl p-5 shadow-sm">
@@ -117,7 +124,7 @@ export function SystemMonitoring() {
               <AlertCircle className="h-5 w-5 text-rose-600 dark:text-rose-400" />
             </div>
           </div>
-          <h3 className="text-sm font-medium text-slate-500 dark:text-slate-400">Error Rate (5xx)</h3>
+          <h3 className="text-sm font-medium text-slate-500 dark:text-slate-400">Error Rate (15 min)</h3>
           <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1">{currentMetrics.error_rate}%</p>
         </motion.div>
 
@@ -188,7 +195,7 @@ export function SystemMonitoring() {
                 <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} dy={10} />
                 <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(val) => `${val}ms`} />
                 <Tooltip content={<CustomTooltip suffix="ms" />} />
-                <Line type="monotone" isAnimationActive={false} dataKey="latency" name="Latency (p99)" stroke="#10b981" strokeWidth={2} dot={false} />
+                <Line type="monotone" isAnimationActive={false} dataKey="latency" name="Average response (ms)" stroke="#10b981" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>

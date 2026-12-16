@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, ExternalLink, Download, Loader2, Sparkles, AlertCircle, FileText, LayoutDashboard, Database, TrendingUp, Presentation, ArrowRight } from "lucide-react";
+import {
+  X, ExternalLink, Download, Loader2, Sparkles, FileText, LayoutDashboard, Database,
+  TrendingUp, Presentation, ArrowRight,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
@@ -38,7 +41,7 @@ export function ViewerReportPreview({ report, onClose }: ViewerReportPreviewProp
         setDetails(pData);
         setInsights(iData);
         setRelated(rData);
-      } catch (err) {
+      } catch {
         toast.error("Failed to load report details.");
       } finally {
         setLoading(false);
@@ -58,7 +61,7 @@ export function ViewerReportPreview({ report, onClose }: ViewerReportPreviewProp
     setDownloading(true);
     try {
       const res = await api.get(`/tenant-reports/${report.id}/download`, { responseType: 'blob' });
-      const blob = new Blob([res.data], { type: res.headers['content-type'] || 'application/octet-stream' });
+      const blob = new Blob([res.data], { type: String(res.headers['content-type'] || 'application/octet-stream') });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

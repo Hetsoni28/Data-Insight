@@ -167,13 +167,13 @@ export function OrganizationDetailsDrawer({ isOpen, onClose, tenant }: { isOpen:
             </div>
             <div className="p-4 rounded-xl border border-slate-100 dark:border-white/10 bg-white dark:bg-white/5">
               <Zap className="w-5 h-5 text-amber-500 mb-2" />
-              <div className="text-2xl font-bold text-slate-900 dark:text-white">{(tenant?.ai_requests / 1000).toFixed(1)}k</div>
+              <div className="text-2xl font-bold text-slate-900 dark:text-white">{(tenant?.ai_requests ?? 0).toLocaleString()}</div>
               <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">AI Requests</div>
             </div>
             <div className="p-4 rounded-xl border border-slate-100 dark:border-white/10 bg-white dark:bg-white/5">
               <Shield className="w-5 h-5 text-emerald-500 mb-2" />
-              <div className="text-2xl font-bold text-slate-900 dark:text-white">{tenant?.security_score}</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">Security Score</div>
+              <div className="text-2xl font-bold text-slate-900 dark:text-white">{tenant?.security_score}%</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">Users With 2-Step Login</div>
             </div>
           </div>
 
@@ -227,7 +227,7 @@ export function OrganizationDetailsDrawer({ isOpen, onClose, tenant }: { isOpen:
                   tenant?.health_score === 'Needs Attention' ? 'bg-amber-500 w-1/2' : 'bg-rose-500 w-1/4'
                 }`} />
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-3">Calculated based on active users, data volume, and AI adoption.</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-3">Based on the number of users and datasets, and whether the organization is active.</p>
             </div>
           </div>
 

@@ -66,50 +66,20 @@ export interface RentalContractData {
 }
 
 export interface RentedResourcesData {
-  database: {
-    engine: string
-    tier: string
-    status: string
-    allocated_gb: number
-    used_gb: number
-    region: string
-    backups_enabled: boolean
-    backup_retention_days: number
-    dedicated_vpc: boolean
-    max_connections: number
-    connection_pooling: string
-  }
   storage: {
-    allocated_gb: number
+    /** null means unlimited */
+    allocated_gb: number | null
     used_gb: number
     used_bytes: number
     files_count: number
     datasets_count: number
     reports_count: number
-    backup_snapshots_count: number
-    redundancy: string
-    encryption: string
   }
   ai_processing: {
-    monthly_quota_tokens: number
+    monthly_quota_tokens: number | null
     used_tokens: number
     total_requests: number
-    models_available: string[]
     features_breakdown: Record<string, { tokens: number; prompt: number; completion: number; requests: number }>
-  }
-  compute: {
-    tier: string
-    status: string
-    auto_scaling: boolean
-    max_workers: number
-    task_queue: string
-  }
-  backup_recovery: {
-    automated_daily: boolean
-    point_in_time_recovery: boolean
-    rpo: string
-    rto: string
-    last_snapshot_at: string
   }
 }
 
@@ -117,15 +87,14 @@ export interface CostBreakdownData {
   currency: string
   billing_cycle: string
   base_rental_fee: number
-  storage_allocation_gb: number
+  storage_allocation_gb: number | null
   storage_used_gb: number
   storage_overage_gb: number
   storage_overage_fee: number
-  ai_token_allocation: number
+  ai_token_allocation: number | null
   ai_tokens_used: number
   ai_overage_tokens: number
   ai_overage_fee: number
-  backup_infrastructure_fee: number
   dedicated_support_fee: number
   subtotal: number
   discount: number

@@ -23,14 +23,18 @@ from app.schemas.invitation import (
     InvitationResponse,
 )
 from app.services import email as email_service
+from app.services.custom_roles import lock_custom_role
 
 router = APIRouter(prefix="/invitations", tags=["Invitations"])
 
 
 def _to_response(
-    inv: Invitation, tenant_name: str | None = None,
+    inv: Invitation, viewer: User, tenant_name: str | None = None,
 ) -> InvitationResponse:
-    invite_url = f"{settings.FRONTEND_URL}/invite/{inv.token}"
+    # The token lets anyone join with the invited role, so only show it to
+    # someone who is allowed to grant that role.
+    show_token = UserRole.can_invite(viewer.role, inv.role)
+    invite_url = f"{settings.FRONTEND_URL}/invite/{inv.token}" if show_token else None
     return InvitationResponse(
         id=inv.id,
         email=inv.email,
@@ -39,7 +43,7 @@ def _to_response(
         tenant_id=inv.tenant_id,
         tenant_name=tenant_name
         or (inv.tenant.name if getattr(inv, "tenant", None) else "Organization"),
-        token=inv.token,
+        token=inv.token if show_token else None,
         invite_url=invite_url,
         expires_at=inv.expires_at,
         created_at=inv.created_at,
@@ -51,29 +55,20 @@ async def create_invitation(
     body: InvitationCreate,
     request: Request,
     current_user: User = Depends(
-        RequireRole([UserRole.org_admin, UserRole.manager, UserRole.owner]),
+        RequireRole(
+            [UserRole.org_admin, UserRole.manager, UserRole.owner],
+            owner_without_tenant=True,
+            permission="TEAM_INVITE",
+        ),
     ),
     db: AsyncSession = Depends(get_db),
 ):
     """Create and send an invitation to a user to join the organization."""
-    # Managers can only invite Analysts and Viewers
-    if current_user.role == UserRole.manager and body.role not in [
-        UserRole.analyst,
-        UserRole.viewer,
-    ]:
-        raise ForbiddenException("Managers can only invite Analysts or Viewers.")
-
     # Determine target tenant
     target_tenant_id = current_user.tenant_id
     if current_user.role == UserRole.owner:
         if body.tenant_id:
             target_tenant_id = body.tenant_id
-        elif not target_tenant_id:
-            first_tenant = await db.scalar(
-                select(Tenant).order_by(Tenant.created_at.asc()),
-            )
-            if first_tenant:
-                target_tenant_id = first_tenant.id
 
     if not target_tenant_id:
         raise ValidationException("Please select an organization for this invitation.")
@@ -83,6 +78,14 @@ async def create_invitation(
     if not tenant:
         raise ResourceNotFoundException("Selected organization not found.")
     org_name = tenant.name
+
+    if body.custom_role_id:
+        custom_role = await lock_custom_role(db, body.custom_role_id, tenant.id)
+        if not custom_role:
+            raise ResourceNotFoundException("Role not found.")
+        body.role = custom_role.base_role
+    if not UserRole.can_invite(current_user.role, body.role):
+        raise ForbiddenException(f"You cannot invite someone as '{body.role}'.")
 
     # Enforce seat limits for target organization
     from app.services.quota_service import QuotaService
@@ -121,6 +124,7 @@ async def create_invitation(
         # Renew existing pending invite
         existing_invite.token = token
         existing_invite.role = body.role
+        existing_invite.custom_role_id = body.custom_role_id
         existing_invite.expires_at = expires
         existing_invite.updated_at = datetime.now(timezone.utc)
         invitation = existing_invite
@@ -129,6 +133,7 @@ async def create_invitation(
             email=clean_email,
             tenant_id=target_tenant_id,
             role=body.role,
+            custom_role_id=body.custom_role_id,
             token=token,
             status=InvitationStatus.PENDING,
             expires_at=expires,
@@ -168,14 +173,18 @@ async def create_invitation(
         from loguru import logger
         logger.error(f"Failed to send invite email: {_exc}")
 
-    return _to_response(invitation, tenant_name=org_name)
+    return _to_response(invitation, current_user, tenant_name=org_name)
 
 
 @router.get("", response_model=list[InvitationResponse])
 async def list_invitations(
     status_filter: str | None = Query(None, alias="status"),
     current_user: User = Depends(
-        RequireRole([UserRole.org_admin, UserRole.manager, UserRole.owner]),
+        RequireRole(
+            [UserRole.org_admin, UserRole.manager, UserRole.owner],
+            owner_without_tenant=True,
+            permission="TEAM_INVITE",
+        ),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -202,7 +211,7 @@ async def list_invitations(
 
     invitations_list = []
     for inv, t_name in rows:
-        invitations_list.append(_to_response(inv, tenant_name=t_name))
+        invitations_list.append(_to_response(inv, current_user, tenant_name=t_name))
 
     return invitations_list
 
@@ -212,7 +221,11 @@ async def resend_invitation(
     invitation_id: uuid.UUID,
     request: Request,
     current_user: User = Depends(
-        RequireRole([UserRole.org_admin, UserRole.manager, UserRole.owner]),
+        RequireRole(
+            [UserRole.org_admin, UserRole.manager, UserRole.owner],
+            owner_without_tenant=True,
+            permission="TEAM_INVITE",
+        ),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -240,6 +253,9 @@ async def resend_invitation(
 
     inv, t_name = row
     org_name = t_name or "Organization"
+
+    if not UserRole.can_invite(current_user.role, inv.role):
+        raise ForbiddenException(f"You cannot invite someone as '{inv.role}'.")
 
     # Reset token & extend 7 days
     token = secrets.token_urlsafe(32)
@@ -276,7 +292,7 @@ async def resend_invitation(
         from loguru import logger
         logger.error(f"Failed to resend invite email: {_exc}")
 
-    return _to_response(inv, tenant_name=org_name)
+    return _to_response(inv, current_user, tenant_name=org_name)
 
 
 @router.patch("/{invitation_id}/revoke")
@@ -285,7 +301,11 @@ async def revoke_invitation(
     invitation_id: uuid.UUID,
     request: Request,
     current_user: User = Depends(
-        RequireRole([UserRole.org_admin, UserRole.manager, UserRole.owner]),
+        RequireRole(
+            [UserRole.org_admin, UserRole.manager, UserRole.owner],
+            owner_without_tenant=True,
+            permission="TEAM_INVITE",
+        ),
     ),
     db: AsyncSession = Depends(get_db),
 ):

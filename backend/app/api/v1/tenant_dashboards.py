@@ -1,5 +1,6 @@
 """Organization Dashboards API (Enterprise Builder)."""
 
+import time
 import uuid
 from typing import Any
 
@@ -7,11 +8,12 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_tenant_user, get_current_workspace, get_db
+from app.api.deps import RequirePermission, get_current_workspace, get_db
 from app.models.dashboard import Dashboard
 from app.models.dataset import Dataset
 from app.models.user import User
 from app.models.workspace import Workspace
+from app.services.widget_data_service import WidgetDataService
 
 router = APIRouter()
 
@@ -19,7 +21,7 @@ router = APIRouter()
 @router.get("", response_model=list[dict])
 async def get_dashboards(
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("DATASET_VIEW")),
     workspace: Workspace | None = Depends(get_current_workspace),
 ) -> Any:
     """Retrieve all dashboards for the current user's organization."""
@@ -55,6 +57,7 @@ async def get_dashboards(
         "text": "text",
     }
 
+    widget_data = WidgetDataService(db)
     dashboards = []
     for d, ds in result:
         raw_widgets = d.layout_json.get("widgets", []) if d.layout_json else []
@@ -63,8 +66,17 @@ async def get_dashboards(
         for w in raw_widgets:
             w_type = TYPE_MAP.get(w.get("type", "bar"), "bar")
             config = w.get("config", {})
-            x_axis = config.get("xAxis") or config.get("x_axis", "name")
-            y_axis = config.get("yAxis") or config.get("y_axis", "value")
+            # AI dashboards save dimension/metric, the manual builder xAxis/yAxis
+            x_axis = (
+                config.get("dimension")
+                or config.get("xAxis")
+                or config.get("x_axis", "name")
+            )
+            y_axis = (
+                config.get("metric")
+                or config.get("yAxis")
+                or config.get("y_axis", "value")
+            )
 
             # Build chart data from dataset profile if available
             chart_data = []
@@ -73,59 +85,45 @@ async def get_dashboards(
             widget_dataset = ds
             widget_ds_id = config.get("dataset_id")
             if widget_ds_id and (not ds or str(ds.id) != str(widget_ds_id)):
-                widget_dataset = await db.get(Dataset, widget_ds_id)
+                # dataset_id comes from user-supplied layout JSON: never trust it
+                # to be valid, or to belong to this organization.
+                widget_dataset = None
+                try:
+                    widget_ds_uuid = uuid.UUID(str(widget_ds_id))
+                except ValueError:
+                    widget_ds_uuid = None
+                if widget_ds_uuid:
+                    widget_dataset = await db.scalar(
+                        select(Dataset).where(
+                            Dataset.id == widget_ds_uuid,
+                            Dataset.tenant_id == current_user.tenant_id,
+                            Dataset.is_deleted == False,
+                        ),
+                    )
 
-            if widget_dataset and widget_dataset.profile and w_type != "kpi":
-                col_profiles = widget_dataset.profile.get("columns", {})
-
-                # Function to extract data from a column profile
-                def extract_data(col_info):
-                    # Try categorical top values first
-                    top_vals = col_info.get("top_values", [])
-                    if top_vals:
-                        return [
-                            {
-                                "name": str(item.get("value", "")),
-                                "value": item.get("count", 0),
-                            }
-                            for item in top_vals[:10]
-                        ]
-                    # Fallback to numeric histogram
-                    hist = col_info.get("histogram", [])
-                    if hist:
-                        return [
-                            {
-                                "name": f"{round(item.get('bin_start', 0), 1)}-{round(item.get('bin_end', 0), 1)}",
-                                "value": item.get("count", 0),
-                            }
-                            for item in hist[:10]
-                        ]
-                    return []
-
-                # Try to get data for the requested x-axis column
-                if x_axis in col_profiles:
-                    chart_data = extract_data(col_profiles[x_axis])
-
-                # Fallback: use any column that has valid top_values or histogram
-                if not chart_data:
-                    for col_info in col_profiles.values():
-                        extracted = extract_data(col_info)
-                        if (
-                            extracted
-                            and len(extracted) > 1
-                            and not all(e["value"] == 1 for e in extracted)
-                        ):
-                            # Ensure we don't fall back to a primary key (where all counts are 1)
-                            chart_data = extracted
-                            break
+            aggregation = str(config.get("aggregation") or "").upper()
+            y_key = y_axis
+            metrics = {}
+            if widget_dataset and w_type in ("bar", "line", "pie"):
+                # Rows are keyed by column name, which is how the charts read them
+                y_key = y_axis if y_axis != x_axis else "count"
+                chart_data = [
+                    {x_axis: "" if x is None else str(x), y_key: y}
+                    for x, y in await widget_data.rows(
+                        widget_dataset, x_axis, y_axis, aggregation,
+                    )
+                ]
 
             # KPI widget
-            metrics = {}
-            if w_type == "kpi" and widget_dataset and widget_dataset.profile:
-                col_profiles = widget_dataset.profile.get("columns", {})
-                y_col = col_profiles.get(y_axis, {})
+            if w_type == "kpi":
+                total = (
+                    await widget_data.rows(widget_dataset, None, y_axis, aggregation)
+                    if widget_dataset
+                    else []
+                )
+                value = total[0][0] if total else None
                 metrics = {
-                    "value": y_col.get("mean") or widget_dataset.row_count or 0,
+                    "value": round(value, 2) if isinstance(value, float) else value,
                     "label": w.get("title", "KPI"),
                     "unit": "",
                 }
@@ -142,7 +140,7 @@ async def get_dashboards(
                     "type": w_type,
                     "title": w.get("title", "Chart"),
                     "x_axis_key": x_axis,
-                    "y_axis_key": y_axis,
+                    "y_axis_key": y_key,
                     "data": chart_data,
                     "metrics": metrics,
                 },
@@ -171,7 +169,7 @@ async def get_dashboards(
 async def create_dashboard(
     data: dict,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("DATASET_CREATE_DASHBOARD")),
     workspace: Workspace | None = Depends(get_current_workspace),
 ) -> Any:
     """Create a new empty dashboard or with a layout."""
@@ -220,7 +218,7 @@ async def create_dashboard(
 async def get_dashboard(
     id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("DATASET_VIEW")),
     workspace: Workspace | None = Depends(get_current_workspace),
 ) -> Any:
     """Get a specific dashboard by ID with its layout."""
@@ -259,7 +257,7 @@ async def update_dashboard(
     id: uuid.UUID,
     data: dict,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("DATASET_CREATE_DASHBOARD")),
     workspace: Workspace | None = Depends(get_current_workspace),
 ) -> Any:
     """Update a dashboard's name, description, or layout_json."""
@@ -312,7 +310,7 @@ async def update_dashboard(
 async def delete_dashboard(
     id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("DATASET_CREATE_DASHBOARD")),
     workspace: Workspace | None = Depends(get_current_workspace),
 ) -> Any:
     """Soft delete a dashboard."""
@@ -351,12 +349,9 @@ async def generate_dashboard_background_task(
 
     from app.core.config import settings
     from app.db.session import AsyncSessionLocal
-
-    if not settings.GROQ_API_KEY:
-        print("Groq API Key is not configured for background task")
-        return
-
-    client = AsyncGroq(api_key=settings.GROQ_API_KEY)
+    from app.services.ai.base import LLMResponse
+    from app.services.ai.groq_provider import GroqProvider
+    from app.services.ai_usage import record_ai_usage
 
     async with AsyncSessionLocal() as db:
         # Fetch dataset for schema
@@ -421,7 +416,7 @@ async def generate_dashboard_background_task(
 
         system_prompt = f"""You are an expert data visualization and dashboard design AI.
 
-DATASET: "{dataset.name}" ({dataset.row_count:,} rows)
+DATASET: "{dataset.name}" ({dataset.row_count or 0:,} rows)
 
 COLUMNS (with data type and sample values):
 {schema_block}
@@ -494,6 +489,10 @@ CRITICAL RULES:
 """
         generated_layout = {}
         try:
+            if not settings.GROQ_API_KEY:
+                raise RuntimeError("AI is not set up (GROQ_API_KEY is missing)")
+            started = time.perf_counter()
+            client = AsyncGroq(api_key=settings.GROQ_API_KEY)
             response = await client.chat.completions.create(
                 model=settings.GROQ_DEFAULT_MODEL,
                 messages=[{"role": "user", "content": system_prompt}],
@@ -502,6 +501,27 @@ CRITICAL RULES:
             )
 
             response_text = response.choices[0].message.content
+            if response.usage:
+                prompt_tokens = response.usage.prompt_tokens
+                completion_tokens = response.usage.completion_tokens
+                await record_ai_usage(
+                    db,
+                    LLMResponse(
+                        content=response_text,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        total_tokens=prompt_tokens + completion_tokens,
+                        cost_usd=GroqProvider().calculate_cost(
+                            settings.GROQ_DEFAULT_MODEL, prompt_tokens, completion_tokens,
+                        ),
+                        latency_ms=(time.perf_counter() - started) * 1000,
+                        provider="groq",
+                        model=settings.GROQ_DEFAULT_MODEL,
+                    ),
+                    tenant_id=tenant_id,
+                    feature="dashboard_generation",
+                    dataset_id=dataset_id,
+                )
             generated_layout = json.loads(response_text)
 
             for widget in generated_layout.get("widgets", []):
@@ -623,7 +643,7 @@ async def ai_generate_dashboard(
     data: dict,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("DATASET_CREATE_DASHBOARD")),
     workspace: Workspace | None = Depends(get_current_workspace),
 ) -> Any:
     """Generate a full dashboard layout using AI based on a dataset and a prompt.

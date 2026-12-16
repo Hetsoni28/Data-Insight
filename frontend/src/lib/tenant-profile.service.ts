@@ -1,4 +1,5 @@
 import api from "./api";
+import { downloadBlob } from "@/lib/download";
 
 // ═══════════════════════════════════════════════
 // Types
@@ -190,7 +191,10 @@ export const TenantProfileService = {
   },
 
   async changePassword(data: ViewerPasswordChange): Promise<{ success: boolean; message: string }> {
-    const res = await api.post("/auth/change-password", data);
+    const res = await api.post("/users/me/change-password", {
+      current_password: data.current_password,
+      new_password: data.new_password,
+    });
     return res.data?.data ?? res.data;
   },
 
@@ -299,9 +303,10 @@ export const TenantProfileService = {
     return { entries, total: entries.length, page, size };
   },
 
-  async requestDataExport(): Promise<{ status: string; message: string; request_id: string }> {
-    const res = await api.post("/profile/data-export");
-    return res.data?.data ?? res.data;
+  /** Downloads everything stored about the signed-in user as a JSON file. */
+  async exportPersonalData(): Promise<void> {
+    const res = await api.post("/profile/data-export", null, { responseType: "blob" });
+    downloadBlob(res.data, "my-data.json");
   },
 
   async requestAccountDeletion(): Promise<{ status: string; message: string }> {

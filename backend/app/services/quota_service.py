@@ -19,8 +19,10 @@ from app.core.exceptions import (
     StorageQuotaExceededException,
     TenantQuotaExceededException,
 )
+from app.models.dataset import Dataset
 from app.models.tenant import Tenant
 from app.models.user import User
+from app.services.entitlements import is_ai_quota_reset_due, next_quota_reset
 
 
 class QuotaService:
@@ -36,6 +38,29 @@ class QuotaService:
         if not tenant:
             raise ResourceNotFoundException("Tenant", str(tenant_id))
         return tenant
+
+    async def _start_new_ai_month_if_due(self, tenant: Tenant) -> None:
+        """Clear last month's AI usage once its reset date has passed."""
+        due = is_ai_quota_reset_due(tenant)
+        if tenant.quota_reset_at and not due:
+            return
+
+        # The WHERE clause makes sure only one of several parallel requests resets.
+        values: dict[str, Any] = {"quota_reset_at": next_quota_reset()}
+        if due:
+            values["current_ai_tokens_used"] = 0
+        await self.session.execute(
+            update(Tenant)
+            .where(
+                Tenant.id == tenant.id,
+                Tenant.quota_reset_at.is_(None)
+                if tenant.quota_reset_at is None
+                else Tenant.quota_reset_at == tenant.quota_reset_at,
+            )
+            .values(**values),
+        )
+        await self.session.commit()
+        await self.session.refresh(tenant)
 
     # ─── Storage Quota ────────────────────────────────────────────────────────
     async def check_storage_quota(
@@ -92,6 +117,28 @@ class QuotaService:
 
         return new_total
 
+    async def recount_storage(self, tenant_id: uuid.UUID) -> int:
+        """Set the storage counter to the real size of all existing datasets.
+
+        Safer than adding and subtracting: it also repairs a counter that is wrong.
+        """
+        # Two statements: the datasets may be in the organization's own database
+        total = await self.session.scalar(
+            select(func.coalesce(func.sum(Dataset.file_size_bytes), 0)).where(
+                Dataset.tenant_id == tenant_id, Dataset.is_deleted == False,
+            ),
+        )
+        result = await self.session.execute(
+            update(Tenant)
+            .where(Tenant.id == tenant_id)
+            .values(current_storage_bytes=int(total or 0))
+            .returning(Tenant.current_storage_bytes)
+            .execution_options(synchronize_session=False),
+        )
+        new_total = result.scalar_one()
+        await self.session.commit()
+        return new_total
+
     async def release_storage(self, tenant_id: uuid.UUID, bytes_removed: int) -> int:
         """Release storage capacity upon dataset deletion."""
         if bytes_removed <= 0:
@@ -127,6 +174,7 @@ class QuotaService:
         Raises TenantQuotaExceededException if budget is exhausted.
         """
         tenant = await self.get_tenant_record(tenant_id)
+        await self._start_new_ai_month_if_due(tenant)
         max_tokens = tenant.max_ai_tokens_per_month
         used_tokens = tenant.current_ai_tokens_used or 0
 
@@ -151,6 +199,7 @@ class QuotaService:
         """Record consumed AI tokens."""
         if tokens_used <= 0:
             return 0
+        await self._start_new_ai_month_if_due(await self.get_tenant_record(tenant_id))
 
         stmt = (
             update(Tenant)
@@ -212,6 +261,7 @@ class QuotaService:
     async def get_usage_summary(self, tenant_id: uuid.UUID) -> dict[str, Any]:
         """Comprehensive usage breakdown with percentage metrics and plan limits."""
         tenant = await self.get_tenant_record(tenant_id)
+        await self._start_new_ai_month_if_due(tenant)
 
         # Storage calculations
         used_bytes = tenant.current_storage_bytes or 0

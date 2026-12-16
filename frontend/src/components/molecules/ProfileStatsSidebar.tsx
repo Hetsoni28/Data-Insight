@@ -1,14 +1,13 @@
 ﻿import React from "react";
-import { CheckCircle2, ShieldCheck, KeyRound, Code, History } from "lucide-react";
+import { CheckCircle2, ShieldCheck, KeyRound, History } from "lucide-react";
 import { FullProfile } from "@/lib/profile.service";
 
 interface Props {
   profileData: FullProfile | null;
   setActiveTab: (tab: string) => void;
-  setIsApiKeyModalOpen: (open: boolean) => void;
 }
 
-export function ProfileStatsSidebar({ profileData, setActiveTab, setIsApiKeyModalOpen }: Props) {
+export function ProfileStatsSidebar({ profileData, setActiveTab }: Props) {
   const completionScore = profileData?.stats?.profile_completion_percentage || 0;
   const securityScore = profileData?.stats?.security_score || 0;
 
@@ -45,7 +44,6 @@ export function ProfileStatsSidebar({ profileData, setActiveTab, setIsApiKeyModa
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">Quick Links</h3>
           <ul className="space-y-2 text-sm font-medium">
             <li><button onClick={() => setActiveTab('security')} className="text-slate-700 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 flex items-center gap-2"><KeyRound className="w-4 h-4" /> Change Password</button></li>
-            <li><button onClick={() => setIsApiKeyModalOpen(true)} className="text-slate-700 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 flex items-center gap-2"><Code className="w-4 h-4" /> Generate API Key</button></li>
             <li><button onClick={() => setActiveTab('activity')} className="text-slate-700 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 flex items-center gap-2"><History className="w-4 h-4" /> View Audit Logs</button></li>
           </ul>
         </div>

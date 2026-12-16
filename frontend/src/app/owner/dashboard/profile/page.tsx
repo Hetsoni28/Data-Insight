@@ -1,8 +1,8 @@
 "use client";
 import dynamic from "next/dynamic"
 
-import { useState, useEffect } from "react";
-import { Save, Loader2, ImageIcon, Terminal, Copy, KeyRound } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { Save, Loader2, ImageIcon, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,7 @@ import api from "@/lib/api";
 
 import { useAuth } from "@/hooks/useAuth";
 import { updateMe } from "@/lib/users.service";
-import { ApiKeysService, ApiKey } from "@/lib/apiKeys.service";
-import { ProfileService, FullProfile, UserSession, UserActivity, AuditLog } from "@/lib/profile.service";
+import { ProfileService, FullProfile, UserSession, AuditLog } from "@/lib/profile.service";
 
 import { ProfileHeader } from "@/components/molecules/ProfileHeader";
 import { ProfileStatsSidebar } from "@/components/molecules/ProfileStatsSidebar";
@@ -28,9 +27,7 @@ export default function PlatformOwnerProfilePage() {
   
   const [profileData, setProfileData] = useState<FullProfile | null>(null);
   const [sessions, setSessions] = useState<UserSession[]>([]);
-  const [activities, setActivities] = useState<UserActivity[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
-  const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -38,22 +35,17 @@ export default function PlatformOwnerProfilePage() {
   const [activeTab, setActiveTab] = useState("overview");
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState("");
-  const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState(false);
-  const [newKeyName, setNewKeyName] = useState("");
-  const [newlyCreatedKey, setNewlyCreatedKey] = useState<string | null>(null);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
 
-  const loadFullData = async () => {
+  const loadFullData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [pData, sData, aData, logsData, keysData] = await Promise.all([
+      const [pData, sData, logsData] = await Promise.all([
         ProfileService.getFullProfile(),
         ProfileService.getSessions().catch(() => []),
-        ProfileService.getActivity().catch(() => []),
-        ProfileService.getAuditLogs().catch(() => []),
-        ApiKeysService.getKeys().catch(() => [])
+        ProfileService.getAuditLogs().catch(() => [])
       ]);
-      setProfileData(pData); setSessions(sData); setActivities(aData); setAuditLogs(logsData); setApiKeys(keysData);
+      setProfileData(pData); setSessions(sData); setAuditLogs(logsData);
       setAvatarUrl(pData.user?.avatar_url || "");
       setFormData({
         full_name: pData.user?.full_name || "", phone: pData.profile?.phone || "",
@@ -67,11 +59,11 @@ export default function PlatformOwnerProfilePage() {
         twitter_url: pData.profile?.twitter_url || "", portfolio_url: pData.profile?.portfolio_url || "",
         experience_years: pData.profile?.experience_years?.toString() || ""
       });
-    } catch (err) { toast.error("Failed to load profile"); }
+    } catch { toast.error("Failed to load profile"); }
     finally { setIsLoading(false); }
-  };
+  }, []);
 
-  useEffect(() => { if (user) loadFullData(); }, [user]);
+  useEffect(() => { if (user) loadFullData(); }, [user, loadFullData]);
 
   const handleSaveProfile = async () => {
     setIsSaving(true);
@@ -81,7 +73,7 @@ export default function PlatformOwnerProfilePage() {
       await refetch();
       toast.success("Profile Updated", { description: "Your executive identity has been secured." });
       setIsAvatarModalOpen(false);
-    } catch (err) { toast.error("Failed to save profile"); }
+    } catch { toast.error("Failed to save profile"); }
     finally { setIsSaving(false); }
   };
 
@@ -113,14 +105,11 @@ export default function PlatformOwnerProfilePage() {
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
         <ProfileContentTabs 
           activeTab={activeTab} user={user} profileData={profileData} formData={formData} setFormData={setFormData}
-          sessions={sessions} activities={activities} auditLogs={auditLogs} apiKeys={apiKeys}
-          setIsPasswordModalOpen={setIsPasswordModalOpen} setIsApiKeyModalOpen={setIsApiKeyModalOpen}
-          handleTerminateSession={async (id: string) => { if(confirm("Terminate?")) { await ProfileService.terminateSession(id); loadFullData(); } }}
-          handleTerminateAllOtherSessions={async () => { if(confirm("Sign out others?")) { await ProfileService.terminateAllOtherSessions(); loadFullData(); } }}
-          handleRevokeApiKey={async (id: string) => { if(confirm("Revoke token?")) { await ApiKeysService.revokeKey(id); loadFullData(); } }}
+          sessions={sessions} auditLogs={auditLogs}
+          setIsPasswordModalOpen={setIsPasswordModalOpen}
           reloadProfile={() => { refetch(); loadFullData(); }}
         />
-        <ProfileStatsSidebar profileData={profileData} setActiveTab={setActiveTab} setIsApiKeyModalOpen={setIsApiKeyModalOpen} />
+        <ProfileStatsSidebar profileData={profileData} setActiveTab={setActiveTab} />
       </div>
 
       <Dialog open={isAvatarModalOpen} onOpenChange={setIsAvatarModalOpen}>
@@ -191,7 +180,7 @@ export default function PlatformOwnerProfilePage() {
                 await api.post("/auth/forgot-password", { email: user?.email });
                 toast.success("Password reset requested", { description: "Check your email for the secure link." });
                 setIsPasswordModalOpen(false);
-              } catch (err) {
+              } catch {
                 toast.error("Failed to request password reset.");
               }
             }} className="bg-emerald-600 hover:bg-emerald-700">Send Reset Link</Button>

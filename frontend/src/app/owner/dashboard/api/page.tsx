@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState, useCallback } from "react"
 
 import { gatewayService } from "@/lib/gatewayService"
+import { PlatformHealthOverview } from "@/components/organisms/PlatformHealthOverview"
 
 
 
@@ -120,26 +121,7 @@ export default function ApiGatewayPage() {
         <div className="xl:col-span-1 space-y-6 mt-6">
           <GatewaySecurityCenter security={security} />
 
-          {/* Platform Health Widget */}
-          <div className="bg-white dark:bg-white/5 border border-slate-200/60 dark:border-white/10 rounded-3xl p-6 shadow-sm">
-            <h3 className="font-semibold text-slate-800 dark:text-white mb-4">Platform Health</h3>
-            <div className="space-y-3">
-              {[
-                { label: "Auth Gateway", status: "healthy" },
-                { label: "Analytics Engine", status: "healthy" },
-                { label: "ML Prediction API", status: "healthy" },
-                { label: "Webhook Dispatcher", status: "healthy" },
-              ].map(item => (
-                <div key={item.label} className="flex justify-between items-center p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
-                  <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{item.label}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-emerald-500 font-medium">Healthy</span>
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <PlatformHealthOverview />
         </div>
       </div>
     </div>

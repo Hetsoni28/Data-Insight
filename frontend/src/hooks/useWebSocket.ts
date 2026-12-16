@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from "react"
 import { API_BASE_URL } from "@/lib/api"
 
+/** The server sends events per organization; the platform owner has none. */
+function hasOrganization(token: string): boolean {
+  try {
+    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")
+    return !!JSON.parse(atob(payload)).tenant_id
+  } catch {
+    return false
+  }
+}
+
 const WS_URL = API_BASE_URL.replace(/^http/, "ws") + "/ws/tenant-events"
 
 type WebSocketEvent = {
@@ -26,6 +36,7 @@ export function useWebSocket({ onMessage }: { onMessage?: (event: WebSocketEvent
         if (process.env.NODE_ENV === "development") console.log("[WebSocket] No auth token found, aborting connection.")
         return
       }
+      if (!hasOrganization(token)) return
 
       // Pass token as query parameter
       const url = new URL(WS_URL)
@@ -54,7 +65,7 @@ export function useWebSocket({ onMessage }: { onMessage?: (event: WebSocketEvent
         }
       }
 
-      ws.onerror = (error) => {
+      ws.onerror = () => {
         if (!isUnmounted) {
           // Use warn instead of error to avoid triggering the Next.js overlay
           // WS connection failure is non-fatal (backend may not have WS endpoint active)

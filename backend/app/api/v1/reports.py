@@ -5,7 +5,12 @@ import uuid
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import RequireRole, get_current_active_tenant_user, get_db
+from app.api.deps import (
+    RequirePermission,
+    RequireRole,
+    get_current_active_tenant_user,
+    get_db,
+)
 from app.models.user import User
 from app.schemas.report import (
     ReportApproveRequest,
@@ -23,6 +28,7 @@ router = APIRouter(prefix="/reports", tags=["Reports"])
     response_model=ReportJobResponse,
     status_code=202,
     summary="Trigger AI Excel report generation",
+    dependencies=[Depends(RequirePermission("REPORT_CREATE"))],
 )
 async def generate_report(
     body: ReportGenerateRequest,
@@ -45,7 +51,7 @@ async def generate_report(
 )
 async def list_reports(
     workspace_id: uuid.UUID,
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("REPORT_VIEW")),
     db: AsyncSession = Depends(get_db),
 ):
     svc = ReportService(db)
@@ -59,7 +65,7 @@ async def list_reports(
 )
 async def get_report(
     report_id: uuid.UUID,
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("REPORT_VIEW")),
     db: AsyncSession = Depends(get_db),
 ):
     svc = ReportService(db)
@@ -70,6 +76,7 @@ async def get_report(
     "/{report_id}/approve",
     response_model=ReportResponse,
     summary="Approve report for delivery",
+    dependencies=[Depends(RequirePermission("REPORT_PUBLISH"))],
 )
 async def approve_report(
     report_id: uuid.UUID,

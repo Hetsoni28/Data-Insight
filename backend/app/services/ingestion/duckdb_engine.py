@@ -40,6 +40,11 @@ DISALLOWED_SQL_PATTERNS = [
 COMPILED_DISALLOWED = [re.compile(p, re.IGNORECASE) for p in DISALLOWED_SQL_PATTERNS]
 
 
+def quote_identifier(name: str) -> str:
+    """Quote a column name for SQL, whatever characters it contains."""
+    return '"' + name.replace('"', '""') + '"'
+
+
 class DuckDBEngine:
     """Safe analytical query engine powered by embedded DuckDB."""
 
@@ -50,6 +55,13 @@ class DuckDBEngine:
         conn.execute("SET memory_limit = '1GB'")
         conn.execute("SET threads = 4")
         conn.execute("SET preserve_insertion_order = false")
+        # Sandbox: callers run user-written SQL here. Without these, read_text() /
+        # read_csv() / glob() can read any file on the server, and unknown table
+        # names resolve to Python variables. lock_configuration must come last: it
+        # stops a query from switching the protections back off.
+        conn.execute("SET python_enable_replacements = false")
+        conn.execute("SET enable_external_access = false")
+        conn.execute("SET lock_configuration = true")
         return conn
 
     @classmethod
@@ -101,10 +113,8 @@ class DuckDBEngine:
                 f"SELECT * FROM ({user_sql}) AS __q LIMIT {limit} OFFSET {offset}"
             )
 
-            # Build ordered list of param values matching DuckDB's $key substitution
-            param_values = list(params.values()) if params else []
-
-            cursor = conn.execute(wrapped_sql, param_values if param_values else [])
+            # $name placeholders in the SQL are filled from this dict by DuckDB
+            cursor = conn.execute(wrapped_sql, params or {})
             description = cursor.description or []
             column_names = [col[0] for col in description]
             column_types = [str(col[1]) for col in description]
@@ -124,7 +134,7 @@ class DuckDBEngine:
 
             # Get total count of the subquery
             count_sql = f"SELECT COUNT(*) FROM ({user_sql}) AS __q_count"
-            total_count = conn.execute(count_sql, param_values if param_values else []).fetchone()[0]
+            total_count = conn.execute(count_sql, params or {}).fetchone()[0]
 
             duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
 

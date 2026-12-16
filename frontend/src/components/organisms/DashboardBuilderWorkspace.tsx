@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useEffect, useState } from "react"
+import React, { useCallback, useEffect, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { DndContext, DragEndEvent, pointerWithin } from "@dnd-kit/core"
 import { ArrowLeft, Save, Play, ExternalLink } from "lucide-react"
@@ -8,7 +8,6 @@ import { toast } from "sonner"
 import { v4 as uuidv4 } from "uuid"
 
 import api from "@/lib/api"
-import { useAuthStore } from "@/store/authStore"
 import { useBuilderStore, DashboardWidget } from "@/store/useBuilderStore"
 
 import { DashboardBuilderSidebar } from "@/components/organisms/DashboardBuilderSidebar"
@@ -27,25 +26,25 @@ export function DashboardBuilderWorkspace({ basePath }: { basePath: string }) {
   const [isPreviewMode, setIsPreviewMode] = useState(false)
   const [isPublishing, setIsPublishing] = useState(false)
 
-  useEffect(() => {
-    if (id) {
-      loadDashboard()
-    }
-  }, [id])
-
-  const loadDashboard = async () => {
+  const loadDashboard = useCallback(async () => {
     try {
       setIsLoading(true)
       const res = await api.get(`/tenant-dashboards/${id}`)
       setDashboard(res.data)
       setLayout(res.data.layout_json || { widgets: [] })
-    } catch (error) {
+    } catch {
       toast.error("Failed to load dashboard")
       router.push(basePath)
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [id, setLayout, router, basePath])
+
+  useEffect(() => {
+    if (id) {
+      loadDashboard()
+    }
+  }, [id, loadDashboard])
 
   const saveDashboard = async () => {
     try {
@@ -56,7 +55,7 @@ export function DashboardBuilderWorkspace({ basePath }: { basePath: string }) {
       toast.success("Dashboard saved successfully")
       // Reset isDirty
       setLayout(layout)
-    } catch (error) {
+    } catch {
       toast.error("Failed to save dashboard")
     } finally {
       setIsSaving(false)
@@ -83,7 +82,7 @@ export function DashboardBuilderWorkspace({ basePath }: { basePath: string }) {
       })
       setDashboard({ ...dashboard, is_published: newStatus })
       toast.success(newStatus ? "Dashboard published successfully" : "Dashboard unpublished")
-    } catch (error) {
+    } catch {
       toast.error("Failed to update publish status")
     } finally {
       setIsPublishing(false)
@@ -97,12 +96,11 @@ export function DashboardBuilderWorkspace({ basePath }: { basePath: string }) {
       const res = await api.post('/tenant-dashboards', {
         name: `${sourceDashboard.name} (Copy)`,
         description: sourceDashboard.description,
-        is_published: false,
-        widgets: sourceDashboard.widgets
+        layout_json: sourceDashboard.layout_json
       })
       toast.success("Dashboard duplicated successfully", { id: 'duplicate-toast' })
       router.push(`${basePath}/${res.data.id}`)
-    } catch (error) {
+    } catch {
       toast.error("Failed to duplicate dashboard", { id: 'duplicate-toast' })
     }
   }

@@ -8,6 +8,11 @@ from sqlalchemy.orm import relationship
 from app.db.session import Base
 
 
+# The only operators allowed in an alert. The value is placed into SQL as-is,
+# because an operator cannot be passed as a bound parameter.
+ALERT_CONDITIONS = (">", "<", ">=", "<=", "==", "!=")
+
+
 class DatasetAlert(Base):
     __tablename__ = "dataset_alerts"
 

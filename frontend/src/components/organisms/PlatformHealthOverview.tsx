@@ -51,22 +51,23 @@ export function PlatformHealthOverview({ initialData }: { initialData?: any }) {
     // Poll every 30 seconds for live feel
     const interval = setInterval(fetchHealth, 30000)
     return () => clearInterval(interval)
-  }, [])
+  }, [initialData])
+
+  const problems = healthData.filter(item => item.status !== "operational").length
 
   return (
     <div className="bg-white dark:bg-white/5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden p-6">
       <div className="flex items-center justify-between mb-6">
         <div>
           <h3 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">System Health</h3>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Live infrastructure status across all regions.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Live status of the services behind the platform.</p>
         </div>
-        <div className="flex items-center gap-2 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-3 py-1.5 rounded-full text-sm font-semibold">
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-          </span>
-          99.99% Uptime
-        </div>
+        {healthData.length > 0 && (
+          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-semibold ${problems === 0 ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400'}`}>
+            <span className={`h-2 w-2 rounded-full ${problems === 0 ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+            {problems === 0 ? "All services working" : `${problems} ${problems === 1 ? "service needs" : "services need"} attention`}
+          </div>
+        )}
       </div>
 
       {loading ? (

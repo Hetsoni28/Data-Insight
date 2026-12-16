@@ -1,4 +1,7 @@
 
+import uuid
+from collections.abc import Iterable
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,3 +59,18 @@ class UserRepository(BaseRepository[User]):
             is_superuser=True,
         )
         return await self.save(db_user)
+
+
+async def users_by_id(
+    db: AsyncSession, ids: Iterable[uuid.UUID | None],
+) -> dict[uuid.UUID, User]:
+    """The members behind ids found in content rows.
+
+    Loaded separately: content can be in another database than accounts, so the two
+    cannot be joined (see app/db/content.py).
+    """
+    wanted = {user_id for user_id in ids if user_id}
+    if not wanted:
+        return {}
+    users = await db.scalars(select(User).where(User.id.in_(wanted)))
+    return {user.id: user for user in users}

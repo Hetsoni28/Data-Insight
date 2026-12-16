@@ -1,5 +1,6 @@
 ﻿"use client"
 
+import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
 import api from "@/lib/api"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -23,8 +24,10 @@ export function TopOrganizationsTable() {
           <Crown className="w-5 h-5 text-amber-500" />
           <h3 className="text-lg font-bold text-slate-900 dark:text-white">Top Paying Organizations</h3>
         </div>
-        <Button variant="ghost" size="sm" className="text-emerald-600 hover:text-emerald-700">
-          View All <ArrowRight className="w-4 h-4 ml-1" />
+        <Button asChild variant="ghost" size="sm" className="text-emerald-600 hover:text-emerald-700">
+          <Link href="/owner/dashboard/organizations">
+            View All <ArrowRight className="w-4 h-4 ml-1" />
+          </Link>
         </Button>
       </div>
 

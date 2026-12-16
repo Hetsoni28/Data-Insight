@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_tenant_user, get_db
+from app.api.deps import RequirePermission, get_current_active_tenant_user, get_db
 from app.core.exceptions import (
     ForbiddenException,
     ResourceNotFoundException,
@@ -80,7 +80,7 @@ async def list_ai_providers(
 async def copilot_chat(
     request: Request,
     body: AIChatRequest,
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("AI_CHAT")),
     db: AsyncSession = Depends(get_db),
 ):
     if not current_user.tenant_id:
@@ -111,7 +111,7 @@ async def copilot_chat(
 async def copilot_chat_stream(
     request: Request,
     body: AIChatRequest,
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("AI_CHAT")),
     db: AsyncSession = Depends(get_db),
 ):
     if not current_user.tenant_id:
@@ -149,7 +149,7 @@ async def copilot_chat_stream(
 async def natural_language_query(
     request: Request,
     body: AINLQueryRequest,
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("AI_CHAT")),
     db: AsyncSession = Depends(get_db),
 ):
     if not current_user.tenant_id:
@@ -178,7 +178,7 @@ async def natural_language_query(
 async def analyze_dataset(
     request: Request,
     body: AIAnalyzeRequest,
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("DATASET_ANALYZE")),
     db: AsyncSession = Depends(get_db),
 ):
     """Offloads deep narrative generation to Celery. Returns job_id to poll."""
@@ -314,7 +314,7 @@ async def list_chat_sessions(
 )
 async def create_chat_session(
     body: ChatSessionCreate,
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("AI_CHAT")),
     db: AsyncSession = Depends(get_db),
 ):
     """Start a new chat session optionally bound to a dataset."""
@@ -468,7 +468,7 @@ async def delete_chat_session(
 async def send_session_message(
     session_id: uuid.UUID,
     body: AICopilotMessageRequest,
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("AI_CHAT")),
     db: AsyncSession = Depends(get_db),
 ):
     """Execute AI query, store user & assistant messages, and generate visual artifacts."""
@@ -495,7 +495,7 @@ async def send_session_message(
 async def send_session_message_stream(
     session_id: uuid.UUID,
     body: AICopilotMessageRequest,
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("AI_CHAT")),
     db: AsyncSession = Depends(get_db),
 ):
     """Stream token chunks and deliver visual artifact events directly into chat session."""
@@ -526,7 +526,7 @@ async def send_session_message_stream(
 )
 async def generate_ml_forecast(
     body: dict[str, Any],
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("DATASET_ANALYZE")),
     db: AsyncSession = Depends(get_db),
 ):
     """Run the Machine Learning time-series forecasting engine on any tenant dataset.

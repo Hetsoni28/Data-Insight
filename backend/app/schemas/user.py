@@ -44,5 +44,7 @@ class UserResponse(UserBase):
     created_at: datetime
     updated_at: datetime
     notification_preferences: dict | None = None
+    permissions: list[str] = []
+    custom_role_name: str | None = None
 
     model_config = ConfigDict(from_attributes=True)

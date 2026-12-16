@@ -191,6 +191,42 @@ async def get_notification_stats(
     )
 
 
+# Declared before /{notification_id}, which would otherwise match "preferences".
+@router.patch("/preferences", response_model=dict)
+async def update_notification_preferences(
+    prefs: NotificationPreferences,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Update notification preferences for the current user."""
+    # Store preferences in user metadata or a separate table.
+    # For now, we store as a JSON field on the user profile or return success.
+    # Update user's notification_preferences if the field exists, else accept and return OK
+    pref_dict = prefs.model_dump(exclude_none=True)
+
+    # Try to update if user model has notification_preferences field
+    if hasattr(current_user, "notification_preferences"):
+        # SQLAlchemy needs a new dictionary reference to detect JSONB changes
+        existing = dict(current_user.notification_preferences or {})
+        existing.update(pref_dict)
+        current_user.notification_preferences = existing
+
+        # Also explicitly flag it as modified just to be perfectly safe
+        from sqlalchemy.orm.attributes import flag_modified
+
+        flag_modified(current_user, "notification_preferences")
+
+        db.add(current_user)
+        await db.commit()
+        await db.refresh(current_user)
+
+    return {
+        "status": "success",
+        "message": "Preferences updated successfully",
+        "preferences": pref_dict,
+    }
+
+
 @router.patch("/{notification_id}", response_model=NotificationResponse)
 async def update_notification(
     notification_id: uuid.UUID,
@@ -264,38 +300,3 @@ async def bulk_action_notifications(
     await db.commit()
 
     return {"status": "success", "updated_count": result.rowcount}
-
-
-@router.patch("/preferences", response_model=dict)
-async def update_notification_preferences(
-    prefs: NotificationPreferences,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Update notification preferences for the current user."""
-    # Store preferences in user metadata or a separate table.
-    # For now, we store as a JSON field on the user profile or return success.
-    # Update user's notification_preferences if the field exists, else accept and return OK
-    pref_dict = prefs.model_dump(exclude_none=True)
-
-    # Try to update if user model has notification_preferences field
-    if hasattr(current_user, "notification_preferences"):
-        # SQLAlchemy needs a new dictionary reference to detect JSONB changes
-        existing = dict(current_user.notification_preferences or {})
-        existing.update(pref_dict)
-        current_user.notification_preferences = existing
-
-        # Also explicitly flag it as modified just to be perfectly safe
-        from sqlalchemy.orm.attributes import flag_modified
-
-        flag_modified(current_user, "notification_preferences")
-
-        db.add(current_user)
-        await db.commit()
-        await db.refresh(current_user)
-
-    return {
-        "status": "success",
-        "message": "Preferences updated successfully",
-        "preferences": pref_dict,
-    }

@@ -40,8 +40,12 @@ def create_access_token(
     tenant_id: str | None = None,
     token_version: int = 1,
     expires_delta: timedelta | None = None,
+    session_id: str | None = None,
 ) -> str:
-    """Generate a short-lived JWT access token with tenant_id and token_version."""
+    """Generate a short-lived JWT access token with tenant_id and token_version.
+
+    session_id ties the token to a UserSession row, so revoking that row stops it.
+    """
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
     else:
@@ -58,6 +62,8 @@ def create_access_token(
         "type": "access",
         "jti": secrets.token_hex(16),
     }
+    if session_id:
+        to_encode["sid"] = str(session_id)
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm="HS256")
 
 
@@ -65,6 +71,7 @@ def create_refresh_token(
     subject: str | Any,
     token_version: int = 1,
     expires_delta: timedelta | None = None,
+    session_id: str | None = None,
 ) -> str:
     """Generate a long-lived rotating refresh token (default 30 days)."""
     if expires_delta:
@@ -80,6 +87,8 @@ def create_refresh_token(
         "type": "refresh",
         "jti": secrets.token_hex(16),
     }
+    if session_id:
+        to_encode["sid"] = str(session_id)
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm="HS256")
 
 

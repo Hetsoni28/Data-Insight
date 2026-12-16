@@ -3,8 +3,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, EmailStr
-from sqlalchemy import desc, func, select
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import desc, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import RequireRole, get_current_active_tenant_user, get_db
@@ -15,6 +15,13 @@ from app.models.tenant_department import TenantDepartment
 from app.models.tenant_role import TenantRole
 from app.models.user import User, UserRole
 from app.models.user_session import UserSession
+from app.permissions.roles import (
+    ALWAYS_ALLOWED,
+    CUSTOM_ROLE_BASES,
+    PERMISSION_CATALOG,
+    ROLE_PERMISSIONS,
+)
+from app.services.custom_roles import lock_custom_role
 
 router = APIRouter()
 
@@ -61,6 +68,8 @@ async def get_team_members(
                     "employee_id": u.employee_id,
                     "department": u.department,
                     "role": u.role,
+                    "custom_role_id": str(u.custom_role_id) if u.custom_role_id else None,
+                    "custom_role_name": u.custom_role_name,
                     "status": "Active" if u.is_active else "Suspended",
                     "created_at": u.created_at,
                     "active_sessions": active_sessions or 0,
@@ -126,6 +135,42 @@ async def get_team_stats(
     }
 
 
+def _role_to_dict(role: TenantRole, members: int = 0) -> dict:
+    return {
+        "id": str(role.id),
+        "name": role.name,
+        "description": role.description,
+        "base_role": role.base_role,
+        "permissions": role.allowed_permissions,
+        "members": members,
+        "is_system": role.is_system,
+        "created_at": role.created_at,
+    }
+
+
+@router.get("/permissions", summary="What each built-in role may do")
+async def get_permission_catalog(
+    current_user: User = Depends(get_current_active_tenant_user),
+):
+    """Feeds the role editor: every permission, and what the built-in roles allow."""
+    return {
+        "status": "success",
+        "data": {
+            "permissions": [
+                {
+                    "key": key,
+                    "group": group,
+                    "label": label,
+                    "required": key in ALWAYS_ALLOWED,
+                }
+                for key, (group, label) in PERMISSION_CATALOG.items()
+            ],
+            "roles": ROLE_PERMISSIONS,
+            "base_roles": list(CUSTOM_ROLE_BASES),
+        },
+    }
+
+
 @router.get("/roles", summary="Get Organization Roles")
 async def get_team_roles(
     skip: int = Query(0, ge=0),
@@ -144,26 +189,191 @@ async def get_team_roles(
         )
         result = await db.execute(stmt)
         roles = result.scalars().all()
+        members = dict(
+            (
+                await db.execute(
+                    select(User.custom_role_id, func.count(User.id))
+                    .where(User.tenant_id == tenant_id, User.custom_role_id.is_not(None))
+                    .group_by(User.custom_role_id),
+                )
+            )
+            .tuples()
+            .all(),
+        )
 
         return {
             "status": "success",
-            "data": [
-                {
-                    "id": str(r.id),
-                    "name": r.name,
-                    "description": r.description,
-                    "permissions": r.permissions,
-                    "is_system": r.is_system,
-                    "created_at": r.created_at,
-                }
-                for r in roles
-            ],
+            "data": [_role_to_dict(r, members.get(r.id, 0)) for r in roles],
         }
 
     except HTTPException:
         raise
     except Exception:
         raise HTTPException(status_code=500, detail="An unexpected error occurred.")
+
+
+class RoleRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: str | None = Field(None, max_length=255)
+    base_role: str = UserRole.viewer
+    permissions: list[str] = []
+
+
+# Custom roles must not look like the built-in ones
+RESERVED_ROLE_NAMES = {
+    "owner", "admin", "organization admin", "org admin", "manager", "analyst", "viewer",
+}
+
+
+async def _checked_role_values(
+    body: RoleRequest, tenant_id: uuid.UUID, db: AsyncSession, role_id=None,
+) -> dict:
+    """Validate a role definition and return the column values to store."""
+    name = " ".join(body.name.split())
+    if not name:
+        raise HTTPException(status_code=422, detail="Role name is required.")
+    if body.base_role not in CUSTOM_ROLE_BASES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"A custom role must be based on one of: {', '.join(CUSTOM_ROLE_BASES)}.",
+        )
+    too_much = set(body.permissions) - set(ROLE_PERMISSIONS[body.base_role])
+    if too_much:
+        raise HTTPException(
+            status_code=422,
+            detail=f"The {body.base_role} role does not include: {', '.join(sorted(too_much))}.",
+        )
+    same_name = select(TenantRole.id).where(
+        TenantRole.tenant_id == tenant_id, func.lower(TenantRole.name) == name.lower(),
+    )
+    if role_id:
+        same_name = same_name.where(TenantRole.id != role_id)
+    if name.lower().replace("_", " ") in RESERVED_ROLE_NAMES or await db.scalar(same_name):
+        raise HTTPException(status_code=409, detail=f"Role '{name}' already exists.")
+
+    role = TenantRole(
+        permissions={"base_role": body.base_role, "allowed": body.permissions},
+    )
+    return {
+        "name": name,
+        "description": body.description or None,
+        "permissions": {"base_role": body.base_role, "allowed": role.allowed_permissions},
+    }
+
+
+async def _get_custom_role(
+    role_id: uuid.UUID, tenant_id: uuid.UUID, db: AsyncSession,
+) -> TenantRole:
+    role = await lock_custom_role(db, role_id, tenant_id)
+    if not role:
+        raise HTTPException(status_code=404, detail="Role not found.")
+    return role
+
+
+def _audit(request: Request, user: User, action: str, role: TenantRole) -> AuditLog:
+    return AuditLog(
+        tenant_id=user.tenant_id,
+        user_id=user.id,
+        action=action,
+        resource_type="role",
+        resource_id=str(role.id),
+        ip_address=request.client.host if request.client else "127.0.0.1",
+        extra_metadata={"name": role.name, **(role.permissions or {})},
+    )
+
+
+@router.post(
+    "/roles",
+    status_code=201,
+    summary="Create a custom role",
+    dependencies=[Depends(RequireRole(["org_admin"]))],
+)
+async def create_team_role(
+    body: RoleRequest,
+    request: Request,
+    current_user: User = Depends(get_current_active_tenant_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """A custom role is a built-in role with some permissions switched off."""
+    role = TenantRole(
+        id=uuid.uuid4(),
+        tenant_id=current_user.tenant_id,
+        is_system=False,
+        **await _checked_role_values(body, current_user.tenant_id, db),
+    )
+    db.add(role)
+    db.add(_audit(request, current_user, "team.role.create", role))
+    await db.commit()
+    return {"status": "success", "data": _role_to_dict(role)}
+
+
+@router.put(
+    "/roles/{role_id}",
+    summary="Change a custom role",
+    dependencies=[Depends(RequireRole(["org_admin"]))],
+)
+async def update_team_role(
+    role_id: uuid.UUID,
+    body: RoleRequest,
+    request: Request,
+    current_user: User = Depends(get_current_active_tenant_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Members with this role get the new permissions with their next click."""
+    role = await _get_custom_role(role_id, current_user.tenant_id, db)
+    for field, value in (
+        await _checked_role_values(body, current_user.tenant_id, db, role_id)
+    ).items():
+        setattr(role, field, value)
+
+    members = (
+        (await db.execute(select(User).where(User.custom_role_id == role.id)))
+        .scalars()
+        .all()
+    )
+    for member in members:  # a new base role applies to them as well
+        if member.role != role.base_role:
+            member.assign_custom_role(role)
+    await db.execute(
+        update(Invitation)
+        .where(Invitation.custom_role_id == role.id)
+        .values(role=role.base_role),
+    )
+    db.add(_audit(request, current_user, "team.role.update", role))
+    await db.commit()
+    return {"status": "success", "data": _role_to_dict(role, len(members))}
+
+
+@router.delete(
+    "/roles/{role_id}",
+    summary="Delete a custom role nobody uses",
+    dependencies=[Depends(RequireRole(["org_admin"]))],
+)
+async def delete_team_role(
+    role_id: uuid.UUID,
+    request: Request,
+    current_user: User = Depends(get_current_active_tenant_user),
+    db: AsyncSession = Depends(get_db),
+):
+    role = await _get_custom_role(role_id, current_user.tenant_id, db)
+    in_use = await db.scalar(
+        select(func.count(User.id)).where(User.custom_role_id == role.id),
+    )
+    invited = await db.scalar(
+        select(func.count(Invitation.id)).where(
+            Invitation.custom_role_id == role.id,
+            Invitation.status == InvitationStatus.PENDING,
+        ),
+    )
+    if in_use or invited:
+        raise HTTPException(
+            status_code=409,
+            detail="Give the members and pending invitations with this role another role first.",
+        )
+    db.add(_audit(request, current_user, "team.role.delete", role))
+    await db.delete(role)
+    await db.commit()
+    return {"status": "success", "message": "Role deleted"}
 
 
 @router.get("/departments", summary="Get Organization Departments")
@@ -200,6 +410,7 @@ async def get_team_departments(
 class InviteMemberRequest(BaseModel):
     email: EmailStr
     role: str
+    custom_role_id: uuid.UUID | None = None  # replaces `role` by its base role
 
 
 @router.get("/invitations", summary="Get Organization Invitations")
@@ -230,11 +441,20 @@ async def get_team_invitations(
                     "id": str(i.id),
                     "email": i.email,
                     "role": i.role,
+                    "custom_role_id": str(i.custom_role_id) if i.custom_role_id else None,
                     "status": (
                         i.status.value if hasattr(i.status, "value") else str(i.status)
                     ),
-                    "token": i.token,
-                    "invite_url": f"{settings.FRONTEND_URL}/invite/{i.token}",
+                    # The token lets anyone join with the invited role, so only
+                    # show it to someone who is allowed to grant that role.
+                    **(
+                        {
+                            "token": i.token,
+                            "invite_url": f"{settings.FRONTEND_URL}/invite/{i.token}",
+                        }
+                        if UserRole.can_invite(current_user.role, i.role)
+                        else {"token": None, "invite_url": None}
+                    ),
                     "expires_at": i.expires_at,
                     "created_at": i.created_at,
                 }
@@ -260,6 +480,13 @@ async def invite_team_member(
     db: AsyncSession = Depends(get_db),
 ):
     tenant_id = current_user.tenant_id
+    if req.custom_role_id:
+        req.role = (await _get_custom_role(req.custom_role_id, tenant_id, db)).base_role
+    if not UserRole.can_invite(current_user.role, req.role):
+        raise HTTPException(
+            status_code=403, detail=f"You cannot invite someone as '{req.role}'.",
+        )
+
     from app.core.config import settings
     from app.models.tenant import Tenant
     from app.services import email as email_service
@@ -300,6 +527,7 @@ async def invite_team_member(
     if existing_invite:
         existing_invite.token = token
         existing_invite.role = req.role
+        existing_invite.custom_role_id = req.custom_role_id
         existing_invite.expires_at = expires
         existing_invite.updated_at = datetime.now(timezone.utc)
         invitation = existing_invite
@@ -308,6 +536,7 @@ async def invite_team_member(
             email=clean_email,
             tenant_id=tenant_id,
             role=req.role,
+            custom_role_id=req.custom_role_id,
             token=token,
             status=InvitationStatus.PENDING,
             expires_at=expires,
@@ -387,6 +616,11 @@ async def resend_team_invitation(
 
     if not inv:
         raise HTTPException(status_code=404, detail="Invitation not found")
+
+    if not UserRole.can_invite(current_user.role, inv.role):
+        raise HTTPException(
+            status_code=403, detail=f"You cannot invite someone as '{inv.role}'.",
+        )
 
     token = secrets.token_urlsafe(32)
     inv.token = token
@@ -605,7 +839,8 @@ async def get_team_active_sessions(
 
 
 class ChangeTeamMemberRoleRequest(BaseModel):
-    role: str
+    role: str | None = None
+    custom_role_id: uuid.UUID | None = None
 
 
 @router.patch(
@@ -622,7 +857,7 @@ async def change_team_member_role(
 ):
     # Org admin can only assign these roles — not org_admin or owner
     allowed_roles = [UserRole.manager, UserRole.analyst, UserRole.viewer]
-    if body.role not in allowed_roles:
+    if not body.custom_role_id and body.role not in allowed_roles:
         raise HTTPException(
             status_code=400,
             detail=f"Invalid role '{body.role}'. Org Admin can assign: {', '.join(allowed_roles)}",
@@ -652,8 +887,14 @@ async def change_team_member_role(
     if target_user.id == current_user.id:
         raise HTTPException(status_code=403, detail="You cannot change your own role.")
 
-    old_role = target_user.role
-    target_user.role = body.role
+    old_role = target_user.custom_role_name or target_user.role
+    if body.custom_role_id:
+        target_user.assign_custom_role(
+            await _get_custom_role(body.custom_role_id, tenant_id, db),
+        )
+    else:
+        target_user.role = body.role
+    new_role = target_user.custom_role_name or target_user.role
 
     # Audit log
     audit = AuditLog(
@@ -665,7 +906,7 @@ async def change_team_member_role(
         ip_address=request.client.host if request.client else "127.0.0.1",
         extra_metadata={
             "from_role": old_role,
-            "to_role": body.role,
+            "to_role": new_role,
             "target_email": target_user.email,
         },
     )
@@ -675,10 +916,14 @@ async def change_team_member_role(
 
     return {
         "status": "success",
-        "message": f"Role changed from '{old_role}' to '{body.role}' for {target_user.email}.",
+        "message": f"Role changed from '{old_role}' to '{new_role}' for {target_user.email}.",
         "data": {
             "id": str(target_user.id),
             "email": target_user.email,
             "role": target_user.role,
+            "custom_role_id": (
+                str(target_user.custom_role_id) if target_user.custom_role_id else None
+            ),
+            "custom_role_name": target_user.custom_role_name,
         },
     }

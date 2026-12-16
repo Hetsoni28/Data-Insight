@@ -1,6 +1,6 @@
 ﻿"use client"
 
-import React, { useEffect, useState } from "react"
+import React, { useCallback, useEffect, useState } from "react"
 import api from "@/lib/api"
 import { Activity, BarChart3, FileText, LineChart, PieChart, AlertCircle } from "lucide-react"
 import { BuilderKpiWidget } from "./BuilderKpiWidget"
@@ -17,33 +17,40 @@ export function LiveWidgetRenderer({ widget }: LiveWidgetRendererProps) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   
-  const hasDataset = !!widget.config?.dataset_id
+  const datasetId: string = widget.config?.dataset_id || ""
+  const widgetType: string = widget.type
+  const hasDataset = !!datasetId
+  // AI dashboards save dimension/metric, the manual builder xAxis/yAxis
+  const xField = widget.config?.dimension || widget.config?.xAxis
+  const yField = widget.config?.metric || widget.config?.yAxis
+  const aggregation = String(widget.config?.aggregation || "").toUpperCase()
 
-  useEffect(() => {
-    if (hasDataset && (widget.type.startsWith('chart_') || widget.type === 'kpi' || widget.type === 'data_table')) {
-      fetchData()
-    }
-  }, [widget.config?.dataset_id, widget.config?.xAxis, widget.config?.yAxis, widget.type])
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       setLoading(true)
       setError(null)
       
-      if (widget.config.dataset_id.length !== 36) {
+      if (datasetId.length !== 36) {
         throw new Error("Invalid Dataset ID format")
       }
 
-      const xCol = widget.config.xAxis || 'Category'
-      const yCol = widget.config.yAxis || 'Value'
+      const escapeName = (name: string) => name.replace(/"/g, '""')
+      const xCol = escapeName(xField || 'Category')
+      const yCol = escapeName(yField || 'Value')
+      const yValue =
+        aggregation === 'COUNT'
+          ? `COUNT("${yCol}")`
+          : ['AVG', 'MIN', 'MAX'].includes(aggregation)
+            ? `${aggregation}(TRY_CAST("${yCol}" AS DOUBLE))`
+            : `COALESCE(SUM(TRY_CAST("${yCol}" AS DOUBLE)), COUNT("${yCol}"))`
       
       let sql = ""
       
-      if (widget.type === 'kpi') {
-        sql = `SELECT COALESCE(SUM(TRY_CAST("${yCol}" AS DOUBLE)), COUNT("${yCol}")) as y_val FROM dataset`
-      } else if (widget.type === 'chart_scatter') {
+      if (widgetType === 'kpi') {
+        sql = `SELECT ${yValue} as y_val FROM dataset`
+      } else if (widgetType === 'chart_scatter') {
         const boundsSql = `SELECT MIN(TRY_CAST("${xCol}" AS DOUBLE)) as min_x, MAX(TRY_CAST("${xCol}" AS DOUBLE)) as max_x, MIN(TRY_CAST("${yCol}" AS DOUBLE)) as min_y, MAX(TRY_CAST("${yCol}" AS DOUBLE)) as max_y FROM dataset`
-        const boundsRes = await api.post(`/datasets/${widget.config.dataset_id}/query`, { sql: boundsSql, limit: 1, offset: 0 })
+        const boundsRes = await api.post(`/datasets/${datasetId}/query`, { sql: boundsSql, limit: 1, offset: 0 })
         const boundsData = boundsRes.data?.data?.rows || boundsRes.data?.rows || []
         
         let minX = 0, maxX = 100, minY = 0, maxY = 100;
@@ -61,13 +68,13 @@ export function LiveWidgetRenderer({ widget }: LiveWidgetRendererProps) {
         const binY = (maxY - minY) / 20;
         
         sql = `SELECT ROUND(TRY_CAST("${xCol}" AS DOUBLE) / ${binX}) * ${binX} as x_val, ROUND(TRY_CAST("${yCol}" AS DOUBLE) / ${binY}) * ${binY} as y_val, COUNT(*) as density FROM dataset WHERE TRY_CAST("${xCol}" AS DOUBLE) IS NOT NULL AND TRY_CAST("${yCol}" AS DOUBLE) IS NOT NULL GROUP BY 1, 2 LIMIT 1000`
-      } else if (widget.type === 'data_table') {
+      } else if (widgetType === 'data_table') {
         sql = `SELECT "${xCol}" as x_val, "${yCol}" as y_val FROM dataset LIMIT 50`
       } else {
-        sql = `SELECT "${xCol}" as x_val, COALESCE(SUM(TRY_CAST("${yCol}" AS DOUBLE)), COUNT("${yCol}")) as y_val FROM dataset GROUP BY "${xCol}" ORDER BY y_val DESC LIMIT 15`
+        sql = `SELECT "${xCol}" as x_val, ${yValue} as y_val FROM dataset GROUP BY "${xCol}" ORDER BY y_val DESC LIMIT 15`
       }
 
-      const res = await api.post(`/datasets/${widget.config.dataset_id}/query`, {
+      const res = await api.post(`/datasets/${datasetId}/query`, {
         sql: sql,
         limit: 100,
         offset: 0
@@ -97,7 +104,13 @@ export function LiveWidgetRenderer({ widget }: LiveWidgetRendererProps) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [datasetId, widgetType, xField, yField, aggregation])
+
+  useEffect(() => {
+    if (datasetId && (widgetType.startsWith('chart_') || widgetType === 'kpi' || widgetType === 'data_table')) {
+      fetchData()
+    }
+  }, [datasetId, widgetType, fetchData])
 
   // If it's not configured yet
   if (!hasDataset && widget.type !== 'markdown' && widget.type !== 'ai_insight') {

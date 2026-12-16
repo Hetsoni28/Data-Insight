@@ -2,7 +2,7 @@
 
 import React from "react"
 import { motion } from "framer-motion"
-import { Database, Calendar, ShieldCheck, Lock, ExternalLink, RefreshCw, Layers, Sparkles } from "lucide-react"
+import { Database, Calendar, ShieldCheck, ExternalLink, RefreshCw, Layers } from "lucide-react"
 import { BillingSummary, RentalContractData } from "@/lib/billing.service"
 import { Button } from "@/components/ui/button"
 
@@ -40,7 +40,7 @@ export function BillingHero({
   }
 
   const isCustom = summary.plan === "custom" || contract?.contract_type === "custom_global_license"
-  const monthlyPrice = contract?.base_price_monthly || summary.mrr || 12500
+  const monthlyPrice = contract?.base_price_monthly || summary.mrr || 0
 
   return (
     <motion.div 

@@ -34,7 +34,8 @@ const KpiCard = ({
   colorClass,
   delay 
 }: any) => {
-  const isPositive = trend > 0
+  const hasTrend = trend !== undefined && trend !== null
+  const isPositive = (trend ?? 0) >= 0
   
   return (
     <motion.div
@@ -51,10 +52,12 @@ const KpiCard = ({
         <div className="flex items-center justify-center w-10 h-10 rounded-full bg-slate-50 dark:bg-white/10 border border-slate-100 dark:border-white/10">
           <Icon className={`w-5 h-5 ${colorClass}`} />
         </div>
-        <div className={`flex items-center text-xs font-medium px-2 py-1 rounded-full ${isPositive ? 'text-emerald-700 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-500/10' : 'text-rose-700 bg-rose-50 dark:text-rose-400 dark:bg-rose-500/10'}`}>
-          {isPositive ? <TrendingUp className="w-3 h-3 mr-1" /> : <TrendingDown className="w-3 h-3 mr-1" />}
-          {Math.abs(trend)}%
-        </div>
+        {hasTrend && (
+          <div className={`flex items-center text-xs font-medium px-2 py-1 rounded-full ${isPositive ? 'text-emerald-700 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-500/10' : 'text-rose-700 bg-rose-50 dark:text-rose-400 dark:bg-rose-500/10'}`}>
+            {isPositive ? <TrendingUp className="w-3 h-3 mr-1" /> : <TrendingDown className="w-3 h-3 mr-1" />}
+            {Math.abs(trend)}%
+          </div>
+        )}
       </div>
       
       <h3 className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-1">{title}</h3>
@@ -100,18 +103,12 @@ export function LiveKpiDashboard() {
   // Extract sparkline data from trends
   const aiSparkline = trendData?.trends?.map((t: any) => t.rows) || [0,0,0,0,0,0,0,0,0,0,0,0]
   
-  const orgSparkline = Array(12).fill(kpiData?.organizations?.active || 0)
-  const userSparkline = Array(12).fill(kpiData?.users?.total || 0)
-  const mrrSparkline = Array(12).fill(kpiData?.billing?.mrr || 0)
-
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
       <KpiCard 
         title="Active Organizations" 
         value={kpiData?.organizations?.active?.toLocaleString() || "0"} 
         icon={Building2} 
-        trend={+12.5} 
-        sparklineData={orgSparkline}
         colorClass="text-emerald-500"
         delay={0.1}
       />
@@ -119,8 +116,6 @@ export function LiveKpiDashboard() {
         title="Total Active Users" 
         value={kpiData?.users?.total?.toLocaleString() || "0"} 
         icon={Users} 
-        trend={+8.2} 
-        sparklineData={userSparkline}
         colorClass="text-teal-500"
         delay={0.2}
       />
@@ -128,7 +123,7 @@ export function LiveKpiDashboard() {
         title="AI Tokens (This Month)" 
         value={kpiData?.ai?.tokens_this_month?.toLocaleString() || "0"} 
         icon={Activity} 
-        trend={trendData?.growth_percentage || 0} 
+        trend={trendData?.growth_percentage} 
         sparklineData={aiSparkline}
         colorClass="text-emerald-500"
         delay={0.3}
@@ -137,8 +132,6 @@ export function LiveKpiDashboard() {
         title="Monthly Revenue (MRR)" 
         value={`$${(kpiData?.billing?.mrr || 0).toLocaleString()}`} 
         icon={DollarSign} 
-        trend={+15.3} 
-        sparklineData={mrrSparkline}
         colorClass="text-amber-500"
         delay={0.4}
       />

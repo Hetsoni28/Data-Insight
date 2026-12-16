@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { FileText, Download, Bookmark, BookmarkCheck, Eye, FileSpreadsheet, Loader2, Clock, Printer, Activity } from "lucide-react";
+import { FileText, Download, Bookmark, BookmarkCheck, Eye, FileSpreadsheet, Loader2, Clock, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -120,7 +120,7 @@ function ReportCard({ report, onRefresh, onPreview }: {
     setDownloading(true);
     try {
       const res = await api.get(`/tenant-reports/${report.id}/download`, { responseType: 'blob' });
-      const blob = new Blob([res.data], { type: res.headers['content-type'] || 'application/octet-stream' });
+      const blob = new Blob([res.data], { type: String(res.headers['content-type'] || 'application/octet-stream') });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

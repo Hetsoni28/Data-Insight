@@ -1,6 +1,7 @@
 """Enterprise Tenant Middleware — Resolves and binds TenantContext for every request."""
 
 import json
+import time
 import uuid
 from typing import Any
 
@@ -12,6 +13,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 from app.core.config import settings
+from app.core.tenant_cache import tenant_cache_key
 from app.core.tenant_context import (
     TenantContext,
     reset_tenant_context,
@@ -20,6 +22,7 @@ from app.core.tenant_context import (
 from app.db.redis import get_redis_pool
 from app.db.session import AsyncSessionLocal
 from app.models.tenant import Tenant
+from app.services import api_keys
 
 # Public or system routes that bypass tenant resolution
 EXCLUDED_PREFIXES = (
@@ -34,22 +37,63 @@ EXCLUDED_PREFIXES = (
     "/api/v1/auth/forgot-password",
     "/api/v1/auth/reset-password",
     "/api/v1/auth/verify-email",
-    "/api/v1/auth/mfa/verify",
-    "/api/v1/auth/mfa/recovery",
     "/api/v1/billing/webhook",
 )
 
 
 class TenantMiddleware(BaseHTTPMiddleware):
     """Fast ASGI HTTP Middleware resolving tenant from:
-    1. JWT access token claim (tenant_id)
+    1. API key or JWT access token claim (tenant_id)
     2. Subdomain / Custom Domain in Host header
     3. Gateway headers (X-Tenant-ID / X-Tenant-Slug)
     Binds TenantContext to async contextvars and request.state.
     """
 
     async def dispatch(self, request: Request, call_next) -> Response:
+        raw_key = api_keys.key_from_headers(request.headers)
+        if not raw_key or request.method == "OPTIONS":
+            return await self._handle(request, call_next)
+
+        # API keys are checked here, before any endpoint runs. get_current_user
+        # only accepts a key that passed this point.
+        started = time.perf_counter()
+        identity = None
+        status_code = 500  # kept when the request crashes
+        try:
+            async with AsyncSessionLocal() as db:
+                identity = await api_keys.authenticate(
+                    db, raw_key, request.method, request.url.path,
+                )
+            await api_keys.check_rate_limit(identity.key_id)
+            response = await self._handle(request, call_next, identity)
+            status_code = response.status_code
+            return response
+        except api_keys.ApiKeyError as exc:
+            status_code = exc.status_code
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"error": "API_KEY_REJECTED", "message": exc.message},
+                headers={"Retry-After": "60"} if exc.status_code == 429 else None,
+            )
+        finally:
+            if identity:
+                async with AsyncSessionLocal() as db:
+                    await api_keys.record_request(
+                        db,
+                        identity.key_id,
+                        request,
+                        status_code,
+                        (time.perf_counter() - started) * 1000,
+                    )
+
+    async def _handle(
+        self,
+        request: Request,
+        call_next,
+        identity: api_keys.ApiKeyIdentity | None = None,
+    ) -> Response:
         path = request.url.path
+        request.state.api_key = identity
 
         # Bypass static and auth handshake routes, and CORS OPTIONS preflights
         if request.method == "OPTIONS" or any(path.startswith(prefix) for prefix in EXCLUDED_PREFIXES):
@@ -61,9 +105,13 @@ class TenantMiddleware(BaseHTTPMiddleware):
         is_owner: bool = False
         is_superuser: bool = False
 
-        # 1. Inspect Authorization Bearer token
+        # 1. API key (already verified) or Authorization Bearer token
         auth_header = request.headers.get("Authorization")
-        if auth_header and auth_header.startswith("Bearer "):
+        if identity:
+            tenant_id_str = str(identity.tenant_id)
+            user_id_str = str(identity.user_id)
+            user_role = identity.role
+        elif auth_header and auth_header.startswith("Bearer "):
             token = auth_header.removeprefix("Bearer ").strip()
             try:
                 payload = jwt.decode(
@@ -118,12 +166,18 @@ class TenantMiddleware(BaseHTTPMiddleware):
             tenant_data = await self._resolve_tenant(tenant_uuid, tenant_slug)
 
         # Check tenant suspension status
-        if tenant_data and tenant_data.get("is_suspended") and not is_owner:
-            # Allow billing, support, and logout routes for suspended tenants
+        is_blocked = bool(tenant_data) and (
+            tenant_data.get("is_suspended") or not tenant_data.get("is_active", True)
+        )
+        if is_blocked and not is_owner:
+            # Members can still sign in or out, pay, and contact support
             allowed_suspended_routes = (
                 "/api/v1/billing",
+                "/api/v1/org/billing",
                 "/api/v1/support",
                 "/api/v1/auth/logout",
+                "/api/v1/auth/refresh",
+                "/api/v1/auth/me",
             )
             if not any(path.startswith(p) for p in allowed_suspended_routes):
                 return JSONResponse(
@@ -149,9 +203,6 @@ class TenantMiddleware(BaseHTTPMiddleware):
                     tenant_data.get("db_connection_type", "shared")
                     if tenant_data
                     else "shared"
-                ),
-                dedicated_db_url=(
-                    tenant_data.get("dedicated_db_url") if tenant_data else None
                 ),
                 user_id=uuid.UUID(user_id_str) if user_id_str else None,
                 user_role=user_role,
@@ -184,11 +235,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
         self, tenant_id: uuid.UUID | None, tenant_slug: str | None,
     ) -> dict[str, Any] | None:
         """Resolve tenant metadata with 60s Redis cache to maintain sub-millisecond overhead."""
-        cache_key = (
-            f"tenant:meta:id:{tenant_id}"
-            if tenant_id
-            else f"tenant:meta:slug:{tenant_slug}"
-        )
+        cache_key = tenant_cache_key(tenant_id, tenant_slug)
 
         # 1. Try Redis cache
         try:
@@ -207,7 +254,11 @@ class TenantMiddleware(BaseHTTPMiddleware):
                 stmt = stmt.where(Tenant.id == tenant_id)
             elif tenant_slug:
                 stmt = stmt.where(
-                    (Tenant.slug == tenant_slug) | (Tenant.custom_domain == tenant_slug),
+                    (Tenant.slug == tenant_slug)
+                    | (
+                        (Tenant.custom_domain == tenant_slug)
+                        & (Tenant.custom_domain_status == "verified")
+                    ),
                 )
 
             result = await session.execute(stmt)
@@ -222,10 +273,10 @@ class TenantMiddleware(BaseHTTPMiddleware):
                 "slug": tenant.slug,
                 "plan": tenant.plan,
                 "db_connection_type": tenant.db_connection_type,
-                "dedicated_db_url": tenant.dedicated_db_url,
                 "max_storage_gb": tenant.max_storage_gb,
                 "max_ai_tokens_per_month": tenant.max_ai_tokens_per_month,
                 "max_users": tenant.max_users,
+                "is_active": tenant.is_active,
                 "is_suspended": tenant.is_suspended,
                 "suspension_reason": tenant.suspension_reason,
             }

@@ -4,11 +4,8 @@ import { useState, useEffect, useMemo } from "react"
 import { motion } from "framer-motion"
 import {
   Mail,
-  Plus,
-  X,
   UserPlus,
   Search,
-  Shield,
   CheckCircle2,
   Clock,
   Copy,
@@ -31,8 +28,9 @@ import {
 import { toast } from "sonner"
 import api from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { roleToRequest, type CustomRole } from "@/lib/roles"
 
-export function TeamInvitationCenter({ roles }: { roles: any[] }) {
+export function TeamInvitationCenter({ roles }: { roles: CustomRole[] }) {
   const [invitations, setInvitations] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false)
@@ -73,7 +71,7 @@ export function TeamInvitationCenter({ roles }: { roles: any[] }) {
     try {
       const res = await api.post("/tenant-team/invitations", {
         email: email.trim().toLowerCase(),
-        role: selectedRole,
+        ...roleToRequest(selectedRole),
       })
 
       const data = res.data?.data || res.data
@@ -255,7 +253,7 @@ export function TeamInvitationCenter({ roles }: { roles: any[] }) {
 
                       <td className="px-6 py-4">
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wider bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10">
-                          {inv.role}
+                          {roles.find(role => role.id === inv.custom_role_id)?.name ?? inv.role}
                         </span>
                       </td>
 
@@ -390,6 +388,9 @@ export function TeamInvitationCenter({ roles }: { roles: any[] }) {
                 <option value="manager">Manager - Team & workflow oversight</option>
                 <option value="org_admin">Org Admin - Full organization settings & team</option>
                 <option value="viewer">Viewer - Read-only dashboards</option>
+                {roles.map(role => (
+                  <option key={role.id} value={`custom:${role.id}`}>{role.name} - Custom role</option>
+                ))}
               </select>
             </div>
 

@@ -1,46 +1,8 @@
-DATASET_VIEW = "DATASET_VIEW"
-DATASET_UPLOAD = "DATASET_UPLOAD"
-DATASET_EDIT = "DATASET_EDIT"
-DATASET_DELETE_ALL = "DATASET_DELETE_ALL"
-DATASET_DELETE_OWN = "DATASET_DELETE_OWN"
-DATASET_ANALYZE = "DATASET_ANALYZE"
-DATASET_AI_EXCEL = "DATASET_AI_EXCEL"
-DATASET_QUERY = "DATASET_QUERY"
-DATASET_EXPORT = "DATASET_EXPORT"
+"""Who may delete a dataset."""
 
-ALL_DATASET_PERMISSIONS = [
-    DATASET_VIEW,
-    DATASET_UPLOAD,
-    DATASET_EDIT,
-    DATASET_DELETE_ALL,
-    DATASET_DELETE_OWN,
-    DATASET_ANALYZE,
-    DATASET_AI_EXCEL,
-    DATASET_QUERY,
-    DATASET_EXPORT,
-]
 
-ROLE_PERMISSIONS = {
-    "org_admin": ALL_DATASET_PERMISSIONS,
-    "manager": [
-        DATASET_VIEW,
-        DATASET_UPLOAD,
-        DATASET_EDIT,
-        DATASET_DELETE_OWN,
-        DATASET_ANALYZE,
-        DATASET_AI_EXCEL,
-        DATASET_QUERY,
-        DATASET_EXPORT,
-    ],
-    "analyst": [
-        DATASET_VIEW,
-        DATASET_UPLOAD,
-        DATASET_EDIT,
-        DATASET_DELETE_OWN,
-        DATASET_ANALYZE,
-        DATASET_AI_EXCEL,
-        DATASET_QUERY,
-        DATASET_EXPORT,
-    ],
-    "viewer": [DATASET_VIEW, DATASET_QUERY],
-}
+def can_delete_dataset(user, dataset) -> bool:
+    """Admins may delete any dataset in their organization, others only their own."""
+    return user.is_owner or "DATASET_DELETE" in user.permissions or (
+        "DATASET_DELETE_OWN" in user.permissions and dataset.uploaded_by_id == user.id
+    )

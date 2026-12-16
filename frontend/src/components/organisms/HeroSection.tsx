@@ -1,8 +1,8 @@
 "use client"
 
+import Link from "next/link"
 import React from "react"
 import { motion } from "framer-motion"
-import { Sparkles, ArrowRight } from "lucide-react"
 
 export function HeroSection() {
 
@@ -40,9 +40,9 @@ export function HeroSection() {
 
             {/* Optional Primary CTA if needed (similar to reference) */}
             <div className="pt-6 flex justify-center">
-              <button className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3.5 px-8 rounded-full shadow-lg shadow-emerald-500/30 transition-transform active:scale-95 uppercase tracking-wide text-sm">
+              <Link href="/login" className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3.5 px-8 rounded-full shadow-lg shadow-emerald-500/30 transition-transform active:scale-95 uppercase tracking-wide text-sm">
                 Experience The Platform
-              </button>
+              </Link>
             </div>
           </motion.div>
         </div>

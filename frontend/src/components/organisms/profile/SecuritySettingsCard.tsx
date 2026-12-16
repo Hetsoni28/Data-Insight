@@ -1,5 +1,6 @@
+import Image from "next/image";
 import React, { useState } from "react";
-import { Shield, Key, Smartphone, AlertCircle, RefreshCw, Copy, Check, Loader2, ScanLine } from "lucide-react";
+import { Shield, Key, Smartphone, Copy, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,7 +9,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { setupMFA, enableMFA, disableMFA } from "@/lib/auth.service";
 import api from "@/lib/api";
 import { toast } from "sonner";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 interface Props {
   user: any;
@@ -56,7 +56,7 @@ export function SecuritySettingsCard({ user, onUpdate }: Props) {
       const data = await setupMFA();
       setMfaData(data);
       setMfaModalOpen(true);
-    } catch (error: any) {
+    } catch {
       toast.error("Failed to initiate MFA setup.");
     }
   };
@@ -64,7 +64,7 @@ export function SecuritySettingsCard({ user, onUpdate }: Props) {
   const confirmMfaSetup = async () => {
     setMfaLoading(true);
     try {
-      await enableMFA(mfaCode);
+      await enableMFA(mfaCode, mfaData);
       toast.success("Two-factor authentication enabled successfully!");
       setMfaModalOpen(false);
       setMfaData(null);
@@ -90,6 +90,11 @@ export function SecuritySettingsCard({ user, onUpdate }: Props) {
     } finally {
       setMfaLoading(false);
     }
+  };
+
+  const copyRecoveryCodes = () => {
+    navigator.clipboard.writeText(mfaData.recovery_codes.join("\n"));
+    toast.success("Recovery codes copied to clipboard");
   };
 
   const copyToClipboard = () => {
@@ -219,7 +224,7 @@ export function SecuritySettingsCard({ user, onUpdate }: Props) {
                   <div className="relative group mx-auto inline-block">
                     <div className="absolute -inset-1 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-2xl blur opacity-25 group-hover:opacity-40 transition duration-500"></div>
                     <div className="relative p-3 bg-white rounded-xl border border-slate-200 shadow-sm">
-                      <img src={mfaData.qr_code_base64} alt="QR Code" className="w-40 h-40" />
+                      <Image unoptimized width={160} height={160} src={mfaData.qr_code_base64} alt="QR Code" className="w-40 h-40" />
                     </div>
                   </div>
                   
@@ -237,10 +242,29 @@ export function SecuritySettingsCard({ user, onUpdate }: Props) {
 
                 <div className="w-full h-px bg-slate-100 dark:bg-white/5"></div>
 
-                {/* Step 2: Verify */}
-                <div className="w-full text-center space-y-4">
+                {/* Step 2: Recovery codes: shown only now, the server never returns them again */}
+                <div className="w-full text-center space-y-3">
                   <div className="flex items-center justify-center gap-2">
                     <span className="w-6 h-6 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 text-xs font-bold flex items-center justify-center">2</span>
+                    <h3 className="font-semibold text-slate-900 dark:text-white">Save Your Recovery Codes</h3>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Each code works once if you lose your phone. They are not shown again.</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {mfaData.recovery_codes.map((code: string) => (
+                      <code key={code} className="text-xs font-mono py-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">{code}</code>
+                    ))}
+                  </div>
+                  <Button type="button" variant="outline" size="sm" onClick={copyRecoveryCodes}>
+                    <Copy className="w-4 h-4 mr-2" /> Copy codes
+                  </Button>
+                </div>
+
+                <div className="w-full h-px bg-slate-100 dark:bg-white/5"></div>
+
+                {/* Step 3: Verify */}
+                <div className="w-full text-center space-y-4">
+                  <div className="flex items-center justify-center gap-2">
+                    <span className="w-6 h-6 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 text-xs font-bold flex items-center justify-center">3</span>
                     <h3 className="font-semibold text-slate-900 dark:text-white">Enter Verification Code</h3>
                   </div>
                   

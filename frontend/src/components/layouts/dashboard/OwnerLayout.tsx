@@ -5,8 +5,9 @@ import { useEffect } from "react"
 import { useQuery } from "@tanstack/react-query"
 import api from "@/lib/api"
 import { useWorkspaceStore } from "@/store/workspaceStore"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { useRealtimeSync } from "@/hooks/useRealtimeSync"
+import { Button } from "@/components/ui/button"
 import type { User as UserType } from "@/types"
 
 import { 
@@ -86,6 +87,11 @@ const OWNER_NAV_GROUPS: NavGroup[] = [
   }
 ]
 
+/** Pages that work with the data of one's own organization. Most owners have none. */
+const ORGANIZATION_PAGES = ["upload-dataset", "builder", "charts", "ai", "settings"].map(
+  page => `/owner/dashboard/${page}`
+)
+
 interface OwnerLayoutProps {
   children: React.ReactNode
   user?: UserType
@@ -94,6 +100,17 @@ interface OwnerLayoutProps {
 
 export function OwnerLayout({ children, user, handleLogout }: OwnerLayoutProps) {
   const router = useRouter()
+  const pathname = usePathname()
+  const noOrganization = !!user && !user.tenant_id
+  const unavailable = noOrganization && ORGANIZATION_PAGES.some(
+    page => pathname === page || pathname.startsWith(`${page}/`)
+  )
+  const navGroups = noOrganization
+    ? OWNER_NAV_GROUPS.map(group => ({
+        ...group,
+        items: group.items.filter(item => !ORGANIZATION_PAGES.includes(item.href)),
+      }))
+    : OWNER_NAV_GROUPS
   const { workspaces, activeWs, loadingWs, setWorkspaces, setActiveWs, setLoadingWs } = useWorkspaceStore()
 
   // Real-time sync — invalidates queries when any org member uploads/creates/deletes
@@ -142,14 +159,23 @@ export function OwnerLayout({ children, user, handleLogout }: OwnerLayoutProps) 
         workspaces={workspaces}
         activeWs={activeWs}
         loadingWs={loadingWs}
-        navGroups={OWNER_NAV_GROUPS}
+        navGroups={navGroups}
         handleLogout={handleLogout}
       />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
-        <DashboardNavbar onUploadClick={() => router.push('/owner/dashboard/upload-dataset')} showUploadButton={true} />
+        <DashboardNavbar onUploadClick={() => router.push('/owner/dashboard/upload-dataset')} showUploadButton={!noOrganization} />
         <main className="flex-1 overflow-y-auto relative z-0 bg-slate-50/50 dark:bg-background transition-colors duration-200">
-          {children}
+          {unavailable ? (
+            <div className="max-w-lg mx-auto mt-24 px-6 text-center space-y-4">
+              <h1 className="text-xl font-bold">This page needs an organization</h1>
+              <p className="text-sm text-muted-foreground">
+                Your owner account manages the platform and belongs to no organization, so there is
+                no data to show here. Members of an organization find this page in their own dashboard.
+              </p>
+              <Button onClick={() => router.push("/owner/dashboard/organizations")}>Go to Organizations</Button>
+            </div>
+          ) : children}
         </main>
       </div>
     </div>

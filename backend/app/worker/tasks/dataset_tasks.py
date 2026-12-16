@@ -53,8 +53,9 @@ async def _profile_dataset(task, dataset_id: str):
                     signed_url = await get_signed_url(
                         DATASETS_BUCKET, dataset.file_url, expires_in=300,
                     )
-                    async with httpx.AsyncClient() as client:
+                    async with httpx.AsyncClient(timeout=120) as client:
                         response = await client.get(signed_url)
+                        response.raise_for_status()
                         file_bytes = response.content
 
                 # Get file format extension
@@ -93,7 +94,8 @@ async def _profile_dataset(task, dataset_id: str):
                     dataset, DatasetStatus.error, error_message=str(exc),
                 )
                 await session.commit()
-                raise task.retry(exc=exc)
+                if task:  # None when it runs inside the web server
+                    raise task.retry(exc=exc)
 
     except Exception as exc:
         logger.exception(

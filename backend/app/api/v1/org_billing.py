@@ -18,7 +18,7 @@ from app.models.resource_request import (
     ResourceRequest,
     ResourceRequestStatus,
 )
-from app.models.storage import StorageBackup, StorageFile
+from app.models.storage import StorageFile
 from app.models.tenant import PlanType, Tenant
 from app.models.user import User
 from app.services import billing as billing_service
@@ -76,11 +76,20 @@ async def _get_or_create_tenant_contract(
 ) -> RentalContract:
     """Retrieve or initialize the authoritative RentalContract for the tenant.
     """
-    contract = await db.scalar(
+    newest = (
         select(RentalContract)
         .where(RentalContract.tenant_id == tenant.id)
-        .order_by(RentalContract.created_at.desc()),
+        .order_by(RentalContract.created_at.desc())
+        .limit(1)
     )
+    contract = await db.scalar(newest)
+    if contract:
+        return contract
+
+    # The billing page sends several requests at once. Only the first creates the
+    # contract, the others wait here for it.
+    await db.execute(select(Tenant.id).where(Tenant.id == tenant.id).with_for_update())
+    contract = await db.scalar(newest)
     if contract:
         return contract
 
@@ -130,6 +139,15 @@ async def _get_or_create_tenant_contract(
     await db.commit()
     await db.refresh(contract)
     return contract
+
+
+def _contracted_limits(tenant: Tenant) -> tuple[int | None, int | None]:
+    """(storage in GB, AI tokens per month). None means unlimited."""
+    storage, tokens = tenant.max_storage_gb, tenant.max_ai_tokens_per_month
+    return (
+        None if storage >= entitlements.UNLIMITED_STORAGE_GB else storage,
+        None if tokens >= entitlements.UNLIMITED_AI_TOKENS else tokens,
+    )
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -227,14 +245,6 @@ async def get_rented_resources(
         )
         or 0
     )
-    backups_count = (
-        await db.scalar(
-            select(func.count(StorageBackup.id)).where(
-                StorageBackup.tenant_id == tenant.id,
-            ),
-        )
-        or 0
-    )
     datasets_count = (
         await db.scalar(
             select(func.count(Dataset.id)).where(Dataset.tenant_id == tenant.id),
@@ -248,7 +258,10 @@ async def get_rented_resources(
         or 0
     )
 
-    # Real AI Token Breakdown
+    # AI usage per feature, for the same month as the quota
+    month_start = datetime.now(timezone.utc).replace(
+        day=1, hour=0, minute=0, second=0, microsecond=0,
+    )
     ai_breakdown = await db.execute(
         select(
             AITokenUsage.feature,
@@ -257,12 +270,14 @@ async def get_rented_resources(
             func.sum(AITokenUsage.completion_tokens).label("completion"),
             func.count(AITokenUsage.id).label("requests"),
         )
-        .where(AITokenUsage.tenant_id == tenant.id)
+        .where(
+            AITokenUsage.tenant_id == tenant.id,
+            AITokenUsage.created_at >= month_start,
+        )
         .group_by(AITokenUsage.feature),
     )
     feature_rows = ai_breakdown.all()
     feature_map = {}
-    total_ai_tokens = 0
     total_ai_requests = 0
     for row in feature_rows:
         feature_map[row.feature] = {
@@ -271,73 +286,25 @@ async def get_rented_resources(
             "completion": row.completion or 0,
             "requests": row.requests or 0,
         }
-        total_ai_tokens += row.tokens or 0
         total_ai_requests += row.requests or 0
 
+    storage_limit, ai_limit = _contracted_limits(tenant)
     used_storage_bytes = tenant.current_storage_bytes or 0
-    used_storage_gb = round(used_storage_bytes / (1024**3), 2)
-    max_storage_gb = (
-        tenant.max_storage_gb
-        if tenant.max_storage_gb and tenant.max_storage_gb > 0
-        else 500
-    )
 
     return {
-        "database": {
-            "engine": "PostgreSQL 16 Enterprise",
-            "tier": (
-                "Dedicated NVMe High-IOPS (Tier 1)"
-                if tenant.plan == PlanType.enterprise
-                else "High-Availability Multi-Region"
-            ),
-            "status": "healthy",
-            "allocated_gb": max_storage_gb,
-            "used_gb": used_storage_gb,
-            "region": "us-east-1 (Dedicated VPC)",
-            "backups_enabled": True,
-            "backup_retention_days": 30,
-            "dedicated_vpc": True,
-            "max_connections": 200,
-            "connection_pooling": "PgBouncer + AsyncPG",
-        },
         "storage": {
-            "allocated_gb": max_storage_gb,
-            "used_gb": used_storage_gb,
+            "allocated_gb": storage_limit,
+            "used_gb": round(used_storage_bytes / (1024**3), 2),
             "used_bytes": used_storage_bytes,
             "files_count": files_count,
             "datasets_count": datasets_count,
             "reports_count": reports_count,
-            "backup_snapshots_count": backups_count,
-            "redundancy": "Geo-Replicated Multi-AZ",
-            "encryption": "AES-256 at Rest & TLS 1.3 in Transit",
         },
         "ai_processing": {
-            "monthly_quota_tokens": tenant.max_ai_tokens_per_month or 5_000_000,
-            "used_tokens": total_ai_tokens or tenant.current_ai_tokens_used or 0,
+            "monthly_quota_tokens": ai_limit,
+            "used_tokens": entitlements.ai_tokens_used_this_month(tenant),
             "total_requests": total_ai_requests,
-            "models_available": [
-                "Claude 3.5 Sonnet",
-                "GPT-4o",
-                "DeepSeek R1",
-                "Gemini 1.5 Pro",
-            ],
             "features_breakdown": feature_map,
-        },
-        "compute": {
-            "tier": "8 vCPU / 32 GB RAM Dedicated Engine",
-            "status": "active",
-            "auto_scaling": True,
-            "max_workers": 16,
-            "task_queue": "Celery Redis Dedicated Cluster",
-        },
-        "backup_recovery": {
-            "automated_daily": True,
-            "point_in_time_recovery": True,
-            "rpo": "15 minutes",
-            "rto": "1 hour",
-            "last_snapshot_at": (
-                datetime.now(timezone.utc) - timedelta(hours=3)
-            ).isoformat(),
         },
     }
 
@@ -359,14 +326,13 @@ async def get_cost_breakdown(
     # Calculate storage overage if applicable
     used_bytes = tenant.current_storage_bytes or 0
     used_gb = used_bytes / (1024**3)
-    max_gb = tenant.max_storage_gb or 500
-    storage_overage_gb = max(0.0, used_gb - max_gb)
+    max_gb, max_tokens = _contracted_limits(tenant)
+    storage_overage_gb = 0.0 if max_gb is None else max(0.0, used_gb - max_gb)
     storage_overage_fee = round(storage_overage_gb * 0.15, 2)  # $0.15 per extra GB
 
     # Calculate AI overage if applicable
-    used_tokens = tenant.current_ai_tokens_used or 0
-    max_tokens = tenant.max_ai_tokens_per_month or 5_000_000
-    ai_overage_tokens = max(0, used_tokens - max_tokens)
+    used_tokens = entitlements.ai_tokens_used_this_month(tenant)
+    ai_overage_tokens = 0 if max_tokens is None else max(0, used_tokens - max_tokens)
     ai_overage_fee = round(
         (ai_overage_tokens / 1_000_000) * 15.0, 2,
     )  # $15 per 1M tokens overage
@@ -394,7 +360,6 @@ async def get_cost_breakdown(
         "ai_tokens_used": used_tokens,
         "ai_overage_tokens": ai_overage_tokens,
         "ai_overage_fee": ai_overage_fee,
-        "backup_infrastructure_fee": 0.0,  # Included in dedicated package
         "dedicated_support_fee": 0.0,  # Included in dedicated package
         "subtotal": subtotal,
         "discount": discount,

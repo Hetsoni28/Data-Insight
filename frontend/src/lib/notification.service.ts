@@ -73,9 +73,6 @@ export const NotificationService = {
     return response.data;
   },
 
-  async deleteNotification(id: string): Promise<void> {
-    await api.delete(`/notifications/${id}`);
-  },
   async updatePreferences(prefs: Record<string, boolean>): Promise<void> {
     await api.patch('/notifications/preferences', prefs);
   }

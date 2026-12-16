@@ -1,4 +1,5 @@
-﻿import { Activity, UploadCloud, Trash2, Database, ShieldCheck, DownloadCloud } from "lucide-react"
+﻿import Link from "next/link"
+import { Activity, UploadCloud, Trash2, Database, ShieldCheck, DownloadCloud } from "lucide-react"
 
 interface ActivityLog {
   id: string
@@ -55,15 +56,15 @@ export function StorageActivityTimeline({ activities = [] }: StorageActivityTime
           <Activity className="h-5 w-5 text-emerald-500" />
           Recent Activity
         </h3>
-        <button className="text-sm text-emerald-600 dark:text-emerald-400 font-medium hover:underline">
+        <Link href="/owner/dashboard/audit-logs" className="text-sm text-emerald-600 dark:text-emerald-400 font-medium hover:underline">
           View Logs
-        </button>
+        </Link>
       </div>
 
       <div className="overflow-y-auto p-6 flex-1 custom-scrollbar">
         <div className="space-y-6 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-slate-200 dark:before:via-white/10 before:to-transparent">
           
-          {activities.map((activity, index) => (
+          {activities.map((activity) => (
             <div key={activity.id} className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active">
               <div className={`flex items-center justify-center w-10 h-10 rounded-full border-4 border-white dark:border-[#0B0F17] ${getActionColor(activity.action)} shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 shadow-sm z-10`}>
                 {getActionIcon(activity.action)}

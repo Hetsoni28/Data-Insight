@@ -11,9 +11,13 @@ from app.api.deps import (
     get_db,
     get_redis,
 )
-from app.core.exceptions import ForbiddenException, ValidationException
-from app.db.router import TenantDatabaseRouter, db_router
-from app.models.tenant import DBConnectionType
+from app.core.exceptions import (
+    ConflictException,
+    ForbiddenException,
+    ValidationException,
+)
+from app.db.router import TenantDatabaseRouter
+from app.models.tenant import PlanType
 from app.models.user import User
 from app.schemas.tenant import (
     DatabaseConnectionTestRequest,
@@ -24,6 +28,7 @@ from app.schemas.tenant import (
     TenantUpdateRequest,
     TenantUsageResponse,
 )
+from app.services.provisioning import forget_dedicated_database, save_dedicated_database
 from app.services.quota_service import QuotaService
 from app.services.tenant import TenantService
 
@@ -42,7 +47,8 @@ async def create_tenant(
     db: AsyncSession = Depends(get_db),
 ):
     svc = TenantService(db)
-    return await svc.create_tenant(name=body.name, owner=current_user, plan=body.plan)
+    plan = body.plan if current_user.is_owner else PlanType.starter
+    return await svc.create_tenant(name=body.name, owner=current_user, plan=plan)
 
 
 @router.get("/me", response_model=TenantResponse, summary="Get my organization details")
@@ -117,8 +123,9 @@ async def configure_tenant_database(
     current_user: User = Depends(RequireRole(["owner", "org_admin"])),
     db: AsyncSession = Depends(get_db),
 ):
-    """Switch tenant database routing between shared pool and dedicated enterprise VPC.
-    Tests connection before activating dedicated routing.
+    """Save (or remove) a dedicated database connection after testing it.
+
+    The organization keeps using the shared database until its data is migrated.
     """
     svc = TenantService(db)
     tenant = await svc.get_tenant(current_user.tenant_id)
@@ -133,21 +140,16 @@ async def configure_tenant_database(
                 "Dedicated database isolation is exclusively available on Enterprise plans.",
             )
 
-        # Test connection health first
-        success, error, _ = await TenantDatabaseRouter.test_connection(
-            body.dedicated_db_url,
-        )
-        if not success:
-            raise ValidationException(f"Cannot activate dedicated database: {error}")
-
-        tenant.db_connection_type = DBConnectionType.dedicated
-        tenant.dedicated_db_url = body.dedicated_db_url
+        try:
+            # Saved only. The platform owner starts the move: see provisioning.py
+            await save_dedicated_database(db, tenant, body.dedicated_db_url)
+        except ValueError as exc:
+            raise ValidationException(str(exc)) from exc
     else:
-        tenant.db_connection_type = DBConnectionType.shared
-        tenant.dedicated_db_url = None
+        try:
+            await forget_dedicated_database(db, tenant)
+        except ValueError as exc:
+            raise ConflictException(str(exc)) from exc
 
-    # Evict cached engine to force reload
-    await db_router.evict_tenant_engine(tenant.id)
-    await db.commit()
     await db.refresh(tenant)
     return tenant

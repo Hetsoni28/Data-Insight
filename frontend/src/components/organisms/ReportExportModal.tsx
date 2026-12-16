@@ -1,10 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import { Download, FileText, FileSpreadsheet, FileJson, Loader2, X } from "lucide-react"
+import { Download, FileText, FileJson, Loader2, X } from "lucide-react"
 import { toast } from "sonner"
 
-export function ReportExportModal({ isOpen, onClose, reportId, onExport }: { isOpen: boolean, onClose: () => void, reportId: string, onExport: (format: string) => Promise<void> }) {
+export function ReportExportModal({ isOpen, onClose, onExport }: { isOpen: boolean, onClose: () => void, onExport: (format: string) => Promise<void> }) {
   const [format, setFormat] = useState("csv")
   const [loading, setLoading] = useState(false)
 
@@ -16,8 +16,10 @@ export function ReportExportModal({ isOpen, onClose, reportId, onExport }: { isO
       await onExport(format)
       toast.success(`Report exported as ${format.toUpperCase()}`)
       onClose()
-    } catch (e) {
-      toast.error("Export failed")
+    } catch (e: any) {
+      toast.error(e.response?.status === 503
+        ? "PDF export is not available on this server. Please use CSV or JSON."
+        : "Export failed")
     } finally {
       setLoading(false)
     }

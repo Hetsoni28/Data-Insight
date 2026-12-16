@@ -1,6 +1,6 @@
 "use client";
 
-import {  Download, BookmarkPlus, Sparkles, MoreHorizontal, ArrowLeft, Loader2, BarChart2  } from "lucide-react";
+import { Download, BookmarkPlus, Sparkles, ArrowLeft, Loader2, BarChart2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
@@ -126,9 +126,6 @@ export const ViewerAnalyticsHeader = React.memo(function ViewerAnalyticsHeader({
             Ask AI
           </Button>
 
-          <Button variant="ghost" size="icon" className="md:hidden bg-white/10 text-white border border-white/20 rounded-xl h-11 w-11">
-            <MoreHorizontal className="w-5 h-5" />
-          </Button>
         </motion.div>
       </div>
     </motion.div>

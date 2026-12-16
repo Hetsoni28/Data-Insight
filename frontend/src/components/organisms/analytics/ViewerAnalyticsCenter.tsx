@@ -30,6 +30,7 @@ import { Sparkles } from "lucide-react";
 
 export function ViewerAnalyticsCenter() {
   const { activeWs } = useWorkspaceStore();
+  const workspaceId = activeWs?.id;
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -50,7 +51,7 @@ export function ViewerAnalyticsCenter() {
   });
 
   const fetchAnalytics = useCallback(async (isRefresh = false) => {
-    if (!activeWs) return;
+    if (!workspaceId) return;
     
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
@@ -59,13 +60,13 @@ export function ViewerAnalyticsCenter() {
     try {
       // Parallel fetch for speed - using allSettled to prevent full-page crashes
       const results = await Promise.allSettled([
-        AnalyticsService.getKpis(activeWs.id),
-        AnalyticsService.getTrends(activeWs.id),
-        AnalyticsService.getPerformance(activeWs.id),
-        AnalyticsService.getComparisons(activeWs.id),
-        AnalyticsService.getForecast(activeWs.id),
-        AnalyticsService.getAnomalies(activeWs.id),
-        AnalyticsService.getAiInsights(activeWs.id)
+        AnalyticsService.getKpis(workspaceId),
+        AnalyticsService.getTrends(workspaceId),
+        AnalyticsService.getPerformance(workspaceId),
+        AnalyticsService.getComparisons(workspaceId),
+        AnalyticsService.getForecast(workspaceId),
+        AnalyticsService.getAnomalies(workspaceId),
+        AnalyticsService.getAiInsights(workspaceId)
       ]);
 
       setDashboardData(prev => {
@@ -93,7 +94,7 @@ export function ViewerAnalyticsCenter() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [activeWs?.id]);
+  }, [workspaceId]);
 
   const { domain, kpis, trends, performances, comparisons, forecasts, anomalies, aiInsights, aiSummary, lastRefresh } = dashboardData;
 
@@ -105,9 +106,9 @@ export function ViewerAnalyticsCenter() {
     if (!activeWs) return;
     setSaving(true);
     try {
-      await AnalyticsService.createSavedView(activeWs.id, `${dashboardData.domain} Default View`, { dateRange: "This Month" });
+      await AnalyticsService.createSavedView(activeWs.id, `${dashboardData.domain} Default View`, {});
       toast.success("View saved to your personal preferences.");
-    } catch (err) {
+    } catch {
       toast.error("Failed to save view.");
     } finally {
       setSaving(false);
@@ -176,10 +177,10 @@ export function ViewerAnalyticsCenter() {
                 <ViewerAnalyticsTrends trends={trends} isLoading={loading} />
               </section>
 
-              {/* 2-column: Period vs Period | Anomalies */}
+              {/* 2-column: Dataset comparison | Anomalies */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="space-y-4">
-                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">Period vs Period</h2>
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">Dataset Comparison</h2>
                   <ViewerAnalyticsComparisons comparisons={comparisons} isLoading={loading} />
                 </div>
                 <div className="space-y-4">
@@ -197,7 +198,7 @@ export function ViewerAnalyticsCenter() {
               {/* Forecasting — Full Width */}
               {(loading || forecasts.length > 0) && (
                 <section className="space-y-4">
-                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">AI Forecasting</h2>
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">Forecast</h2>
                   <ViewerAnalyticsForecast forecasts={forecasts} isLoading={loading} />
                 </section>
               )}

@@ -1,16 +1,27 @@
+import asyncio
 import io
 import uuid
 from datetime import datetime, timezone
+from typing import Literal
+from urllib.parse import quote, unquote, urlsplit
 
 import pandas as pd
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from loguru import logger
+from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
-    ROLE_PERMISSIONS,
     RequirePermission,
     get_current_active_tenant_user,
     get_current_workspace,
@@ -25,7 +36,6 @@ from app.core.storage import (
     upload_file,
 )
 from app.core.websockets import manager as ws_manager
-from app.models.ai_token_usage import AITokenUsage
 from app.models.audit_log import AuditLog
 from app.models.dataset import Dataset
 from app.models.report import Report, ReportStatus, ReportType
@@ -34,7 +44,11 @@ from app.models.report_schedule import ReportSchedule
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.models.workspace import Workspace
+from app.repositories.user import users_by_id
 from app.schemas.report import ReportScheduleCreate, ReportScheduleResponse
+from app.services.dataset_query_service import QueryFilter, QueryMetric
+from app.services.report_export_service import PdfUnavailableError, ReportExportService
+from app.services.report_query_service import ReportQueryService
 from app.worker.tasks.ai_report_tasks import (
     generate_ai_analysis_task,
     generate_bi_dashboard_task,
@@ -44,6 +58,18 @@ from app.worker.tasks.ai_report_tasks import (
 from app.worker.tasks.report_tasks import generate_excel_report_task
 
 router = APIRouter()
+
+
+class ReportExportRequest(BaseModel):
+    format_type: Literal["csv", "json", "pdf"]
+
+
+class ReportQueryRequest(BaseModel):
+    dataset_id: uuid.UUID
+    dimensions: list[str] = []
+    metrics: list[QueryMetric] = []
+    filters: list[QueryFilter] = []
+    limit: int = Field(default=100, ge=1, le=10_000)
 
 
 class GenerateReportRequest(BaseModel):
@@ -161,15 +187,14 @@ async def get_report_filters(
     status_res = await db.execute(status_stmt)
     statuses = [r[0] for r in status_res.all() if r[0]]
 
-    # Distinct owner names via join with User (using correct FK: created_by_id)
-    owner_stmt = (
-        select(User.full_name, User.id)
-        .join(Report, Report.created_by_id == User.id)
-        .where(*conditions)
-        .distinct()
+    # The members who created reports
+    creator_ids = await db.scalars(
+        select(Report.created_by_id).where(*conditions).distinct(),
     )
-    owner_res = await db.execute(owner_stmt)
-    owners = [{"id": str(r[1]), "name": r[0] or str(r[1])} for r in owner_res.all()]
+    creators = await users_by_id(db, creator_ids.all())
+    owners = [
+        {"id": str(u.id), "name": u.full_name or str(u.id)} for u in creators.values()
+    ]
 
     return {
         "status": "success",
@@ -607,7 +632,7 @@ async def delete_schedule(
 
 @router.get("/bookmarks", summary="Get Bookmarked Report IDs")
 async def get_bookmarked_reports(
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("REPORT_VIEW")),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -626,7 +651,7 @@ async def get_bookmarked_reports(
 @router.post("/{report_id}/bookmark", summary="Toggle Bookmark")
 async def toggle_report_bookmark(
     report_id: uuid.UUID,
-    current_user: User = Depends(get_current_active_tenant_user),
+    current_user: User = Depends(RequirePermission("REPORT_VIEW")),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -729,7 +754,7 @@ async def get_report(
     }
 
 
-async def simulate_report_workflow(
+async def build_statistics_report(
     tenant_id: uuid.UUID,
     report_id: uuid.UUID,
     user_id: uuid.UUID,
@@ -844,7 +869,7 @@ async def simulate_report_workflow(
 
             with pd.ExcelWriter(output, engine="openpyxl") as writer:
                 summary_df.to_excel(writer, sheet_name="Data Summary", index=False)
-                insights_df.to_excel(writer, sheet_name="AI Insights", index=False)
+                insights_df.to_excel(writer, sheet_name="Insights", index=False)
                 columns_df.to_excel(writer, sheet_name="Column Schema", index=False)
 
             output_bytes = output.getvalue()
@@ -886,27 +911,14 @@ async def simulate_report_workflow(
             )
             db.add(audit)
 
-            from app.core.config import settings as _s
-            _est_prompt = 2500
-            _est_completion = 1500
-            ai_log = AITokenUsage(
-                tenant_id=tenant_id,
-                feature="report_generation",
-                model=getattr(_s, "GEMINI_DEFAULT_MODEL", "gemini-3.6-flash"),
-                prompt_tokens=_est_prompt,
-                completion_tokens=_est_completion,
-                total_tokens=_est_prompt + _est_completion,
-                cost_usd=float(_est_prompt + _est_completion) * 0.000015,
-            )
-            db.add(ai_log)
-
             await db.commit()
 
-        except Exception:
+        except Exception as exc:
             import traceback
 
             traceback.print_exc()
             report.status = ReportStatus.error
+            report.error_message = str(exc)[:500]
             await db.commit()
 
 
@@ -962,7 +974,6 @@ async def generate_report(
         report_type=req.report_type,
         status=ReportStatus.generating,
         generation_config={"category": req.report_category},
-        ai_tokens_used=4000,
     )
     db.add(r)
 
@@ -998,9 +1009,9 @@ async def generate_report(
     elif req.report_category == "excel" or req.report_type == ReportType.excel:
         generate_excel_report_task.delay(str(r.id))
     else:
-        # Fallback to the old simulation workflow (or for other types until we implement them)
+        # Every other category: a workbook with the statistics of the dataset (no AI)
         background_tasks.add_task(
-            simulate_report_workflow, tenant_id, r.id, current_user.id, dataset.id,
+            build_statistics_report, tenant_id, r.id, current_user.id, dataset.id,
         )
 
     return {
@@ -1008,6 +1019,130 @@ async def generate_report(
         "message": "Report generation started",
         "report_id": str(r.id),
     }
+
+
+# Action → the real-time event the frontend listens for
+REPORT_ACTION_EVENTS = {
+    "delete": "report_deleted",
+    "archive": "report_archived",
+    "duplicate": "report_created",
+}
+
+
+async def get_accessible_report(
+    report_id: uuid.UUID, request: Request, user: User, db: AsyncSession,
+) -> Report:
+    """Load a report of the user's organization, limited to the active workspace
+    for everyone but admins.
+    """
+    conditions = [
+        Report.id == report_id,
+        Report.tenant_id == user.tenant_id,
+        Report.is_deleted == False,
+    ]
+    if user.role not in ["org_admin", "owner"]:
+        workspace = await get_current_workspace(
+            request.headers.get("x-workspace-id"), user, db,
+        )
+        if not workspace:
+            raise HTTPException(status_code=403, detail="Workspace context required.")
+        conditions.append(Report.workspace_id == workspace.id)
+
+    report = await db.scalar(select(Report).where(*conditions))
+    if not report:
+        raise HTTPException(
+            status_code=404, detail="Report not found or access denied",
+        )
+    return report
+
+
+def stored_report_path(report: Report) -> str | None:
+    """Storage path of the generated file. Older reports only saved a signed URL
+    (which expires after a day), so the path is taken out of the URL.
+    """
+    location = (report.generation_config or {}).get(
+        "output_file_url",
+    ) or report.output_url
+    if not location:
+        return None
+    path = unquote(urlsplit(location).path)
+    start = path.find(f"{report.tenant_id}/")
+    # Never read outside the organization's own folder
+    if start < 0 or ".." in path.split("/"):
+        return None
+    return path[start:]
+
+
+@router.post(
+    "/query",
+    summary="Run a Report Builder query",
+    dependencies=[Depends(RequirePermission("DATASET_QUERY"))],
+)
+async def run_report_query(
+    req: ReportQueryRequest,
+    current_user: User = Depends(get_current_active_tenant_user),
+    workspace: Workspace | None = Depends(get_current_workspace),
+    db: AsyncSession = Depends(get_db),
+):
+    if not workspace and current_user.role not in ["org_admin", "owner"]:
+        raise HTTPException(status_code=403, detail="Workspace context required.")
+    try:
+        result = await ReportQueryService(db).execute_query(
+            req.dataset_id,
+            req.model_dump(exclude={"dataset_id"}),
+            current_user,
+            workspace_id=workspace.id if workspace else None,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"status": "success", "data": result}
+
+
+@router.post(
+    "/{report_id}/export",
+    summary="Export a report as CSV, JSON or PDF",
+    dependencies=[Depends(RequirePermission("REPORT_EXPORT"))],
+)
+async def export_report(
+    report_id: uuid.UUID,
+    req: ReportExportRequest,
+    request: Request,
+    current_user: User = Depends(get_current_active_tenant_user),
+    db: AsyncSession = Depends(get_db),
+):
+    report = await get_accessible_report(report_id, request, current_user, db)
+    if not report.ai_blueprint:
+        raise HTTPException(status_code=404, detail="Report data not ready")
+
+    try:
+        export = await asyncio.to_thread(
+            ReportExportService.generate_export, report, req.format_type,
+        )
+    except PdfUnavailableError:
+        raise HTTPException(
+            status_code=503,
+            detail="PDF export is not available on this server. Please use CSV or JSON.",
+        )
+
+    db.add(
+        AuditLog(
+            tenant_id=current_user.tenant_id,
+            user_id=current_user.id,
+            action="report.export",
+            resource_type="report",
+            resource_id=str(report.id),
+            ip_address=request.client.host if request.client else "127.0.0.1",
+            extra_metadata={"format": req.format_type},
+        ),
+    )
+    await db.commit()
+    return Response(
+        content=export["content"],
+        media_type=export["content_type"],
+        headers={
+            "Content-Disposition": f'attachment; filename*=UTF-8\'\'{quote(export["filename"])}',
+        },
+    )
 
 
 @router.post(
@@ -1023,53 +1158,39 @@ async def report_action(
     db: AsyncSession = Depends(get_db),
 ):
     try:
+        if action_type not in REPORT_ACTION_EVENTS:
+            raise HTTPException(status_code=400, detail="Unknown report action.")
         tenant_id = current_user.tenant_id
-        base_conditions = [Report.id == report_id, Report.tenant_id == tenant_id]
-
-        # Workspace Enforcement for non-admins
-        if current_user.role not in ["org_admin", "owner"]:
-            workspace = await get_current_workspace(
-                request.headers.get("x-workspace-id"), current_user, db,
-            )
-            if not workspace:
-                raise HTTPException(
-                    status_code=403, detail="Workspace context required.",
-                )
-            base_conditions.append(Report.workspace_id == workspace.id)
-
-        stmt = select(Report).where(*base_conditions)
-        res = await db.execute(stmt)
-        r = res.scalars().first()
-
-        if not r:
-            raise HTTPException(
-                status_code=404, detail="Report not found or access denied",
-            )
+        r = await get_accessible_report(report_id, request, current_user, db)
 
         # RBAC and Ownership check
-        if action_type in ["delete", "archive"]:
-            if current_user.role in ["owner", "org_admin", "organization-admin"]:
-                pass  # Allowed
+        if not current_user.is_owner:
+            user_perms = current_user.permissions
+            if action_type == "duplicate":
+                allowed = "REPORT_CREATE" in user_perms
             else:
-                user_perms = ROLE_PERMISSIONS.get(current_user.role, [])
-                if "report:delete" not in user_perms:
-                    if (
-                        "report:delete_own" in user_perms
-                        and r.created_by_id == current_user.id
-                    ):
-                        pass  # Allowed
-                    else:
-                        raise HTTPException(
-                            status_code=403,
-                            detail="You do not have permission to delete this report.",
-                        )
+                allowed = "REPORT_DELETE" in user_perms or (
+                    "REPORT_DELETE_OWN" in user_perms
+                    and r.created_by_id == current_user.id
+                )
+            if not allowed:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"You do not have permission to {action_type} this report.",
+                )
 
         if action_type == "delete":
             r.is_deleted = True
+            r.deleted_at = datetime.now(timezone.utc)
         elif action_type == "archive":
             r.status = "archived"
         elif action_type == "duplicate":
-            # Create a copy of the report record
+            # A copy is complete right away: nothing regenerates it, so it needs the
+            # original's result. Its file is shared with the original.
+            if r.status in (ReportStatus.queued, ReportStatus.generating):
+                raise HTTPException(
+                    status_code=409, detail="Please wait until the report is ready.",
+                )
             duplicate = Report(
                 tenant_id=tenant_id,
                 workspace_id=r.workspace_id,
@@ -1077,7 +1198,12 @@ async def report_action(
                 created_by_id=current_user.id,
                 title=f"{r.title} (Copy)",
                 report_type=r.report_type,
-                status=ReportStatus.generating,
+                status=r.status,
+                progress=r.progress,
+                ai_blueprint=r.ai_blueprint,
+                output_url=r.output_url,
+                output_size_bytes=r.output_size_bytes,
+                error_message=r.error_message,
                 generation_config=dict(r.generation_config or {}),
                 ai_tokens_used=0,
             )
@@ -1095,7 +1221,7 @@ async def report_action(
         await db.commit()
 
         await ws_manager.publish_tenant_event(
-            str(tenant_id), f"report_{action_type}", {"report_id": str(r.id)},
+            str(tenant_id), REPORT_ACTION_EVENTS[action_type], {"report_id": str(r.id)},
         )
 
         return {"status": "success", "message": f"Action {action_type} completed"}
@@ -1121,47 +1247,23 @@ async def download_report(
 ):
     try:
         tenant_id = current_user.tenant_id
-        base_conditions = [Report.id == report_id, Report.tenant_id == tenant_id]
+        report = await get_accessible_report(report_id, request, current_user, db)
 
-        if current_user.role not in ["org_admin", "owner"]:
-            workspace = await get_current_workspace(
-                request.headers.get("x-workspace-id"), current_user, db,
-            )
-            if not workspace:
-                raise HTTPException(
-                    status_code=403, detail="Workspace context required for download.",
-                )
-            base_conditions.append(Report.workspace_id == workspace.id)
-
-        stmt = select(Report).where(*base_conditions)
-        res = await db.execute(stmt)
-        report = res.scalars().first()
-
-        if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
-
-        output = io.BytesIO()
-
-        # Prefer generation_config.output_file_url, fall back to report.output_url column
-        file_url = (
-            report.generation_config.get("output_file_url")
-            if report.generation_config
-            else None
-        ) or report.output_url
-
-        if file_url:
+        file_bytes = None
+        path = stored_report_path(report)
+        if path:
             try:
-                file_bytes = await download_file_bytes(REPORTS_BUCKET, file_url)
-                output.write(file_bytes)
-                output.seek(0)
+                file_bytes = await download_file_bytes(REPORTS_BUCKET, path)
             except Exception as dl_err:
-                import logging
-                logging.getLogger(__name__).warning(
-                    f"[download_report] Storage fetch failed for {file_url}: {dl_err} — falling back to blueprint"
+                logger.warning(
+                    f"[download_report] Stored file not readable for report "
+                    f"{report.id}: {dl_err} — falling back to blueprint",
                 )
 
-        # If no file exists in storage or it failed, generate one dynamically from ai_blueprint
-        if output.tell() == 0:
+        # No stored file: build one from the AI blueprint
+        if file_bytes:
+            output = io.BytesIO(file_bytes)
+        else:
             if not report.ai_blueprint:
                 raise HTTPException(status_code=404, detail="Report data not ready")
 
@@ -1185,12 +1287,13 @@ async def download_report(
             .rstrip()
             .replace(" ", "_")
         )
-        filename = f"{safe_title}_{report.id}.xlsx"
+        filename = quote(f"{safe_title}_{report.id}.xlsx")
 
         return StreamingResponse(
             output,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": f"attachment; filename={filename}"},
+            # RFC 5987: titles may contain characters that plain headers cannot carry
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
         )
 
     except HTTPException:

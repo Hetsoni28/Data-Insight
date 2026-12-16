@@ -64,6 +64,13 @@ export function DashboardBuilderProperties() {
     })
   }
 
+  // Both names are saved, because the dashboard screens read different ones
+  const handleAxisChange = (changes: Record<string, string>) => {
+    updateWidget(selectedWidget.id, {
+      config: { ...selectedWidget.config, ...changes }
+    })
+  }
+
   return (
     <div className="w-80 border-l border-slate-200 dark:border-white/10 bg-white dark:bg-card flex flex-col h-full shrink-0 relative">
       <div className="p-5 border-b border-slate-200 dark:border-white/10 flex justify-between items-center bg-slate-50 dark:bg-white/5">
@@ -146,8 +153,8 @@ export function DashboardBuilderProperties() {
                   </label>
                   {columns.length > 0 ? (
                     <select
-                      value={selectedWidget.config?.xAxis || ''} 
-                      onChange={(e) => handleConfigChange('xAxis', e.target.value)}
+                      value={selectedWidget.config?.dimension || selectedWidget.config?.xAxis || ''} 
+                      onChange={(e) => handleAxisChange({ xAxis: e.target.value, dimension: e.target.value })}
                       className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all shadow-inner"
                     >
                       <option value="">Select Column...</option>
@@ -157,8 +164,8 @@ export function DashboardBuilderProperties() {
                     <input 
                       type="text" 
                       placeholder="Type column name"
-                      value={selectedWidget.config?.xAxis || ''} 
-                      onChange={(e) => handleConfigChange('xAxis', e.target.value)}
+                      value={selectedWidget.config?.dimension || selectedWidget.config?.xAxis || ''} 
+                      onChange={(e) => handleAxisChange({ xAxis: e.target.value, dimension: e.target.value })}
                       className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all shadow-inner"
                     />
                   )}
@@ -171,8 +178,8 @@ export function DashboardBuilderProperties() {
                 </label>
                 {columns.length > 0 ? (
                   <select
-                    value={selectedWidget.config?.yAxis || ''} 
-                    onChange={(e) => handleConfigChange('yAxis', e.target.value)}
+                    value={selectedWidget.config?.metric || selectedWidget.config?.yAxis || ''} 
+                    onChange={(e) => handleAxisChange({ yAxis: e.target.value, metric: e.target.value })}
                     className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all shadow-inner"
                   >
                     <option value="">Select Column...</option>
@@ -182,8 +189,8 @@ export function DashboardBuilderProperties() {
                   <input 
                     type="text" 
                     placeholder="Type column name"
-                    value={selectedWidget.config?.yAxis || ''} 
-                    onChange={(e) => handleConfigChange('yAxis', e.target.value)}
+                    value={selectedWidget.config?.metric || selectedWidget.config?.yAxis || ''} 
+                    onChange={(e) => handleAxisChange({ yAxis: e.target.value, metric: e.target.value })}
                     className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all shadow-inner"
                   />
                 )}

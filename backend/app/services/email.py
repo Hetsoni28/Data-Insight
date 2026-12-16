@@ -8,9 +8,11 @@ import asyncio
 import email.utils
 import smtplib
 from email.header import Header
+from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
+import resend
 from loguru import logger
 
 from app.core.config import settings
@@ -373,16 +375,75 @@ async def send_lead_inquiry_confirmation(
     )
 
 
+def smtp_is_configured() -> bool:
+    return bool(settings.SMTP_USER and settings.SMTP_PASSWORD)
+
+
+async def send_test_email(to_email: str) -> None:
+    """Send a test message. Unlike the other functions, this one reports failures."""
+    html = _base_html(
+        "<h2>Test notification</h2>"
+        "<p>If you received this, email notifications from Data Insight are working.</p>",
+    )
+    await asyncio.to_thread(
+        _sync_send, to_email, "[Data Insight] Test notification", html,
+    )
+
+
+async def send_report_email(
+    to_email: str,
+    subject: str,
+    body_html: str,
+    attachments: list[tuple[str, bytes, str]],
+) -> bool:
+    """Send a report with its files (filename, content, content type).
+
+    Uses SMTP, or Resend when only RESEND_API_KEY is set. Returns True when sent.
+    """
+    html = _base_html(body_html)
+    try:
+        if smtp_is_configured():
+            await asyncio.to_thread(_sync_send, to_email, subject, html, attachments)
+        elif settings.RESEND_API_KEY:
+            resend.api_key = settings.RESEND_API_KEY
+            await asyncio.to_thread(
+                resend.Emails.send,
+                {
+                    "from": "Data Insight <reports@resend.dev>",
+                    "to": to_email,
+                    "subject": subject,
+                    "html": html,
+                    "attachments": [
+                        {"filename": name, "content": list(content)}
+                        for name, content, _ in attachments
+                    ],
+                },
+            )
+        else:
+            logger.warning(f"[Email] Not sent, no email service is set up: {subject!r}")
+            return False
+        return True
+    except Exception as exc:
+        logger.error(f"[Email] Report email failed | subject={subject!r} | {exc}")
+        return False
+
+
 # ── Internal send ─────────────────────────────────────────────────────────────
 
 
-def _sync_send(to: str, subject: str, html: str) -> None:
+def _sync_send(
+    to: str,
+    subject: str,
+    html: str,
+    attachments: list[tuple[str, bytes, str]] | None = None,
+) -> None:
     """Synchronous function to send multi-part (plain text + HTML) email via smtplib with RFC 5322 compliance."""
     import re
 
     plain_text = re.sub(r"<[^>]+>", "", html).strip()
 
-    msg = MIMEMultipart("alternative")
+    text = MIMEMultipart("alternative")
+    msg = MIMEMultipart("mixed") if attachments else text
     msg["Subject"] = str(Header(subject, "utf-8"))
     msg["From"] = email.utils.formataddr(("Data Insight", settings.EMAIL_FROM))
     msg["To"] = to
@@ -390,8 +451,14 @@ def _sync_send(to: str, subject: str, html: str) -> None:
     msg["Message-ID"] = email.utils.make_msgid(domain="gmail.com")
 
     # Attach both plain text and HTML versions for spam filter compliance
-    msg.attach(MIMEText(plain_text, "plain", "utf-8"))
-    msg.attach(MIMEText(html, "html", "utf-8"))
+    text.attach(MIMEText(plain_text, "plain", "utf-8"))
+    text.attach(MIMEText(html, "html", "utf-8"))
+    if attachments:
+        msg.attach(text)
+    for filename, content, content_type in attachments or []:
+        part = MIMEApplication(content, _subtype=content_type.split("/", 1)[-1])
+        part.add_header("Content-Disposition", "attachment", filename=filename)
+        msg.attach(part)
 
     server = smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15)
     server.starttls()

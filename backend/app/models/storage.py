@@ -164,6 +164,11 @@ class StorageBackup(Base):
         DateTime(timezone=True), nullable=True,
     )
 
+    # See app/services/backups.py
+    file_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
 
 class StorageLifecyclePolicy(Base):
     __tablename__ = "storage_lifecycle_policies"

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { TenantProfileService } from "@/lib/tenant-profile.service";
+import { revokeAllSessions } from "@/lib/auth.service";
 import { useAuthStore } from "@/store/authStore";
 
 interface Props {
@@ -16,6 +17,7 @@ interface Props {
 export function ViewerDangerZone({ isLoading }: Props) {
   const [exporting, setExporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { logout } = useAuthStore();
 
@@ -30,10 +32,21 @@ export function ViewerDangerZone({ isLoading }: Props) {
   const handleExport = async () => {
     setExporting(true);
     try {
-      const res = await TenantProfileService.requestDataExport();
-      toast.success(res.message);
-    } catch { toast.error("Failed to request export."); }
+      await TenantProfileService.exportPersonalData();
+      toast.success("Your data was downloaded.");
+    } catch { toast.error("Failed to export your data."); }
     finally { setExporting(false); }
+  };
+
+  const handleLogoutAll = async () => {
+    setLoggingOut(true);
+    try {
+      await revokeAllSessions();
+      logout();
+    } catch {
+      toast.error("Failed to log out all devices.");
+      setLoggingOut(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -56,10 +69,10 @@ export function ViewerDangerZone({ isLoading }: Props) {
       {/* Data Export */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm">
         <h2 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">Personal Data & Privacy</h2>
-        <p className="text-sm text-slate-500 mb-4">Request a copy of your personal data or manage your privacy settings.</p>
+        <p className="text-sm text-slate-500 mb-4">Download a copy of your personal data or manage your privacy settings.</p>
         <Button variant="outline" size="sm" onClick={handleExport} disabled={exporting}>
           {exporting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
-          {exporting ? "Requesting..." : "Export Personal Data"}
+          {exporting ? "Preparing..." : "Export Personal Data"}
         </Button>
       </div>
 
@@ -77,7 +90,7 @@ export function ViewerDangerZone({ isLoading }: Props) {
               <p className="text-sm font-medium text-slate-900 dark:text-white">Logout All Devices</p>
               <p className="text-xs text-slate-500">Sign out from all sessions including this one.</p>
             </div>
-            <Button variant="outline" size="sm" onClick={logout} className="text-rose-600 border-rose-200 hover:bg-rose-50">
+            <Button variant="outline" size="sm" onClick={handleLogoutAll} disabled={loggingOut} className="text-rose-600 border-rose-200 hover:bg-rose-50">
               <LogOut className="w-3.5 h-3.5 mr-2" /> Logout All
             </Button>
           </div>

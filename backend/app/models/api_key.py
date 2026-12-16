@@ -20,6 +20,13 @@ class ApiKey(Base):
         nullable=False,
         index=True,
     )
+    # The key only works while its creator is in this organization
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     prefix: Mapped[str] = mapped_column(String(20), nullable=False)
     hashed_key: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)

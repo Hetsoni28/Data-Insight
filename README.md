@@ -642,42 +642,36 @@ backend/
 
 ## 🏢 Multi-Tenant Architecture
 
-Data Insight implements **Tier 3 Isolation** — the strongest available level of data separation for enterprise SaaS.
+Every organization starts in the shared database. The platform owner can move one to its own PostgreSQL database.
 
 ```
-Your Platform (Single Codebase, Single Deployment)
+Shared database: accounts, organizations, workspaces, billing, logs
         │
-        ├── Acme Corp    → Supabase Project A → Postgres A → Storage A
-        ├── TechStart    → Supabase Project B → Postgres B → Storage B
-        └── GlobalBank   → Supabase Project C → Postgres C → Storage C
+        ├── Acme Corp    → its datasets, reports, dashboards: shared database
+        ├── TechStart    → its datasets, reports, dashboards: shared database
+        └── GlobalBank   → its datasets, reports, dashboards: own PostgreSQL database
 ```
 
-### Guarantees
+In the shared database, every row has a `tenant_id` and every query filters by it. Files are in one storage account, in a folder per organization.
 
-- ✅ Each company's data is stored in a **physically separate database**
-- ✅ No `WHERE company_id = X` on shared tables — true isolation, not filtering
-- ✅ Even the development team **cannot read tenant business data** without explicit credentials
-- ✅ Tenant databases are provisioned **automatically** on signup — zero manual setup
-- ✅ If a company cancels, their database can be **exported and deleted cleanly**
-- ✅ One company's heavy queries **cannot degrade performance** for another
+### Dedicated databases
 
-### Tenant Onboarding Flow
+1. Create a new, empty PostgreSQL database (for example a new Supabase project).
+2. Owner → Billing → the organization → *Dedicated Database*: save its address, then *Move the data*.
+3. The background worker makes a backup, copies the content, checks the number of rows, and switches over. Members cannot work with their data during this time. *Move back to the shared database* works the same way.
 
-```
-Company Registers
-       ↓
-Stripe Payment Confirmed
-       ↓
-System auto-creates new Supabase project
-       ↓
-Alembic runs all migrations on new project
-       ↓
-Admin user created and linked to tenant
-       ↓
-Welcome email sent via Resend
-       ↓
-Company logs into their fully isolated workspace
-```
+For developers:
+
+- `app/db/content.py` lists the tables that move. `app/db/session.py` sends statements to the right database.
+- One statement must not combine content tables with other tables (for example a join of `datasets` and `users`). This raises an error for organizations with their own database.
+- New content tables and columns are created there automatically. A migration that renames, changes or removes content columns has to be run on every dedicated database by hand.
+- A commit is not atomic across the two databases.
+
+### Backups
+
+The worker backs up every organization each night at 02:00 UTC: all content rows and files, kept for `BACKUP_RETENTION_DAYS` (30). The owner can start, download, restore and delete backups under Owner → Storage. This needs the Celery worker **and** Celery beat to be running.
+
+Backups are in the private `backups` bucket of the same storage account, so they help against deleted or damaged data, not against losing that account. Accounts and billing are not included: use the backups of your database provider for the database as a whole.
 
 ### Every API Request Flow
 
@@ -687,8 +681,8 @@ Request arrives
      ↓  JWT extracted from Authorization header
      ↓  Supabase Auth validates JWT signature
      ↓  Middleware extracts: user_id, tenant_id, role
-     ↓  Tenant DB connection resolved from tenant registry
-     ↓  Request continues with scoped DB session
+     ↓  Database of the organization's content is looked up
+     ↓  Request continues with a session that uses both databases
      ↓  Action logged to audit_logs
      ↓  Response returned
 ```
@@ -701,7 +695,7 @@ Request arrives
 |---|---|
 | **Authentication** | Supabase Auth — JWT access tokens + refresh tokens |
 | **Authorization** | RBAC — Owner / Admin / Member / Viewer per tenant |
-| **Data Isolation** | Separate Supabase project per company + RLS policies |
+| **Data Isolation** | `tenant_id` on every row; own database per organization on request |
 | **Password Hashing** | bcrypt (min 12 rounds) |
 | **MFA** | Supabase Auth TOTP (Authenticator app support) |
 | **Rate Limiting** | slowapi — Redis-backed, per-tenant per-endpoint limits |

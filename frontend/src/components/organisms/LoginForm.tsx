@@ -2,25 +2,11 @@
 
 import Link from "next/link"
 import React, { useState, useMemo, useEffect, useRef } from "react"
-import { useRouter } from "next/navigation"
 import { motion, AnimatePresence } from "framer-motion"
-import {
-  Eye,
-  EyeOff,
-  ArrowRight,
-  Loader2,
-  CheckCircle2,
-  AlertCircle,
-  ShieldCheck,
-  Building,
-  KeyRound,
-  Lock,
-  Mail,
-  UserCheck,
-} from "lucide-react"
+import { Eye, EyeOff, ArrowRight, Loader2, CheckCircle2, AlertCircle, ShieldCheck, Lock, Mail } from "lucide-react"
 import { toast } from "sonner"
 import { useAuthStore } from "@/store/authStore"
-import { loginUser, verifyMFALogin, verifyLogin, requestAccess } from "@/lib/auth.service"
+import { loginUser, verifyMFALogin, requestAccess } from "@/lib/auth.service"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -28,7 +14,6 @@ import type { AxiosError } from "axios"
 import type { ApiError } from "@/types"
 
 export function LoginForm({ defaultMode = "login" }: { defaultMode?: "login" | "request" } = {}) {
-  const router = useRouter()
   const { login } = useAuthStore()
   
   const [mounted, setMounted] = useState(false)

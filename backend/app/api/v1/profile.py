@@ -1,7 +1,10 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from sqlalchemy import desc, func, select
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
+from sqlalchemy import desc, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db
@@ -9,9 +12,10 @@ from app.core.exceptions import ResourceNotFoundException
 from app.models.ai_token_usage import AITokenUsage
 from app.models.api_key import ApiKey
 from app.models.audit_log import AuditLog
+from app.models.auth import LoginHistory
 from app.models.dataset import Dataset
 from app.models.report import Report
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.models.user_activity import UserActivity
 from app.models.user_profile import UserProfile
 from app.models.user_session import UserSession
@@ -25,6 +29,7 @@ from app.schemas.profile import (
     UserSessionResponse,
 )
 from app.schemas.user import UserResponse
+from app.services.notification_service import NotificationService
 
 router = APIRouter(prefix="/profile", tags=["Executive Profile"])
 
@@ -174,6 +179,7 @@ async def update_profile(
     summary="List Active Sessions",
 )
 async def list_sessions(
+    request: Request,
     current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
 ):
     stmt = (
@@ -185,13 +191,12 @@ async def list_sessions(
     result = await db.execute(stmt)
     sessions = result.scalars().all()
 
-    # In a real app, we'd compare the token hash to the current request's token
-    # For now, mark the most recently active one as "current"
+    current_session_id = getattr(request.state, "session_id", None)
     res = []
-    for i, s in enumerate(sessions):
+    for s in sessions:
         # Using model_validate to convert ORM to Pydantic, then dump to dict to add is_current
         s_dict = UserSessionResponse.model_validate(s).model_dump()
-        s_dict["is_current"] = i == 0
+        s_dict["is_current"] = s.id == current_session_id
         res.append(s_dict)
 
     return res
@@ -219,23 +224,140 @@ async def terminate_session(
 
 @router.delete("/sessions", summary="Terminate all other sessions")
 async def terminate_all_other_sessions(
-    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
-    # In a real app, keep the current token active. Here we just mock revoking older ones.
-    stmt = (
-        select(UserSession)
-        .where(UserSession.user_id == current_user.id)
-        .order_by(desc(UserSession.last_active_at))
-    )
-    result = await db.execute(stmt)
-    sessions = result.scalars().all()
-
-    for i, s in enumerate(sessions):
-        if i != 0:  # keep the most recent one alive
-            s.is_active = False
-
+    stmt = update(UserSession).where(UserSession.user_id == current_user.id)
+    current_session_id = getattr(request.state, "session_id", None)
+    if current_session_id:
+        stmt = stmt.where(UserSession.id != current_session_id)
+    await db.execute(stmt.values(is_active=False))
     await db.commit()
     return {"message": "All other sessions terminated"}
+
+
+@router.post("/data-export", summary="Download a copy of my personal data")
+async def export_my_data(
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    """Everything the platform stores about the signed-in person, as JSON."""
+
+    async def rows(model, owner_column, limit: int = 1000):
+        stmt = (
+            select(model)
+            .where(owner_column == current_user.id)
+            .order_by(desc(model.created_at))
+            .limit(limit)
+        )
+        return (await db.execute(stmt)).scalars().all()
+
+    profile = await db.scalar(
+        select(UserProfile).where(UserProfile.user_id == current_user.id),
+    )
+    data = {
+        "exported_at": datetime.now(timezone.utc),
+        "account": UserResponse.model_validate(current_user),
+        "profile": UserProfileResponse.model_validate(profile) if profile else None,
+        "sessions": [
+            UserSessionResponse.model_validate(s)
+            for s in await rows(UserSession, UserSession.user_id)
+        ],
+        "login_history": [
+            {
+                "ip_address": h.ip_address,
+                "success": h.success,
+                "created_at": h.created_at,
+            }
+            for h in await rows(LoginHistory, LoginHistory.user_id)
+        ],
+        "activity": [
+            UserActivityResponse.model_validate(a)
+            for a in await rows(UserActivity, UserActivity.user_id)
+        ],
+        "audit_log": [
+            AuditLogResponse.model_validate(a)
+            for a in await rows(AuditLog, AuditLog.user_id)
+        ],
+        "datasets": [
+            {"id": d.id, "name": d.name, "created_at": d.created_at}
+            for d in await rows(Dataset, Dataset.uploaded_by_id)
+        ],
+        "reports": [
+            {"id": r.id, "title": r.title, "created_at": r.created_at}
+            for r in await rows(Report, Report.created_by_id)
+        ],
+    }
+    db.add(
+        AuditLog(
+            tenant_id=current_user.tenant_id,
+            user_id=current_user.id,
+            action="account.data_export",
+            resource_type="user",
+            resource_id=str(current_user.id),
+        ),
+    )
+    await db.commit()
+    return JSONResponse(
+        jsonable_encoder(data),
+        headers={"Content-Disposition": 'attachment; filename="my-data.json"'},
+    )
+
+
+@router.post("/delete-request", summary="Ask an admin to delete my account")
+async def request_account_deletion(
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    """Notifies the organization's admins. Does not delete anything by itself."""
+    action = "account.deletion_requested"
+    recent = await db.scalar(
+        select(AuditLog.id)
+        .where(
+            AuditLog.user_id == current_user.id,
+            AuditLog.action == action,
+            AuditLog.created_at >= datetime.now(timezone.utc) - timedelta(days=1),
+        )
+        .limit(1),
+    )
+    if recent:
+        return {"status": "success", "message": "Your request was already sent."}
+
+    admin_ids: list[uuid.UUID | None] = []
+    if current_user.tenant_id:
+        admin_ids = list(
+            await db.scalars(
+                select(User.id).where(
+                    User.tenant_id == current_user.tenant_id,
+                    User.role == UserRole.org_admin,
+                    User.is_active == True,
+                    User.id != current_user.id,
+                ),
+            ),
+        )
+    # Without another admin it goes to the platform owner (no user and no tenant)
+    for admin_id in admin_ids or [None]:
+        await NotificationService.create_notification(
+            session=db,
+            title="Account Deletion Request",
+            message=f"{current_user.full_name or current_user.email} "
+            f"({current_user.email}) asked for their account to be deleted.",
+            category="Security",
+            priority="High",
+            notif_type="account.deletion_requested",
+            icon="users",
+            user_id=admin_id,
+        )
+    db.add(
+        AuditLog(
+            tenant_id=current_user.tenant_id,
+            user_id=current_user.id,
+            action=action,
+            resource_type="user",
+            resource_id=str(current_user.id),
+        ),
+    )
+    await db.commit()
+    return {"status": "success", "message": "Your request was sent to an administrator."}
 
 
 @router.get(

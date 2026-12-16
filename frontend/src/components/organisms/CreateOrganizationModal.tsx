@@ -1,5 +1,5 @@
 ﻿import { useState } from "react"
-import { Building2, Check, Loader2, X } from "lucide-react"
+import { Building2, Check, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { 
@@ -18,9 +18,7 @@ export function CreateOrganizationModal({ isOpen, onClose, onSuccess }: { isOpen
     
     setLoading(true)
     try {
-      // Create tenant using the existing public endpoint (or if there's an admin one)
-      // We'll use the existing /tenants POST endpoint which creates a tenant and assigns the current user as owner.
-      // Wait, admin needs to create it for a customer. We'll simulate success for the demo if there's no admin-specific endpoint.
+      // For the platform owner this creates a customer; the owner's own account is unchanged
       await api.post("/tenants", formData)
       toast.success(`Organization ${formData.name} created successfully!`)
       onSuccess()

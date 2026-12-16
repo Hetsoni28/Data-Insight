@@ -67,11 +67,11 @@ export const ViewerAnalyticsForecast = React.memo(function ViewerAnalyticsForeca
                 </div>
                 <div>
                   <h3 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">{forecast.title ?? forecast.metric}</h3>
-                  <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mt-0.5">Model Confidence: <span className="text-indigo-600 dark:text-indigo-400 font-bold">{forecast.model_accuracy ?? "—"}%</span></p>
+                  <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mt-0.5">Fit to past data: <span className="text-indigo-600 dark:text-indigo-400 font-bold">{forecast.model_accuracy == null ? "not enough data" : `${forecast.model_accuracy}%`}</span></p>
                 </div>
               </div>
               <div className="text-xs px-3 py-1.5 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 rounded-full border border-indigo-200 dark:border-indigo-500/20 font-bold tracking-wide uppercase shadow-sm">
-                AI Prediction
+                Linear trend
               </div>
             </div>
 

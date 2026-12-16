@@ -15,7 +15,7 @@ export function SimpleChartWidget({ widget }: SimpleChartWidgetProps) {
       <div className="flex flex-col h-full justify-center text-center p-4">
         <h4 className="text-sm font-semibold text-slate-500 mb-2">{widget.title}</h4>
         <div className="text-3xl font-bold text-slate-900 dark:text-white">
-          {widget.metrics?.value ?? 0}
+          {widget.metrics?.value ?? "—"}
         </div>
       </div>
     );

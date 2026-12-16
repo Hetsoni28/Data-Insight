@@ -1,4 +1,11 @@
 import api from "./api";
+import { downloadBlob } from "./download";
+
+export interface ReportQueryResult {
+  columns: string[];
+  rows: (string | number | boolean | null)[][];
+  total_rows: number;
+}
 
 export interface Report {
   id: string;
@@ -91,6 +98,26 @@ export class ReportService {
       generation_config: generationConfig,
     });
     return response.data;
+  }
+
+  /**
+   * Export a report's data and save it as a file.
+   */
+  static async exportReport(reportId: string, format: string): Promise<void> {
+    const res = await api.post(
+      `/tenant-reports/${reportId}/export`,
+      { format_type: format },
+      { responseType: "blob" },
+    );
+    downloadBlob(res.data, `Report_${reportId.substring(0, 8)}.${format}`);
+  }
+
+  /**
+   * Run a Report Builder query.
+   */
+  static async runQuery(config: unknown): Promise<ReportQueryResult> {
+    const res = await api.post("/tenant-reports/query", config);
+    return res.data.data;
   }
 
   /**

@@ -2,7 +2,7 @@
 import React from "react";
 
 import {  motion  } from "framer-motion";
-import { AlertTriangle, TrendingUp, TrendingDown, ArrowRight, Zap, Info } from "lucide-react";
+import { AlertTriangle, ArrowRight, Zap, Info } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AnalyticsAnomaly as ViewerAnalyticsAnomalyType } from "@/lib/analytics.service";
 
@@ -30,8 +30,8 @@ export const ViewerAnalyticsAnomalies = React.memo(function ViewerAnalyticsAnoma
         <div className="w-12 h-12 bg-white dark:bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-3 shadow-sm">
           <Zap className="w-6 h-6 text-emerald-500" />
         </div>
-        <h4 className="font-bold text-slate-900 dark:text-white mb-1">All Systems Nominal</h4>
-        <p className="text-sm text-slate-500 dark:text-slate-400 max-w-[250px] mx-auto">No statistical anomalies detected in the current data period.</p>
+        <h4 className="font-bold text-slate-900 dark:text-white mb-1">No Anomalies</h4>
+        <p className="text-sm text-slate-500 dark:text-slate-400 max-w-[250px] mx-auto">No statistical anomalies detected in your data.</p>
       </motion.div>
     );
   }
@@ -72,7 +72,7 @@ export const ViewerAnalyticsAnomalies = React.memo(function ViewerAnalyticsAnoma
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <div>
                     <h4 className="font-extrabold text-slate-900 dark:text-white flex items-center gap-2 text-lg">
-                      {anomaly.metric} Spike
+                      {anomaly.metric}: {anomaly.actual_value > anomaly.expected_value ? "unusually high" : "unusually low"}
                       <span className={`text-[10px] uppercase tracking-widest font-black px-2 py-0.5 rounded-md ${
                         anomaly.severity === 'high' ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-400' : 
                         'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400'
@@ -80,20 +80,20 @@ export const ViewerAnalyticsAnomalies = React.memo(function ViewerAnalyticsAnoma
                         {anomaly.severity}
                       </span>
                     </h4>
-                    <span className="text-xs font-medium text-slate-500">{new Date(anomaly.date).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</span>
+                    {anomaly.date && <span className="text-xs font-medium text-slate-500">{new Date(anomaly.date).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</span>}
                   </div>
                 </div>
                 
                 {/* Data Shift Visualizer */}
                 <div className="flex items-center gap-4 mt-4 mb-3 bg-slate-50/80 dark:bg-slate-800/50 p-3 rounded-2xl border border-slate-100 dark:border-white/5 inline-flex w-full">
                   <div className="flex-1 text-center">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Expected</p>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Average</p>
                     <p className="font-semibold text-slate-700 dark:text-slate-300 text-lg">{anomaly.expected_value.toLocaleString()}</p>
                   </div>
                   <div className="shrink-0 flex flex-col items-center justify-center">
                     <ArrowRight className="w-5 h-5 text-slate-300 dark:text-slate-600" />
                     <span className={`text-[10px] font-bold ${anomaly.actual_value > anomaly.expected_value ? 'text-rose-500' : 'text-emerald-500'}`}>
-                      {Math.abs(Math.round(((anomaly.actual_value - anomaly.expected_value) / anomaly.expected_value) * 100))}%
+                      {anomaly.magnitude}σ
                     </span>
                   </div>
                   <div className="flex-1 text-center">

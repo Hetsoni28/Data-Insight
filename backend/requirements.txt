@@ -60,6 +60,7 @@ statsmodels==0.14.4
 
 # PDF Generation
 weasyprint==62.3
+pydyf==0.10.0  # 0.12 removed a method that weasyprint 62 calls
 
 # File Handling
 aiofiles==24.1.0
@@ -67,6 +68,7 @@ python-magic==0.4.27
 
 # Email
 resend==2.4.0
+dnspython==2.8.0
 
 # Billing
 stripe>=8.0.0

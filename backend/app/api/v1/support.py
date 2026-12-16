@@ -1,9 +1,9 @@
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
-from sqlalchemy import cast, func
+from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
@@ -13,6 +13,7 @@ from app.models.support import (
     SupportTicket,
     TicketPriority,
     TicketStatus,
+    utcnow_naive,
 )
 from app.models.user import User, UserRole
 from app.schemas.support import (
@@ -59,7 +60,7 @@ async def get_support_dashboard(
     )
     critical_issues = critical_query.scalar() or 0
 
-    today = datetime.now(timezone.utc) - timedelta(days=1)
+    today = utcnow_naive() - timedelta(days=1)
     resolved_today_query = await db.execute(
         select(func.count()).where(
             SupportTicket.status == TicketStatus.RESOLVED,
@@ -189,10 +190,11 @@ async def create_ticket(
 
     await AuditService.log(
         db,
-        current_user.id,
-        current_user.tenant_id,
         "support.ticket.create",
-        f"Created support ticket: {ticket.id}",
+        user_id=current_user.id,
+        tenant_id=current_user.tenant_id,
+        resource_type="support_ticket",
+        extra_metadata={"description": f"Created support ticket: {ticket.id}"},
     )
 
     return ticket
@@ -227,7 +229,7 @@ async def update_ticket(
         and update_data["status"] == TicketStatus.RESOLVED
         and ticket.status != TicketStatus.RESOLVED
     ):
-        ticket.resolved_at = datetime.now(timezone.utc)
+        ticket.resolved_at = utcnow_naive()
 
     # Auto-stamp first_response_at the first time a ticket moves to IN_PROGRESS
     if (
@@ -235,7 +237,7 @@ async def update_ticket(
         and update_data["status"] == TicketStatus.IN_PROGRESS
         and ticket.first_response_at is None
     ):
-        ticket.first_response_at = datetime.now(timezone.utc)
+        ticket.first_response_at = utcnow_naive()
 
     # Persist csat_score if provided (can only be set, not cleared once set)
     if "csat_score" in update_data and update_data["csat_score"] is not None:
@@ -254,10 +256,11 @@ async def update_ticket(
 
     await AuditService.log(
         db,
-        current_user.id,
-        current_user.tenant_id,
         "support.ticket.update",
-        f"Updated ticket {ticket.id}",
+        user_id=current_user.id,
+        tenant_id=current_user.tenant_id,
+        resource_type="support_ticket",
+        extra_metadata={"description": f"Updated ticket {ticket.id}"},
     )
 
     return ticket
@@ -283,10 +286,11 @@ async def delete_ticket(
 
     await AuditService.log(
         db,
-        current_user.id,
-        current_user.tenant_id,
         "support.ticket.delete",
-        f"Deleted ticket {ticket_id}",
+        user_id=current_user.id,
+        tenant_id=current_user.tenant_id,
+        resource_type="support_ticket",
+        extra_metadata={"description": f"Deleted ticket {ticket_id}"},
     )
 
     return {"status": "success", "message": "Ticket deleted successfully"}
@@ -322,10 +326,11 @@ async def create_incident(
 
     await AuditService.log(
         db,
-        current_user.id,
-        current_user.tenant_id,
         "support.incident.create",
-        f"Reported platform incident: {incident.title}",
+        user_id=current_user.id,
+        tenant_id=current_user.tenant_id,
+        resource_type="support_incident",
+        extra_metadata={"description": f"Reported platform incident: {incident.title}"},
     )
     return incident
 
@@ -362,10 +367,11 @@ async def send_broadcast(
 
     await AuditService.log(
         db,
-        current_user.id,
-        current_user.tenant_id,
         "support.broadcast.send",
-        f"Sent platform broadcast: {message[:100]}",
+        user_id=current_user.id,
+        tenant_id=current_user.tenant_id,
+        resource_type="support_broadcast",
+        extra_metadata={"description": f"Sent platform broadcast: {message[:100]}"},
     )
     return {
         "status": "success",

@@ -1,6 +1,6 @@
 "use client"
 import { motion } from "framer-motion"
-import { Activity, Clock, Server, AlertTriangle, Key, Layers, Globe, Shield } from "lucide-react"
+import { Activity, Clock, Server, AlertTriangle, Key, Layers, Globe } from "lucide-react"
 
 interface GatewayLiveKpisProps {
   overview: any;
@@ -38,7 +38,7 @@ export function GatewayLiveKpis({ overview }: GatewayLiveKpisProps) {
       color: "blue"
     },
     {
-      title: "Avg Latency (95p)",
+      title: "Avg Latency",
       value: `${overview.avg_latency_ms}ms`,
       // lower is better: negative delta is positive news
       trend: overview.latency_delta_ms !== undefined && overview.latency_delta_ms !== null
@@ -50,7 +50,7 @@ export function GatewayLiveKpis({ overview }: GatewayLiveKpisProps) {
     },
     {
       title: "API Availability",
-      value: `${overview.api_availability}%`,
+      value: overview.api_availability == null ? "No traffic" : `${overview.api_availability}%`,
       trend: fmtPct(overview.availability_delta_pct, 2),
       trendUp: (overview.availability_delta_pct ?? 0) >= 0,
       icon: Server,
@@ -71,7 +71,7 @@ export function GatewayLiveKpis({ overview }: GatewayLiveKpisProps) {
       value: overview.developer_apps,
       trend: overview.developer_apps_delta !== undefined && overview.developer_apps_delta !== null
         ? `${overview.developer_apps_delta >= 0 ? "+" : ""}${overview.developer_apps_delta} this month`
-        : "Stable",
+        : "—",
       trendUp: (overview.developer_apps_delta ?? 0) >= 0,
       icon: Layers,
       color: "purple"
@@ -83,16 +83,6 @@ export function GatewayLiveKpis({ overview }: GatewayLiveKpisProps) {
       trendUp: false,
       icon: AlertTriangle,
       color: "red"
-    },
-    {
-      title: "Threat Level",
-      value: overview.threat_level ?? "Low",
-      trend: overview.active_threats !== undefined && overview.active_threats !== null
-        ? overview.active_threats === 0 ? "No alerts" : `${overview.active_threats} active`
-        : "—",
-      trendUp: (overview.active_threats ?? 0) === 0,
-      icon: Shield,
-      color: "emerald"
     }
   ]
 

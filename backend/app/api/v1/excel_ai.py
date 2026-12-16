@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import RequirePermission, get_db
 from app.models.user import User
 from app.services.excel_ai_service import ExcelAIService
 from app.core.exceptions import ResourceNotFoundException, ForbiddenException
@@ -66,7 +66,7 @@ class ExcelCategorizeRequest(BaseModel):
 @router.post("/data-quality")
 async def data_quality(
     request: ExcelDataQualityRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(RequirePermission("DATASET_AI_EXCEL")),
     db: AsyncSession = Depends(get_db)
 ):
     service = ExcelAIService(db)
@@ -83,7 +83,7 @@ async def data_quality(
 @router.post("/analyze-workbook")
 async def analyze_workbook(
     request: ExcelWorkbookAnalysisRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(RequirePermission("DATASET_AI_EXCEL")),
     db: AsyncSession = Depends(get_db)
 ):
     service = ExcelAIService(db)
@@ -101,7 +101,7 @@ async def analyze_workbook(
 @router.post("/chat")
 async def chat(
     request: ExcelChatRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(RequirePermission("DATASET_AI_EXCEL")),
     db: AsyncSession = Depends(get_db)
 ):
     service = ExcelAIService(db)
@@ -119,7 +119,7 @@ async def chat(
 @router.post("/explain")
 async def explain(
     request: ExcelExplainRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(RequirePermission("DATASET_AI_EXCEL")),
     db: AsyncSession = Depends(get_db)
 ):
     service = ExcelAIService(db)
@@ -136,7 +136,7 @@ async def explain(
 @router.post("/chart")
 async def chart(
     request: ExcelChartRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(RequirePermission("DATASET_AI_EXCEL")),
     db: AsyncSession = Depends(get_db)
 ):
     service = ExcelAIService(db)
@@ -155,7 +155,7 @@ async def chart(
 @router.post("/formula")
 async def formula(
     request: ExcelFormulaRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(RequirePermission("DATASET_AI_EXCEL")),
     db: AsyncSession = Depends(get_db)
 ):
     service = ExcelAIService(db)
@@ -173,7 +173,7 @@ async def formula(
 @router.post("/chat/stream")
 async def chat_stream(
     request: ExcelChatStreamRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(RequirePermission("DATASET_AI_EXCEL")),
     db: AsyncSession = Depends(get_db)
 ):
     from fastapi.responses import StreamingResponse
@@ -201,7 +201,7 @@ async def chat_stream(
 @router.post("/anomalies")
 async def detect_anomalies(
     request: ExcelAnomalyRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(RequirePermission("DATASET_AI_EXCEL")),
     db: AsyncSession = Depends(get_db)
 ):
     service = ExcelAIService(db)
@@ -218,7 +218,7 @@ async def detect_anomalies(
 @router.post("/forecast")
 async def forecast(
     request: ExcelChartRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(RequirePermission("DATASET_AI_EXCEL")),
     db: AsyncSession = Depends(get_db)
 ):
     service = ExcelAIService(db)
@@ -238,7 +238,7 @@ async def forecast(
 @router.post("/auto-clean")
 async def auto_clean(
     request: ExcelAutoCleanRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(RequirePermission("DATASET_AI_EXCEL")),
     db: AsyncSession = Depends(get_db)
 ):
     service = ExcelAIService(db)
@@ -257,7 +257,7 @@ async def auto_clean(
 @router.post("/categorize-column")
 async def categorize_column(
     request: ExcelCategorizeRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(RequirePermission("DATASET_AI_EXCEL")),
     db: AsyncSession = Depends(get_db)
 ):
     service = ExcelAIService(db)

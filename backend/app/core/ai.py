@@ -1,9 +1,17 @@
+from __future__ import annotations
+
 import json
 import logging
-import os
+import time
+from typing import TYPE_CHECKING
 
 from google import genai
 from google.genai import types
+
+from app.core.config import settings
+
+if TYPE_CHECKING:
+    from app.services.ai.base import LLMResponse
 
 logger = logging.getLogger(__name__)
 
@@ -13,12 +21,11 @@ _FALLBACK_MODELS = [
     "gemini-1.5-flash",
 ]
 
-# Try to initialize the client. It will automatically pick up GEMINI_API_KEY from os.environ
+# The key comes from the app settings, which also read .env (os.environ does not).
 try:
-    api_key = os.environ.get("GEMINI_API_KEY")
-    if not api_key:
-        raise ValueError("GEMINI_API_KEY is not set in environment")
-    client = genai.Client(api_key=api_key)
+    if not settings.GEMINI_API_KEY:
+        raise ValueError("GEMINI_API_KEY is not set")
+    client = genai.Client(api_key=settings.GEMINI_API_KEY)
 except Exception as e:
     logger.warning(f"Failed to initialize genai client: {e}")
     client = None
@@ -38,9 +45,31 @@ def _is_retriable(err_str: str) -> bool:
     )
 
 
+def _usage(response, model: str, started: float) -> LLMResponse:
+    """The tokens and cost that Gemini reported for this call."""
+    from app.services.ai.base import LLMResponse
+    from app.services.ai.gemini_provider import GeminiProvider
+
+    meta = response.usage_metadata
+    prompt_tokens = getattr(meta, "prompt_token_count", None) or 0
+    completion_tokens = getattr(meta, "candidates_token_count", None) or 0
+    return LLMResponse(
+        content=response.text,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        total_tokens=prompt_tokens + completion_tokens,
+        cost_usd=GeminiProvider().calculate_cost(
+            model, prompt_tokens, completion_tokens,
+        ),
+        latency_ms=(time.perf_counter() - started) * 1000,
+        provider="gemini",
+        model=model,
+    )
+
+
 def generate_structured_report(
     prompt: str, schema: dict, model_name: str = "gemini-3.6-flash",
-) -> dict:
+) -> tuple[dict, LLMResponse]:
     """Generates a structured JSON response from Gemini using Structured Outputs.
     Tries model_name first, then falls back through _FALLBACK_MODELS on 404/503.
 
@@ -50,7 +79,7 @@ def generate_structured_report(
         model_name (str): The Gemini model to use (primary attempt).
 
     Returns:
-        dict: The parsed JSON response.
+        The parsed JSON response, and the AI response with its real token usage.
 
     """
     if not client:
@@ -62,6 +91,7 @@ def generate_structured_report(
     for model in models_to_try:
         try:
             logger.info(f"[generate_structured_report] Trying model: {model}")
+            started = time.perf_counter()
             response = client.models.generate_content(
                 model=model,
                 contents=prompt,
@@ -81,14 +111,15 @@ def generate_structured_report(
             if start_idx != -1 and end_idx != -1:
                 text = text[start_idx: end_idx + 1]
 
+            usage = _usage(response, model, started)
             try:
-                return json.loads(text)
+                return json.loads(text), usage
             except json.JSONDecodeError as e:
                 logger.error(f"Failed to parse JSON from {model}: {response.text[:200]}")
                 try:
                     if not text.endswith("}"):
                         text = text + '"}]}'
-                    return json.loads(text)
+                    return json.loads(text), usage
                 except Exception:
                     raise e
 

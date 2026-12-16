@@ -28,22 +28,12 @@ class TenantRepository(BaseRepository[Tenant]):
         plan: PlanType = PlanType.starter,
         **kwargs,
     ) -> Tenant:
-        plan_limits = {
-            PlanType.starter: (5, 5, 100_000),
-            PlanType.professional: (20, 25, 500_000),
-            PlanType.enterprise: (9999, 999999, 10_000_000),
-            PlanType.custom: (9999, 999999, 10_000_000),
-        }
-        max_users, max_storage_gb, max_tokens = plan_limits[plan]
+        from app.services.entitlements import apply_plan, next_quota_reset
+
         tenant = Tenant(
-            name=name,
-            slug=slug,
-            plan=plan,
-            max_users=max_users,
-            max_storage_gb=max_storage_gb,
-            max_ai_tokens_per_month=max_tokens,
-            **kwargs,
+            name=name, slug=slug, quota_reset_at=next_quota_reset(), **kwargs,
         )
+        apply_plan(tenant, plan)
         return await self.save(tenant)
 
     async def soft_delete(self, tenant: Tenant) -> Tenant:

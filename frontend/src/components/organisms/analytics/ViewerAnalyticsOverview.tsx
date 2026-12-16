@@ -74,7 +74,7 @@ export const ViewerAnalyticsOverview = React.memo(function ViewerAnalyticsOvervi
                   {kpi.percentage_change}%
                 </span>
                 <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                  vs last period
+                  latest month vs previous
                 </span>
               </div>
             )}

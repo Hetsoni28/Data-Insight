@@ -1,4 +1,4 @@
-﻿import { HardDrive, Files, Save, DollarSign, DatabaseZap, Clock } from "lucide-react"
+﻿import { HardDrive, Files, DollarSign, DatabaseZap } from "lucide-react"
 
 interface StorageLiveKpisProps {
   overview?: {
@@ -36,32 +36,24 @@ export function StorageLiveKpis({ overview }: StorageLiveKpisProps) {
     {
       title: "Total Storage Used",
       value: formatBytes(kpis.total_storage_bytes),
-      trend: "+4.2% vs last month",
-      trendUp: true,
       icon: HardDrive,
       color: "emerald"
     },
     {
       title: "Active Files",
       value: kpis.total_files.toLocaleString(),
-      trend: "+12% vs last month",
-      trendUp: true,
       icon: Files,
       color: "blue"
     },
     {
       title: "Active Buckets",
       value: kpis.active_buckets.toLocaleString(),
-      trend: "0% vs last month",
-      trendUp: true,
       icon: DatabaseZap,
       color: "purple"
     },
     {
       title: "Est. Monthly Cost",
       value: `$${kpis.storage_cost_usd.toFixed(2)}`,
-      trend: "-2.1% (optimized)",
-      trendUp: false,
       icon: DollarSign,
       color: "rose"
     }
@@ -84,12 +76,6 @@ export function StorageLiveKpis({ overview }: StorageLiveKpisProps) {
             <div className={`p-3 rounded-xl bg-${card.color}-50 dark:bg-${card.color}-500/10 text-${card.color}-600 dark:text-${card.color}-400 group-hover:scale-110 transition-transform duration-300`}>
               <card.icon className="h-5 w-5" />
             </div>
-          </div>
-
-          <div className="flex items-center gap-2 text-sm">
-            <span className={`font-medium ${card.trendUp ? 'text-emerald-500' : 'text-emerald-500'}`}>
-              {card.trend}
-            </span>
           </div>
 
           {/* Sparkline background effect */}

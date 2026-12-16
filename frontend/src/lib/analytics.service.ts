@@ -6,7 +6,7 @@ export interface AnalyticsKpi {
   value: number | string;
   previous_value?: number | string;
   change_pct?: number;
-  percentage_change?: number; // legacy alias
+  percentage_change?: number | null; // legacy alias
   trend?: "up" | "down" | "neutral";
   trend_direction?: "up" | "down" | "neutral"; // legacy alias
   is_currency?: boolean;
@@ -36,7 +36,7 @@ export interface AnalyticsPerformanceItem {
   name: string;
   value: number;
   contribution: number;
-  growth?: number;
+  growth?: number | null;
   trend?: string;
 }
 
@@ -48,7 +48,8 @@ export interface AnalyticsPerformance {
 export interface AnalyticsAnomaly {
   id: string;
   metric: string;
-  date: string;
+  /** null when the data does not say when the value occurred */
+  date: string | null;
   expected_value: number;
   actual_value: number;
   magnitude: number;
@@ -107,7 +108,6 @@ export interface AnalyticsInsight {
   /** Alias for description — used by some components */
   content?: string;
   type: "opportunity" | "risk" | "neutral";
-  confidence: number;
   action_recommended?: string;
 }
 

@@ -1,9 +1,6 @@
 "use client"
-import { useEffect } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useRouter } from "next/navigation"
+import { useQuery } from "@tanstack/react-query"
 import { useAuth } from "@/hooks/useAuth"
-import { useWorkspaceStore } from "@/store/workspaceStore"
 import api from "@/lib/api"
 import { Loader2 } from "lucide-react"
 
@@ -26,10 +23,8 @@ const DashboardActivityFeed = dynamic(() => import('@/components/organisms/Dashb
 const ExecutiveAIPanel = dynamic(() => import('@/components/organisms/ExecutiveAIPanel').then(m => m.ExecutiveAIPanel), { ssr: false })
 
 export default function DashboardPage() {
-  const router = useRouter()
   const { data: user } = useAuth()
   
-  const queryClient = useQueryClient();
 
   const { data: dashboardData, isLoading: loadingDashboard } = useQuery({
     queryKey: ['owner-dashboard-aggregation'],
@@ -93,7 +88,7 @@ export default function DashboardPage() {
               organizations: usersTrend?.data
             }} 
           />
-          <DynamicDashboardUsageChart initialData={dashboardData?.users} />
+          <DynamicDashboardUsageChart />
         </div>
         
         <div className="space-y-8">

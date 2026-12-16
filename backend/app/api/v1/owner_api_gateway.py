@@ -90,7 +90,7 @@ async def get_overview(
         "active_api_keys": active_keys,
         "developer_apps": developer_apps,
         "api_availability": (
-            99.99
+            None
             if total_requests == 0
             else round(100 - ((error_requests / total_requests) * 100), 2)
         ),

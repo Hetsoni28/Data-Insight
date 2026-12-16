@@ -70,7 +70,7 @@ export function DatasetDetailExplorer({
           const dsPromise = api.get(`/tenant-datasets/${params.id}`)
           const schPromise = api.get(`/tenant-datasets/${params.id}/schema`).catch(() => ({ data: [] }))
           const prevPromise = api.get(`/tenant-datasets/${params.id}/preview`).catch(() => ({ data: { columns: [], rows: [] } }))
-          const insPromise = api.get(`/tenant-datasets/${params.id}/insights`).catch(() => ({ data: { summary: "No insights available.", metrics: [] } }))
+          const insPromise = api.get(`/tenant-datasets/${params.id}/insights`).catch(() => ({ data: { executive_summary: "AI insights could not be loaded. Please try again later.", failed: true } }))
           const chPromise = api.get(`/tenant-datasets/${params.id}/charts`).catch(() => ({ data: [] }))
 
           const [dsRes, schRes, prevRes, insRes, chRes] = await Promise.all([
@@ -118,7 +118,7 @@ export function DatasetDetailExplorer({
           <p className="text-slate-500 font-medium mb-8 max-w-sm text-center">We could not locate this dataset, or you may not have permission to view it.</p>
           <Button onClick={() => router.push(finalBackHref)} className="bg-emerald-600 hover:bg-emerald-500 h-12 px-8 rounded-xl font-bold shadow-lg shadow-emerald-500/20">
             <ArrowLeft className="w-4 h-4 mr-2" />
-            Return to Datasets
+            {backLabel}
           </Button>
         </motion.div>
       </div>
@@ -201,7 +201,7 @@ export function DatasetDetailExplorer({
                     const url = window.URL.createObjectURL(new Blob([dlRes.data]))
                     const a = document.createElement("a"); a.href = url; a.download = `AI_Excel_${dataset.name}.xlsx`; a.click()
                     toast.dismiss(); toast.success("Excel downloaded successfully!")
-                  } catch (e) {
+                  } catch {
                     toast.dismiss(); toast.error("Excel download failed. Please try again.")
                   }
                 }}
@@ -228,7 +228,7 @@ export function DatasetDetailExplorer({
                     const url = window.URL.createObjectURL(new Blob([dlRes.data]))
                     const a = document.createElement("a"); a.href = url; a.download = `AI_Report_${dataset.name}.pdf`; a.click()
                     toast.dismiss("pdf-dl"); toast.success("PDF downloaded successfully!")
-                  } catch (e) {
+                  } catch {
                     toast.dismiss("pdf-dl"); toast.error("PDF download failed. Please try again.")
                   }
                 }}

@@ -130,15 +130,15 @@ export const ViewerAnalyticsPerformance = React.memo(function ViewerAnalyticsPer
                       <p className="text-[11px] text-slate-400">{item.contribution}% total share</p>
                     </div>
                   </div>
-                  <span className={`shrink-0 text-xs font-bold px-2 py-1 rounded-md ml-2 flex items-center gap-0.5 ${
+                  {item.growth != null && <span className={`shrink-0 text-xs font-bold px-2 py-1 rounded-md ml-2 flex items-center gap-0.5 ${
                     item.trend === "up"   ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10" :
                     item.trend === "down" ? "bg-rose-50 text-rose-600 dark:bg-rose-500/10" :
                     "bg-slate-100 text-slate-500 dark:bg-white/5"
                   }`}>
                     {item.trend === "up"   ? <TrendingUp className="w-3 h-3" /> :
                      item.trend === "down" ? <TrendingDown className="w-3 h-3" /> : null}
-                    {item.growth != null ? Math.abs(item.growth) : 0}%
-                  </span>
+                    {Math.abs(item.growth)}%
+                  </span>}
                 </motion.div>
               ))}
             </div>

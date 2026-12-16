@@ -13,6 +13,11 @@ const defaultClientUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:80
  */
 export const API_BASE_URL = defaultClientUrl;
 
+/** Full address of a file the backend serves, such as an uploaded logo. */
+export function assetUrl(path: string): string {
+  return path.startsWith("/api/") ? new URL(path, API_BASE_URL).href : path;
+}
+
 // ─── Axios Instance ────────────────────────────────────────────────────────────
 const api = axios.create({
   timeout: 60000, // 60 seconds — AI operations and large dataset queries need more time
@@ -93,8 +98,7 @@ api.interceptors.response.use(
       // Do not attempt refresh on login or token refresh endpoints themselves
       if (
         originalRequest.url?.includes("/auth/login") ||
-        originalRequest.url?.includes("/auth/refresh") ||
-        originalRequest.url?.includes("/auth/mfa/verify")
+        originalRequest.url?.includes("/auth/refresh")
       ) {
         return Promise.reject(error);
       }

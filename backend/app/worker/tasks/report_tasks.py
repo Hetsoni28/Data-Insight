@@ -3,6 +3,7 @@
 import io
 import uuid
 
+import pandas as pd
 from celery import shared_task
 from loguru import logger
 
@@ -64,8 +65,9 @@ async def _run_excel_pipeline(task, report_id: str):
                 signed_url = await get_signed_url(
                     DATASETS_BUCKET, dataset.file_url, expires_in=600,
                 )
-                async with httpx.AsyncClient() as client:
+                async with httpx.AsyncClient(timeout=120) as client:
                     response = await client.get(signed_url)
+                    response.raise_for_status()
                     file_bytes = response.content
 
             # ── STEP 3: Parse into Pandas ────────────────────────────────────
@@ -223,7 +225,9 @@ async def _run_excel_pipeline(task, report_id: str):
                 local_report_path = LOCAL_UPLOADS_DIR / REPORTS_BUCKET / storage_path
                 local_report_path.parent.mkdir(parents=True, exist_ok=True)
                 local_report_path.write_bytes(excel_bytes)
-                output_url = f"/api/v1/storage/{REPORTS_BUCKET}/{storage_path}"
+                output_url = await get_signed_url(
+                    REPORTS_BUCKET, storage_path, expires_in=86400,
+                )
             else:
                 await upload_file(
                     REPORTS_BUCKET,
@@ -236,6 +240,11 @@ async def _run_excel_pipeline(task, report_id: str):
                 )
 
             # ── STEP 22: Finalize report record ─────────────────────────────
+            # output_url expires after a day, so also keep the permanent path
+            report.generation_config = {
+                **(report.generation_config or {}),
+                "output_file_url": storage_path,
+            }
             await report_repo.update_status(
                 report,
                 ReportStatus.ready,
@@ -249,6 +258,10 @@ async def _run_excel_pipeline(task, report_id: str):
                 f"{len(excel_bytes):,} bytes | {len(df_clean)} rows | "
                 f"domain={blueprint.get('domain', 'Unknown')}",
             )
+
+            from app.services.report_delivery import deliver_scheduled_report
+
+            await deliver_scheduled_report(session, report)
 
         except Exception as exc:
             logger.exception(

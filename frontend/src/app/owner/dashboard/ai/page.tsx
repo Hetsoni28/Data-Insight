@@ -1,9 +1,10 @@
 "use client"
+import Image from "next/image"
 import dynamic from "next/dynamic"
 
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { Brain, Sparkles, Plus, Settings, MessageSquare } from "lucide-react"
+import { Plus, MessageSquare } from "lucide-react"
 import { useAuth } from "@/hooks/useAuth"
 import api from "@/lib/api"
 
@@ -37,7 +38,7 @@ export default function AICommandCenterPage() {
       {/* Top Navigation Bar */}
       <div className="flex-shrink-0 flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-white/5 backdrop-blur-md">
         <div className="flex items-center gap-4">
-          <img src="/logo.svg" alt="Data Insight" className="h-7 w-32 shrink-0 dark:brightness-0 dark:invert" />
+          <Image src="/logo.svg" width={128} height={28} alt="Data Insight" className="h-7 w-32 shrink-0 dark:brightness-0 dark:invert" />
           <div className="pl-4 border-l border-slate-200 dark:border-slate-700 flex flex-col justify-center">
             <h1 className="text-sm font-bold text-slate-800 dark:text-slate-200 tracking-tight">AI Workspace</h1>
             <p className="text-[10px] uppercase tracking-wider font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">Powered by Gemini</p>
@@ -53,9 +54,6 @@ export default function AICommandCenterPage() {
             className="flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-none hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
           >
             <Plus className="w-3 h-3" /> New Chat
-          </button>
-          <button className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-none hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-            <Settings className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -73,7 +71,7 @@ export default function AICommandCenterPage() {
               className="w-full max-w-4xl mt-12 mx-auto flex flex-col items-center px-4 pb-24"
             >
               <div className="mb-8">
-                <img src="/icon.svg" alt="Data Insight" className="h-20 w-auto drop-shadow-md" />
+                <Image src="/icon.svg" width={80} height={80} alt="Data Insight" className="h-20 w-auto drop-shadow-md" />
               </div>
               <h2 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight mb-3">
                 Welcome back, {user?.full_name?.split(" ")[0] || "Owner"}

@@ -1,11 +1,15 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from loguru import logger
+from pydantic import BaseModel
 from sqlalchemy import desc, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db
+from app.core.tenant_cache import clear_tenant_cache
 from app.models.ai_token_usage import AITokenUsage
 from app.models.billing_activity import BillingActivity
 from app.models.invoice import Invoice, InvoiceStatus
@@ -13,6 +17,9 @@ from app.models.operating_expense import OperatingExpense
 from app.models.storage import StorageFile
 from app.models.tenant import PlanType, Tenant
 from app.models.user import User
+from app.services.billing import cancel_stripe_subscription
+from app.services.entitlements import apply_plan
+from app.services.tenant import TenantService
 
 router = APIRouter()
 
@@ -107,8 +114,8 @@ async def get_kpis(
 
     # Calculate real profits based on historical revenue vs costs
     # Using total_revenue as the basis for gross profit calculation
-    gross_profit = max(total_revenue - total_ai_cost, 0.0)
-    operating_profit = max(gross_profit - total_operating_cost, 0.0)
+    gross_profit = total_revenue - total_ai_cost
+    operating_profit = gross_profit - total_operating_cost
     net_profit = operating_profit  # Assuming no tax logic yet
 
     # We don't have line items in Invoices yet, so these return 0 for now
@@ -350,7 +357,7 @@ async def get_invoices(
 
 @router.post("/{tenant_id}/toggle-status")
 async def toggle_subscription_status(
-    tenant_id: str,
+    tenant_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: Any = Depends(require_owner),
 ) -> Any:
@@ -359,8 +366,7 @@ async def toggle_subscription_status(
     if not tenant:
         raise HTTPException(status_code=404, detail="Organization not found")
 
-    tenant.is_active = not tenant.is_active
-    await db.commit()
+    await TenantService(db).set_active(tenant, not tenant.is_active)
 
     # Log the billing activity
     activity = BillingActivity(
@@ -375,31 +381,77 @@ async def toggle_subscription_status(
     return {"status": "success", "is_active": tenant.is_active}
 
 
-@router.post("/{tenant_id}/cancel")
-async def cancel_subscription(
-    tenant_id: str,
+class UpgradeRequest(BaseModel):
+    plan: PlanType
+
+
+@router.post("/{tenant_id}/upgrade")
+async def change_tenant_plan(
+    tenant_id: uuid.UUID,
+    payload: UpgradeRequest,
     db: AsyncSession = Depends(get_db),
     current_user: Any = Depends(require_owner),
 ) -> Any:
-    """Cancel a tenant's subscription (sets MRR to 0 and suspends)."""
+    """Put a tenant on another plan, including its limits. Does not touch Stripe."""
     tenant = await db.get(Tenant, tenant_id)
     if not tenant:
         raise HTTPException(status_code=404, detail="Organization not found")
 
-    tenant.is_active = False
-    tenant.mrr = 0.0
+    previous = tenant.plan
+    apply_plan(tenant, payload.plan)
+    db.add(
+        BillingActivity(
+            tenant_id=tenant.id,
+            event_type="subscription_updated",
+            description=f"Plan changed from {previous} to {tenant.plan} by Platform Owner",
+            metadata_json={"from": previous, "to": tenant.plan},
+        ),
+    )
     await db.commit()
+    await clear_tenant_cache(tenant.id, tenant.slug)
+    return {"status": "success", "plan": tenant.plan}
+
+
+@router.post("/{tenant_id}/cancel")
+async def cancel_subscription(
+    tenant_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: Any = Depends(require_owner),
+) -> Any:
+    """Cancel a tenant's subscription in Stripe right away and suspend the tenant."""
+    tenant = await db.get(Tenant, tenant_id)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Organization not found")
+
+    # Stripe first: if this fails, nothing changes and the owner sees an error
+    try:
+        stripe_cancelled = await cancel_stripe_subscription(tenant)
+    except RuntimeError as exc:
+        logger.error(f"[Billing] Cancelling tenant {tenant.id} failed: {exc}")
+        raise HTTPException(
+            status_code=502,
+            detail="Stripe could not cancel this subscription, so nothing was changed.",
+        )
+
+    tenant.mrr = 0.0
+    tenant.subscription_status = "canceled"
+    await TenantService(db).set_active(
+        tenant, False, reason="Your subscription has been cancelled.",
+    )
 
     activity = BillingActivity(
         tenant_id=tenant.id,
         event_type="subscription_canceled",
         description="Subscription canceled by Platform Owner",
-        metadata_json={"reason": "owner_forced_cancellation"},
+        metadata_json={
+            "reason": "owner_forced_cancellation",
+            "stripe_cancelled": stripe_cancelled,
+        },
     )
     db.add(activity)
     await db.commit()
 
-    return {"status": "success"}
+    return {"status": "success", "stripe_cancelled": stripe_cancelled}
 
 
 # ─── SECURE PROVISIONING ENDPOINTS ───────────────────────────────────────────
@@ -414,7 +466,6 @@ from pydantic import field_validator
 
 class ProvisionRequest(PydanticModel):
     db_url: str  # Plain URL — encrypted on the server, never stored raw
-    bucket_name: str | None = None  # Optional Supabase/S3 bucket name
 
     @field_validator("db_url")
     @classmethod
@@ -429,57 +480,110 @@ class ProvisionRequest(PydanticModel):
         return v
 
 
+async def _organization(db: AsyncSession, tenant_id: uuid.UUID) -> Tenant:
+    tenant = await db.get(Tenant, tenant_id)
+    if not tenant or tenant.is_deleted:
+        raise HTTPException(status_code=404, detail="Tenant not found.")
+    return tenant
+
+
+def _log_provisioning(db: AsyncSession, tenant: Tenant, owner: User, text: str) -> None:
+    # Never log the URL, not even encrypted
+    db.add(
+        BillingActivity(
+            tenant_id=tenant.id,
+            event_type="tenant_provisioning",
+            description=text,
+            metadata_json={"actor_id": str(owner.id)},
+        ),
+    )
+
+
 @router.post("/{tenant_id}/provision")
 async def provision_dedicated_db(
-    tenant_id: str,
+    tenant_id: uuid.UUID,
     payload: ProvisionRequest,
     db: AsyncSession = Depends(get_db),
     current_user: Any = Depends(require_owner),
 ) -> Any:
-    """Securely provision a dedicated database for an enterprise tenant.
+    """Test and save the connection of a dedicated database.
 
-    Security:
-    - Validates connection BEFORE writing anything
-    - Encrypts the URL with AES-256 Fernet — never stored in plaintext
-    - Writes immutable audit log
-    - Returns status only — raw URL is NEVER returned to the client
-    - Only accessible by owner role
+    The organization keeps using the shared database until /provision/start.
     """
-    from app.services.provisioning import provision_tenant_dedicated_db
+    from app.services.provisioning import save_dedicated_database
 
+    tenant = await _organization(db, tenant_id)
+    _log_provisioning(db, tenant, current_user, "Dedicated database connection saved.")
     try:
-        result = await provision_tenant_dedicated_db(
-            db=db,
-            tenant_id=tenant_id,
-            raw_db_url=payload.db_url,
-            bucket_name=payload.bucket_name,
-            actor_id=str(current_user.id),
-        )
-        return result
+        await save_dedicated_database(db, tenant, payload.db_url)
     except ValueError as e:
+        await db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Provisioning failed: {e!s}")
+    return {
+        "status": "pending",
+        "db_connection_type": "shared",
+        "message": (
+            "Connection verified and saved. The organization stays on the shared "
+            "database until you start the move."
+        ),
+    }
+
+
+@router.post("/{tenant_id}/provision/start", status_code=202)
+async def start_moving_to_dedicated_db(
+    tenant_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: Any = Depends(require_owner),
+) -> Any:
+    """Move the organization's content to its own database, in the background.
+
+    Its members cannot work with datasets and reports until the move is finished.
+    """
+    from app.services.provisioning import start_move
+
+    tenant = await _organization(db, tenant_id)
+    if tenant.db_connection_type == "dedicated":
+        raise HTTPException(
+            status_code=400, detail="The organization already uses its own database.",
+        )
+    _log_provisioning(db, tenant, current_user, "Move to its own database started.")
+    try:
+        await start_move(db, tenant, current_user.id)
+    except ValueError as e:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"status": "migrating", "message": "The move has started."}
+
+
+@router.post("/{tenant_id}/provision/cancel")
+async def cancel_moving(
+    tenant_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: Any = Depends(require_owner),
+) -> Any:
+    """Cancel a move that does not finish. The data stays where it was."""
+    from app.services.provisioning import cancel_move
+
+    tenant = await _organization(db, tenant_id)
+    _log_provisioning(db, tenant, current_user, "Move to another database cancelled.")
+    try:
+        await cancel_move(db, tenant)
+    except ValueError as e:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"status": tenant.provisioning_status, "message": "The move was cancelled."}
 
 
 @router.get("/{tenant_id}/provisioning-status")
 async def get_provisioning_status(
-    tenant_id: str,
+    tenant_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: Any = Depends(require_owner),
 ) -> Any:
     """Return only the provisioning status of a tenant.
     The dedicated_db_url is NEVER included in the response — only metadata.
     """
-    from uuid import UUID
-
-    try:
-        tenant = await db.get(Tenant, UUID(tenant_id))
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid tenant ID format.")
-
-    if not tenant:
-        raise HTTPException(status_code=404, detail="Tenant not found.")
+    tenant = await _organization(db, tenant_id)
 
     return {
         "tenant_id": str(tenant.id),
@@ -490,32 +594,43 @@ async def get_provisioning_status(
         "provisioning_error": tenant.provisioning_error,
         # ❌ dedicated_db_url is intentionally EXCLUDED
         "has_dedicated_db": bool(tenant.dedicated_db_url),
-        "has_dedicated_bucket": bool(
-            (tenant.advanced_config or {}).get("dedicated_storage_bucket"),
-        ),
     }
 
 
 @router.post("/{tenant_id}/deprovision")
 async def deprovision_tenant_db(
-    tenant_id: str,
+    tenant_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: Any = Depends(require_owner),
 ) -> Any:
-    """Revert a tenant back to shared database mode.
-    Clears the encrypted dedicated_db_url from the record.
-    """
-    from app.services.provisioning import deprovision_tenant
+    """Return to the shared database.
 
+    If the organization's content is in its own database, it is moved back first, in
+    the background. The copy in the dedicated database is not deleted.
+    """
+    from app.services.provisioning import forget_dedicated_database, start_move
+
+    tenant = await _organization(db, tenant_id)
+    uses_own = tenant.db_connection_type == "dedicated"
+    _log_provisioning(
+        db,
+        tenant,
+        current_user,
+        "Move back to the shared database started."
+        if uses_own
+        else "Dedicated database connection removed.",
+    )
     try:
-        result = await deprovision_tenant(
-            db=db,
-            tenant_id=tenant_id,
-            actor_id=str(current_user.id),
-        )
-        return result
+        if uses_own:
+            await start_move(db, tenant, current_user.id)
+        else:
+            await forget_dedicated_database(db, tenant)
     except ValueError as e:
+        await db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
+    if uses_own:
+        return {"status": "migrating", "message": "The move back has started."}
+    return {"status": "shared", "message": "The saved connection was removed."}
 
 
 @router.get("/analytics/ai-costs")
@@ -634,7 +749,7 @@ async def get_revenue_forecast(
 async def get_financial_health(
     db: AsyncSession = Depends(get_db), current_user: Any = Depends(require_owner),
 ) -> Any:
-    """Calculate platform financial health score dynamically from actuals."""
+    """Platform financial health: an overall score and the facts behind it."""
     active_subs = (
         await db.scalar(
             select(func.count(Tenant.id)).where(
@@ -647,6 +762,40 @@ async def get_financial_health(
         await db.scalar(
             select(func.sum(Tenant.mrr)).where(
                 Tenant.is_active == True, Tenant.is_deleted == False,
+            ),
+        )
+        or 0.0
+    )
+
+    since = datetime.now(timezone.utc) - timedelta(days=30)
+    paying_orgs = (
+        await db.scalar(
+            select(func.count(Tenant.id)).where(
+                Tenant.is_active == True, Tenant.is_deleted == False, Tenant.mrr > 0,
+            ),
+        )
+        or 0
+    )
+    new_orgs = (
+        await db.scalar(
+            select(func.count(Tenant.id)).where(
+                Tenant.created_at >= since, Tenant.is_deleted == False,
+            ),
+        )
+        or 0
+    )
+    revenue_30d = (
+        await db.scalar(
+            select(func.sum(Invoice.amount)).where(
+                Invoice.status == InvoiceStatus.paid, Invoice.invoice_date >= since,
+            ),
+        )
+        or 0.0
+    )
+    ai_cost_30d = (
+        await db.scalar(
+            select(func.sum(AITokenUsage.cost_usd)).where(
+                AITokenUsage.created_at >= since,
             ),
         )
         or 0.0
@@ -670,10 +819,12 @@ async def get_financial_health(
         "score": max(0, min(100, score)),
         "status": status,
         "metrics": {
-            "revenue_score": score,
-            "growth_score": score,
-            "retention_score": score,
-            "margin_score": score,
+            "active_organizations": active_subs,
+            "paying_organizations": paying_orgs,
+            "new_organizations_30d": new_orgs,
+            "mrr": round(total_mrr, 2),
+            "revenue_30d": round(revenue_30d, 2),
+            "ai_cost_30d": round(ai_cost_30d, 2),
         },
     }
 

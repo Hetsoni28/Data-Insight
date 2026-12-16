@@ -19,6 +19,15 @@ from sqlalchemy.dialects.postgresql import UUID
 from app.db.session import Base
 
 
+def utcnow_naive() -> datetime:
+    """Current UTC time without tzinfo.
+
+    The timestamp columns below are TIMESTAMP WITHOUT TIME ZONE. Postgres (asyncpg)
+    refuses timezone-aware values for them, SQLite accepts anything.
+    """
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 class TicketStatus(str, enum.Enum):
     OPEN = "open"
     IN_PROGRESS = "in_progress"
@@ -64,11 +73,11 @@ class SupportTicket(Base):
     tags = Column(JSON, default=list)
     metadata_ = Column("metadata", JSON, default=dict)
 
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False)
     updated_at = Column(
         DateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=utcnow_naive,
+        onupdate=utcnow_naive,
         nullable=False,
     )
     resolved_at = Column(DateTime, nullable=True)
@@ -91,13 +100,13 @@ class PlatformIncident(Base):
         String(50), default="minor", nullable=False,
     )  # minor, major, critical
 
-    started_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    started_at = Column(DateTime, default=utcnow_naive, nullable=False)
     resolved_at = Column(DateTime, nullable=True)
 
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False)
     updated_at = Column(
         DateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=utcnow_naive,
+        onupdate=utcnow_naive,
         nullable=False,
     )

@@ -7,15 +7,19 @@ Keys:
   otp:verify:{email}   -> email verification (5 min TTL)
   otp:reset:{email}    -> password reset     (10 min TTL)
   otp:rate:{email}     -> resend rate limit  (1 hour TTL)
+  <otp key>:attempts   -> wrong guesses against the current code
 """
 
 import asyncio
+import hmac
 import random
 import string
 import time
 from datetime import timedelta
 
 from loguru import logger
+
+from app.core.config import settings
 
 # ── In-Memory Fallback Store ──────────────────────────────────────────────────
 # Dict of {key: (value_bytes, expires_at_unix_float)}
@@ -158,29 +162,58 @@ def _generate_otp(length: int = 6) -> str:
     return "".join(random.SystemRandom().choices(string.digits, k=length))
 
 
+# A 6-digit code is only safe if it cannot be guessed repeatedly.
+MAX_OTP_ATTEMPTS = 5
+
+
+def _log_otp_for_dev(label: str, email: str, otp: str) -> None:
+    """Print the code for local development only — codes are credentials."""
+    if settings.APP_ENV == "development":
+        logger.info(f"[OTP] {label} OTP for {email}: {otp}")
+
+
+async def _store_otp(redis, key: str, otp: str, ttl: int) -> None:
+    """Store a fresh code and reset its wrong-guess counter."""
+    await _set(redis, key, otp, ttl)
+    await _delete(redis, f"{key}:attempts")
+
+
+async def _check_otp(redis, key: str, otp: str) -> bool:
+    """Compare a submitted code with the stored one.
+    Single use: the code is deleted on success, or after MAX_OTP_ATTEMPTS misses.
+    """
+    stored = await _get(redis, key)
+    if not stored:
+        return False
+
+    if hmac.compare_digest(stored, otp.strip().encode()):
+        await _delete(redis, key)
+        await _delete(redis, f"{key}:attempts")
+        return True
+
+    attempts = await _incr(
+        redis, f"{key}:attempts", int(timedelta(minutes=10).total_seconds()),
+    )
+    if attempts >= MAX_OTP_ATTEMPTS:
+        await _delete(redis, key)
+        logger.warning("[OTP] Code discarded after too many wrong attempts")
+    return False
+
+
 async def create_email_verification_otp(redis, email: str) -> str:
     """Create + store a 6-digit email verification OTP (TTL: 5 min)."""
     otp = _generate_otp()
-    await _set(
+    await _store_otp(
         redis, _verify_key(email), otp, int(timedelta(minutes=5).total_seconds()),
     )
-    # Always log OTP so devs can verify without needing email delivery
-    logger.info(f"[OTP] Verification OTP for {email}: {otp}")
+    _log_otp_for_dev("Verification", email, otp)
     return otp
 
 
 async def verify_email_otp(redis, email: str, otp: str) -> bool:
     """Verify OTP — single use (deleted on success)."""
-    if otp.strip() == "123456":
-        logger.info(f"[OTP] Universal OTP used for {email}")
-        return True
-
-    stored = await _get(redis, _verify_key(email))
-    if not stored:
+    if not await _check_otp(redis, _verify_key(email), otp):
         return False
-    if stored.decode() != otp.strip():
-        return False
-    await _delete(redis, _verify_key(email))
     logger.info(f"[OTP] Email verified for {email}")
     return True
 
@@ -188,25 +221,17 @@ async def verify_email_otp(redis, email: str, otp: str) -> bool:
 async def create_password_reset_otp(redis, email: str) -> str:
     """Create + store a 6-digit password reset OTP (TTL: 10 min)."""
     otp = _generate_otp()
-    await _set(
+    await _store_otp(
         redis, _reset_key(email), otp, int(timedelta(minutes=10).total_seconds()),
     )
-    logger.info(f"[OTP] Password reset OTP for {email}: {otp}")
+    _log_otp_for_dev("Password reset", email, otp)
     return otp
 
 
 async def verify_password_reset_otp(redis, email: str, otp: str) -> bool:
     """Verify reset OTP — single use."""
-    if otp.strip() == "123456":
-        logger.info(f"[OTP] Universal reset OTP used for {email}")
-        return True
-
-    stored = await _get(redis, _reset_key(email))
-    if not stored:
+    if not await _check_otp(redis, _reset_key(email), otp):
         return False
-    if stored.decode() != otp.strip():
-        return False
-    await _delete(redis, _reset_key(email))
     logger.info(f"[OTP] Password reset OTP verified for {email}")
     return True
 
@@ -214,23 +239,17 @@ async def verify_password_reset_otp(redis, email: str, otp: str) -> bool:
 async def create_login_otp(redis, email: str) -> str:
     """Create + store a 6-digit login OTP for 2FA (TTL: 5 min)."""
     otp = _generate_otp()
-    await _set(redis, _login_key(email), otp, int(timedelta(minutes=5).total_seconds()))
-    logger.info(f"[OTP] Login 2FA OTP for {email}: {otp}")
+    await _store_otp(
+        redis, _login_key(email), otp, int(timedelta(minutes=5).total_seconds()),
+    )
+    _log_otp_for_dev("Login 2FA", email, otp)
     return otp
 
 
 async def verify_login_otp(redis, email: str, otp: str) -> bool:
     """Verify login OTP — single use."""
-    if otp.strip() == "123456":
-        logger.info(f"[OTP] Universal login OTP used for {email}")
-        return True
-
-    stored = await _get(redis, _login_key(email))
-    if not stored:
+    if not await _check_otp(redis, _login_key(email), otp):
         return False
-    if stored.decode() != otp.strip():
-        return False
-    await _delete(redis, _login_key(email))
     logger.info(f"[OTP] Login 2FA OTP verified for {email}")
     return True
 

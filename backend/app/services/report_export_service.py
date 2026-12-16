@@ -1,30 +1,91 @@
 """ReportExportService — Real data export for AI Reports (CSV, JSON, PDF)."""
 
+import html
 import io
 import json
-import uuid
+import re
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from app.models.report import Report
 
-from app.models.user import User
-from app.services.report import ReportService
+
+class PdfUnavailableError(RuntimeError):
+    """The PDF library (or the system libraries it needs) is not installed."""
+
+
+# Blueprint parts that have their own layout. Everything else is exported generically,
+# because the blueprint's keys depend on the kind of report.
+CSV_SECTIONS = {
+    "companyOverview", "datasetSummary", "executiveKPIs", "topInsights",
+    "keyRecommendations", "charts", "predictedTrendline",
+}
+PDF_SECTIONS = {
+    "companyOverview", "datasetSummary", "executiveKPIs", "topInsights",
+    "keyRecommendations", "revenueOverview", "businessOpportunities",
+    "potentialRisks", "managementActionPlan", "executiveConclusion",
+}
+
+
+def _heading(key: str) -> str:
+    """"keyMetrics" / "key_metrics" → "Key Metrics"."""
+    words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|_", " ", str(key))
+    return words[:1].upper() + words[1:]
+
+
+def _text(value: Any) -> str:
+    if isinstance(value, dict):
+        return "; ".join(f"{_heading(k)}: {_text(v)}" for k, v in value.items())
+    if isinstance(value, list):
+        return ", ".join(_text(v) for v in value)
+    return "" if value is None else str(value)
+
+
+def _table(value: Any) -> list[list[str]]:
+    """Turn any blueprint value into rows; a list of objects gets a header row."""
+    if isinstance(value, dict):
+        return [[_heading(k), _text(v)] for k, v in value.items()]
+    if isinstance(value, list):
+        if value and all(isinstance(item, dict) for item in value):
+            columns = list(dict.fromkeys(k for item in value for k in item))
+            return [[_heading(c) for c in columns]] + [
+                [_text(item.get(c)) for c in columns] for item in value
+            ]
+        return [[_text(item)] for item in value]
+    return [[_text(value)]]
+
+
+def _csv_safe(value: Any) -> Any:
+    """Stop spreadsheet programs from running report text as a formula."""
+    if not isinstance(value, str) or not value:
+        return value
+    is_number = re.fullmatch(r"[+-]?[\d.,]+ ?%?", value)
+    if value[0] in "=@\t\r" or (value[0] in "+-" and not is_number):
+        return "'" + value
+    return value
+
+
+def _escape(value: Any) -> Any:
+    """HTML-escape every string: titles and AI text must not become markup."""
+    if isinstance(value, str):
+        return html.escape(value)
+    if isinstance(value, list):
+        return [_escape(v) for v in value]
+    if isinstance(value, dict):
+        return {html.escape(str(k)): _escape(v) for k, v in value.items()}
+    return value
 
 
 class ReportExportService:
-    """Service to handle generating file exports (CSV, JSON, PDF) from Reports."""
+    """Generates file exports (CSV, JSON, PDF) from a report's AI blueprint."""
 
-    def __init__(self, session: AsyncSession):
-        self.session = session
-        self.report_service = ReportService(session)
+    @classmethod
+    def generate_export(cls, report: Report, format_type: str) -> dict:
+        """Returns {"content": bytes, "filename": str, "content_type": str}.
 
-    async def generate_export(
-        self, report_id: uuid.UUID, format_type: str, actor: User,
-    ) -> dict:
-        """Generates a real export of the report data from the AI blueprint stored in DB.
-        Returns a dict with {"content": bytes, "filename": str, "content_type": str}
+        The caller is responsible for checking access to the report.
         """
-        report = await self.report_service.get_report(report_id, actor)
+        self = cls()
         blueprint = report.ai_blueprint or {}
         safe_title = (
             "".join([c for c in report.title if c.isalpha() or c.isdigit() or c == " "])
@@ -63,15 +124,20 @@ class ReportExportService:
         import csv
 
         output = io.StringIO()
-        writer = csv.writer(output)
+        csv_writer = csv.writer(output)
+
+        class writer:
+            @staticmethod
+            def writerow(row: list) -> None:
+                csv_writer.writerow([_csv_safe(cell) for cell in row])
 
         # Header row
-        writer.writerow([f"# Report: {title}", "", ""])
+        writer.writerow([f"Report: {title}"])
         writer.writerow([])
 
         # Executive Summary
         if blueprint.get("companyOverview") or blueprint.get("datasetSummary"):
-            writer.writerow(["=== EXECUTIVE SUMMARY ==="])
+            writer.writerow(["EXECUTIVE SUMMARY"])
             if blueprint.get("companyOverview"):
                 writer.writerow(["Company Overview", blueprint["companyOverview"]])
             if blueprint.get("datasetSummary"):
@@ -81,7 +147,7 @@ class ReportExportService:
         # KPIs
         kpis = blueprint.get("executiveKPIs", [])
         if kpis:
-            writer.writerow(["=== KEY PERFORMANCE INDICATORS ==="])
+            writer.writerow(["KEY PERFORMANCE INDICATORS"])
             writer.writerow(["Metric", "Value", "Trend"])
             for kpi in kpis:
                 writer.writerow([
@@ -94,7 +160,7 @@ class ReportExportService:
         # Top Insights
         insights = blueprint.get("topInsights", [])
         if insights:
-            writer.writerow(["=== TOP INSIGHTS ==="])
+            writer.writerow(["TOP INSIGHTS"])
             for i, insight in enumerate(insights, 1):
                 writer.writerow([f"{i}.", insight])
             writer.writerow([])
@@ -102,7 +168,7 @@ class ReportExportService:
         # Recommendations
         recs = blueprint.get("keyRecommendations", [])
         if recs:
-            writer.writerow(["=== KEY RECOMMENDATIONS ==="])
+            writer.writerow(["KEY RECOMMENDATIONS"])
             for i, rec in enumerate(recs, 1):
                 writer.writerow([f"{i}.", rec])
             writer.writerow([])
@@ -110,7 +176,7 @@ class ReportExportService:
         # BI Dashboard Charts data (if dashboard report)
         charts = blueprint.get("charts", [])
         for chart in charts:
-            writer.writerow([f"=== CHART: {chart.get('title', 'Data')} ==="])
+            writer.writerow([f"CHART: {chart.get('title', 'Data')}"])
             data = chart.get("data", [])
             if data and isinstance(data, list) and len(data) > 0:
                 headers = list(data[0].keys())
@@ -122,7 +188,7 @@ class ReportExportService:
         # Forecast data
         trendline = blueprint.get("predictedTrendline", [])
         if trendline:
-            writer.writerow(["=== FORECAST DATA ==="])
+            writer.writerow(["FORECAST DATA"])
             writer.writerow(["Period", "Historical Value", "Predicted Value", "Optimistic Bound", "Pessimistic Bound"])
             for point in trendline:
                 writer.writerow([
@@ -132,6 +198,14 @@ class ReportExportService:
                     point.get("optimisticBound", ""),
                     point.get("pessimisticBound", ""),
                 ])
+            writer.writerow([])
+
+        for key, value in blueprint.items():
+            if key not in CSV_SECTIONS and value not in (None, "", [], {}):
+                writer.writerow([_heading(key).upper()])
+                for row in _table(value):
+                    writer.writerow(row)
+                writer.writerow([])
 
         return output.getvalue().encode("utf-8-sig")  # utf-8-sig for Excel CSV compatibility
 
@@ -143,12 +217,14 @@ class ReportExportService:
         """Generate a professional PDF report from the AI blueprint using weasyprint."""
         try:
             from weasyprint import HTML
-            html_content = self._build_pdf_html(blueprint, title)
-            pdf_bytes = HTML(string=html_content).write_pdf()
-            return pdf_bytes
-        except ImportError:
-            # If weasyprint is not installed, fall back to a plain-text PDF-like bytes
-            return self._fallback_pdf(blueprint, title)
+        except (ImportError, OSError) as exc:  # OSError: GTK/Pango not installed
+            raise PdfUnavailableError(str(exc)) from exc
+
+        def no_external_files(url: str, *args, **kwargs):
+            raise ValueError("Reports may not load external files.")
+
+        html_content = self._build_pdf_html(_escape(blueprint), html.escape(title))
+        return HTML(string=html_content, url_fetcher=no_external_files).write_pdf()
 
     def _build_pdf_html(self, blueprint: dict, title: str) -> str:
         """Build a beautiful branded HTML string that weasyprint will convert to PDF."""
@@ -180,12 +256,30 @@ class ReportExportService:
             f"<li>{action}</li>" for action in blueprint.get("managementActionPlan", [])
         )
 
+        other_sections = ""
+        for key, value in blueprint.items():
+            if key in PDF_SECTIONS or value in (None, "", [], {}):
+                continue
+            parts = (
+                [(c.get("title") or "Chart", c.get("data") or []) for c in value]
+                if key == "charts" and isinstance(value, list)
+                else [(_heading(key), value)]
+            )
+            for heading, part in parts:
+                rows = "".join(
+                    "<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>"
+                    for row in _table(part)
+                )
+                other_sections += (
+                    f'<div class="section"><div class="section-title">{heading}</div>'
+                    f'<table class="data">{rows}</table></div>'
+                )
+
         return f"""<!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8">
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{ font-family: Inter, Arial, sans-serif; color: #1e293b; background: #fff; font-size: 12px; }}
   .header {{ background: linear-gradient(135deg, #059669, #10b981); color: white; padding: 36px 48px 28px; }}
@@ -202,6 +296,8 @@ class ReportExportService:
   .kpi-value {{ font-size: 20px; font-weight: 800; color: #1e293b; margin-bottom: 4px; }}
   .kpi-trend {{ font-size: 11px; font-weight: 600; }}
   ul {{ padding-left: 20px; }}
+  table.data {{ width: 100%; border-collapse: collapse; }}
+  table.data td {{ border: 1px solid #e2e8f0; padding: 6px 8px; color: #475569; }}
   li {{ margin-bottom: 6px; line-height: 1.6; color: #475569; }}
   .two-col {{ display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }}
   .box {{ background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; }}
@@ -240,6 +336,8 @@ class ReportExportService:
 
   {'<div class="section"><div class="section-title">Executive Conclusion</div><div class="conclusion">' + blueprint.get("executiveConclusion", "") + '</div></div>' if blueprint.get("executiveConclusion") else ""}
 
+  {other_sections}
+
   <div class="footer">
     <span>Data Insight AI Platform · Confidential</span>
     <span>Generated: {now}</span>
@@ -247,18 +345,3 @@ class ReportExportService:
 </div>
 </body>
 </html>"""
-
-    def _fallback_pdf(self, blueprint: dict, title: str) -> bytes:
-        """Simple fallback if weasyprint is not available — returns UTF-8 text as bytes."""
-        lines = [f"REPORT: {title}", "=" * 60, ""]
-        if blueprint.get("companyOverview"):
-            lines += ["COMPANY OVERVIEW", blueprint["companyOverview"], ""]
-        for kpi in blueprint.get("executiveKPIs", []):
-            lines.append(f"• {kpi.get('label')}: {kpi.get('value')} ({kpi.get('trend')})")
-        lines += ["", "TOP INSIGHTS"]
-        for insight in blueprint.get("topInsights", []):
-            lines.append(f"- {insight}")
-        lines += ["", "RECOMMENDATIONS"]
-        for rec in blueprint.get("keyRecommendations", []):
-            lines.append(f"- {rec}")
-        return "\n".join(lines).encode("utf-8")

@@ -2,29 +2,24 @@
 
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { motion, AnimatePresence } from "framer-motion"
 import {
-  Shield, Server, Database, CheckCircle2,
-  AlertTriangle, Loader2, Eye, EyeOff,
-  Lock, Unlock, X, HardDrive, Info
+  Shield, Server, Database, CheckCircle2, AlertTriangle, Loader2, Eye, EyeOff,
+  Lock, Unlock, Info,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
-import {
-  Dialog, DialogContent, DialogHeader,
-  DialogTitle, DialogDescription, DialogFooter,
-} from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import api from "@/lib/api"
 import { toast } from "sonner"
 
 // ── Status Badge ──────────────────────────────────────────────────────────────
 function ProvisioningBadge({ status }: { status: string }) {
   const config: Record<string, { label: string; className: string; icon: any }> = {
-    none:         { label: "Not Provisioned",  className: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",        icon: Database },
-    pending:      { label: "Pending",           className: "bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",     icon: Loader2 },
-    provisioning: { label: "Provisioning...",   className: "bg-sky-100 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",            icon: Loader2 },
+    none:         { label: "Shared",  className: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",        icon: Database },
+    pending:      { label: "Ready to move",           className: "bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",     icon: Database },
+    migrating:    { label: "Moving data...",   className: "bg-sky-100 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",            icon: Loader2 },
     ready:        { label: "Dedicated — Ready", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400", icon: CheckCircle2 },
     failed:       { label: "Failed",            className: "bg-rose-100 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400",         icon: AlertTriangle },
   }
@@ -32,7 +27,7 @@ function ProvisioningBadge({ status }: { status: string }) {
   const Icon = c.icon
   return (
     <Badge className={`text-[10px] font-bold uppercase flex items-center gap-1 px-2.5 py-1 ${c.className}`}>
-      <Icon className={`h-3 w-3 ${status === "provisioning" || status === "pending" ? "animate-spin" : ""}`} />
+      <Icon className={`h-3 w-3 ${status === "migrating" ? "animate-spin" : ""}`} />
       {c.label}
     </Badge>
   )
@@ -47,9 +42,9 @@ function SecurityNote() {
         <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">End-to-End Secure</p>
         <ul className="text-[11px] text-emerald-700 dark:text-emerald-400 space-y-0.5">
           <li>• Connection validated before anything is saved</li>
-          <li>• URL encrypted with AES-256 Fernet — never stored in plain text</li>
-          <li>• Raw URL never returned to the browser, only status</li>
-          <li>• Every action written to the immutable audit log</li>
+          <li>• The address is stored encrypted, never in plain text</li>
+          <li>• It is never sent back to the browser, only the status</li>
+          <li>• Every action is written to the billing activity</li>
         </ul>
       </div>
     </div>
@@ -66,9 +61,9 @@ interface Props {
 
 export function TenantProvisioningModal({ tenantId, tenantName, isOpen, onClose }: Props) {
   const [dbUrl, setDbUrl] = useState("")
-  const [bucketName, setBucketName] = useState("")
   const [showUrl, setShowUrl] = useState(false)
   const [confirmDeprovision, setConfirmDeprovision] = useState(false)
+  const [confirmMove, setConfirmMove] = useState(false)
   const queryClient = useQueryClient()
 
   // ── Fetch current provisioning status ─────────────────────────────────────
@@ -81,7 +76,30 @@ export function TenantProvisioningModal({ tenantId, tenantName, isOpen, onClose 
     enabled: isOpen && !!tenantId,
     refetchInterval: (query) => {
       const data = query?.state?.data as any
-      return data?.provisioning_status === "provisioning" ? 3000 : false
+      return data?.provisioning_status === "migrating" ? 3000 : false
+    },
+  })
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["provisioning-status", tenantId] })
+    queryClient.invalidateQueries({ queryKey: ["owner-subscriptions-list"] })
+    queryClient.invalidateQueries({ queryKey: ["owner-billing-activity"] })
+  }
+
+  // ── Start or cancel the move ───────────────────────────────────────────────
+  const moveMutation = useMutation({
+    mutationFn: async (action: "start" | "cancel") => {
+      const res = await api.post(`/owner/billing/${tenantId}/provision/${action}`)
+      return res.data
+    },
+    onSuccess: (data: { message: string }) => {
+      toast.success(data.message)
+      setConfirmMove(false)
+      refresh()
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || "This did not work. Please try again.")
+      refresh()
     },
   })
 
@@ -90,20 +108,17 @@ export function TenantProvisioningModal({ tenantId, tenantName, isOpen, onClose 
     mutationFn: async () => {
       const res = await api.post(`/owner/billing/${tenantId}/provision`, {
         db_url: dbUrl,
-        bucket_name: bucketName || null,
       })
       return res.data
     },
     onSuccess: () => {
-      toast.success(`✅ ${tenantName} provisioned. Dedicated DB is live.`)
-      setDbUrl(""); setBucketName(""); setShowUrl(false)
-      queryClient.invalidateQueries({ queryKey: ["provisioning-status", tenantId] })
-      queryClient.invalidateQueries({ queryKey: ["owner-subscriptions-list"] })
-      queryClient.invalidateQueries({ queryKey: ["owner-billing-activity"] })
+      toast.success(`Connection for ${tenantName} saved. You can start the move now.`)
+      setDbUrl(""); setShowUrl(false)
+      refresh()
     },
     onError: (err: any) => {
-      const msg = err?.response?.data?.detail || "Provisioning failed."
-      toast.error(`❌ ${msg}`)
+      const detail = err?.response?.data?.detail
+      toast.error(typeof detail === "string" ? detail : "The connection could not be saved. Please check the address.")
     },
   })
 
@@ -113,11 +128,10 @@ export function TenantProvisioningModal({ tenantId, tenantName, isOpen, onClose 
       const res = await api.post(`/owner/billing/${tenantId}/deprovision`)
       return res.data
     },
-    onSuccess: () => {
-      toast.success(`${tenantName} reverted to shared database.`)
+    onSuccess: (data: { message: string }) => {
+      toast.success(data.message)
       setConfirmDeprovision(false)
-      queryClient.invalidateQueries({ queryKey: ["provisioning-status", tenantId] })
-      queryClient.invalidateQueries({ queryKey: ["owner-subscriptions-list"] })
+      refresh()
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.detail || "Failed to deprovision.")
@@ -130,8 +144,9 @@ export function TenantProvisioningModal({ tenantId, tenantName, isOpen, onClose 
     provisionMutation.mutate()
   }
 
-  const isProvisioned = status?.provisioning_status === "ready"
-  const isBusy = provisionMutation.isPending || deprovisionMutation.isPending
+  const isProvisioned = status?.db_connection_type === "dedicated"
+  const isMoving = status?.provisioning_status === "migrating"
+  const isBusy = provisionMutation.isPending || deprovisionMutation.isPending || moveMutation.isPending
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -144,8 +159,9 @@ export function TenantProvisioningModal({ tenantId, tenantName, isOpen, onClose 
             Dedicated Database Provisioning
           </DialogTitle>
           <DialogDescription className="text-slate-500 text-sm">
-            Provision an isolated, dedicated PostgreSQL database for{" "}
-            <span className="font-semibold text-slate-700 dark:text-slate-300">{tenantName}</span>.
+            Keep the datasets, reports and dashboards of{" "}
+            <span className="font-semibold text-slate-700 dark:text-slate-300">{tenantName}</span>{" "}
+            in their own PostgreSQL database. Accounts, billing and files stay where they are.
           </DialogDescription>
         </DialogHeader>
 
@@ -169,22 +185,51 @@ export function TenantProvisioningModal({ tenantId, tenantName, isOpen, onClose 
             }
           </div>
 
-          {/* Status Details (when provisioned) */}
-          {isProvisioned && status && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-500/5 border border-emerald-100 dark:border-emerald-500/15 text-center">
-                <Database className="h-4 w-4 text-emerald-600 dark:text-emerald-400 mx-auto mb-1" />
-                <p className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">Dedicated DB</p>
-                <p className="text-[10px] text-emerald-600 dark:text-emerald-500 mt-0.5">
-                  {status.has_dedicated_db ? "Configured & Encrypted" : "Not set"}
-                </p>
-              </div>
-              <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-500/5 border border-emerald-100 dark:border-emerald-500/15 text-center">
-                <HardDrive className="h-4 w-4 text-emerald-600 dark:text-emerald-400 mx-auto mb-1" />
-                <p className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">Storage Bucket</p>
-                <p className="text-[10px] text-emerald-600 dark:text-emerald-500 mt-0.5">
-                  {status.has_dedicated_bucket ? "Configured" : "Shared"}
-                </p>
+          {status?.provisioning_error && (
+            <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/5 border border-rose-200 dark:border-rose-500/20 text-xs text-rose-700 dark:text-rose-400">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <p><span className="font-semibold">The last move did not work. No data was lost.</span> {status.provisioning_error}</p>
+            </div>
+          )}
+
+          {isMoving && (
+            <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-500/5 border border-sky-200 dark:border-sky-500/20 space-y-2 text-xs text-sky-800 dark:text-sky-300">
+              <p>
+                The data is being copied. Members of {tenantName} see a &quot;please try again in a few
+                minutes&quot; message on their data pages until this is finished. You can close this window.
+              </p>
+              <button
+                onClick={() => moveMutation.mutate("cancel")}
+                disabled={isBusy}
+                className="underline hover:no-underline"
+              >
+                It hangs? Cancel the move
+              </button>
+            </div>
+          )}
+
+          {/* Start the move (when a connection is saved) */}
+          {!isProvisioned && !isMoving && status?.has_dedicated_db && (
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/5 border border-emerald-200 dark:border-emerald-500/20 space-y-3">
+              <p className="text-xs text-emerald-800 dark:text-emerald-300">
+                {confirmMove
+                  ? `A backup is made first. ${tenantName} cannot work with its data until the move is finished. Start now?`
+                  : "A connection is saved. The data is still in the shared database."}
+              </p>
+              <div className="flex gap-2">
+                {confirmMove && (
+                  <Button size="sm" variant="outline" onClick={() => setConfirmMove(false)} className="rounded-xl text-xs flex-1 border-slate-200 dark:border-white/10">
+                    Cancel
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  disabled={isBusy}
+                  onClick={() => (confirmMove ? moveMutation.mutate("start") : setConfirmMove(true))}
+                  className="rounded-xl text-xs flex-1 bg-emerald-500 hover:bg-emerald-400 text-white"
+                >
+                  {moveMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Move the data"}
+                </Button>
               </div>
             </div>
           )}
@@ -193,7 +238,7 @@ export function TenantProvisioningModal({ tenantId, tenantName, isOpen, onClose 
           <SecurityNote />
 
           {/* Provision Form (only when not yet provisioned or failed) */}
-          {!isProvisioned && (
+          {!isProvisioned && !isMoving && !isStatusLoading && (
             <form onSubmit={handleProvision} className="space-y-4">
               <div className="space-y-1.5">
                 <Label className="text-sm font-semibold text-slate-700 dark:text-slate-300">
@@ -220,22 +265,8 @@ export function TenantProvisioningModal({ tenantId, tenantName, isOpen, onClose 
                 </div>
                 <p className="text-[11px] text-slate-400 flex items-center gap-1">
                   <Info className="h-3 w-3" />
-                  This URL will be validated and then encrypted. It is never stored in plain text.
+                  Please use a new, empty database. The connection is tested first.
                 </p>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                  Storage Bucket Name
-                  <span className="text-xs font-normal text-slate-400 ml-2">(optional)</span>
-                </Label>
-                <Input
-                  placeholder="e.g. tenant-company-a-prod"
-                  value={bucketName}
-                  onChange={(e) => setBucketName(e.target.value)}
-                  disabled={isBusy}
-                  className="rounded-xl border-slate-200 dark:border-white/10 focus-visible:ring-emerald-500/50"
-                />
               </div>
 
               <Button
@@ -244,15 +275,15 @@ export function TenantProvisioningModal({ tenantId, tenantName, isOpen, onClose 
                 className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold shadow-md shadow-emerald-500/20 h-11"
               >
                 {provisionMutation.isPending
-                  ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Validating & Provisioning...</>
-                  : <><Shield className="h-4 w-4 mr-2" />Provision Dedicated Database</>
+                  ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Testing the connection...</>
+                  : <><Shield className="h-4 w-4 mr-2" />{status?.has_dedicated_db ? "Replace the connection" : "Save the connection"}</>
                 }
               </Button>
             </form>
           )}
 
-          {/* Deprovision (only when provisioned) */}
-          {isProvisioned && (
+          {/* Deprovision (when a connection is saved) */}
+          {!isMoving && status?.has_dedicated_db && (
             <div className="pt-2 border-t border-slate-100 dark:border-white/10">
               {!confirmDeprovision ? (
                 <button
@@ -260,12 +291,14 @@ export function TenantProvisioningModal({ tenantId, tenantName, isOpen, onClose 
                   className="text-xs text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 flex items-center gap-1.5 transition-colors"
                 >
                   <Unlock className="h-3.5 w-3.5" />
-                  Revert to shared database
+                  {isProvisioned ? "Move back to the shared database" : "Remove the saved connection"}
                 </button>
               ) : (
                 <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/5 border border-rose-200 dark:border-rose-500/20 space-y-3">
                   <p className="text-xs font-semibold text-rose-700 dark:text-rose-400">
-                    ⚠️ This will clear the dedicated DB configuration. The client&apos;s data on their dedicated server is NOT deleted — you just remove the pointer.
+                    {isProvisioned
+                      ? "The data is copied back to the shared database. The copy in the dedicated database is not deleted."
+                      : "The saved connection is removed. No data is changed."}
                   </p>
                   <div className="flex gap-2">
                     <Button size="sm" variant="outline"
@@ -279,7 +312,7 @@ export function TenantProvisioningModal({ tenantId, tenantName, isOpen, onClose 
                       className="rounded-xl text-xs flex-1 bg-rose-500 hover:bg-rose-400 text-white">
                       {deprovisionMutation.isPending
                         ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        : "Confirm Revert"
+                        : "Confirm"
                       }
                     </Button>
                   </div>

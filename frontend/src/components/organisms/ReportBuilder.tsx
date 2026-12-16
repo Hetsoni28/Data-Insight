@@ -1,22 +1,32 @@
 "use client"
 
 import { useState } from "react"
-import { Database, LayoutTemplate, Save, Loader2, Sparkles, Plus, Trash2 } from "lucide-react"
+import { toast } from "sonner"
+import type { ReportQueryResult } from "@/lib/report.service"
+import { Database, LayoutTemplate, Loader2, Sparkles, Plus, Trash2 } from "lucide-react"
 
-export function ReportBuilder({ onSave }: { onSave: (config: any) => Promise<void> }) {
+export function ReportBuilder({ onRun }: { onRun: (config: any) => Promise<ReportQueryResult> }) {
   const [dimensions, setDimensions] = useState<string[]>([""])
   const [metrics, setMetrics] = useState<any[]>([{ field: "", aggregation: "sum" }])
   const [datasetId, setDatasetId] = useState("")
   const [loading, setLoading] = useState(false)
+  const [result, setResult] = useState<ReportQueryResult | null>(null)
 
-  const handleSave = async () => {
+  const handleRun = async () => {
     setLoading(true)
-    await onSave({
-      dataset_id: datasetId,
-      dimensions: dimensions.filter(d => d.trim()),
-      metrics: metrics.filter(m => m.field.trim())
-    })
-    setLoading(false)
+    setResult(null)
+    try {
+      setResult(await onRun({
+        dataset_id: datasetId.trim(),
+        dimensions: dimensions.map(d => d.trim()).filter(Boolean),
+        metrics: metrics.map(m => ({ ...m, field: m.field.trim() })).filter(m => m.field)
+      }))
+    } catch (e: any) {
+      const detail = e.response?.data?.detail ?? e.response?.data?.message
+      toast.error(typeof detail === "string" ? detail : "Failed to run this query")
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -95,10 +105,30 @@ export function ReportBuilder({ onSave }: { onSave: (config: any) => Promise<voi
         </div>
         
         <div className="pt-6 border-t border-slate-200 dark:border-white/10 flex justify-end">
-          <button onClick={handleSave} disabled={loading || !datasetId} className="px-5 py-2.5 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl flex items-center gap-2 transition-all shadow-sm shadow-indigo-500/20 disabled:opacity-50 disabled:cursor-not-allowed">
+          <button onClick={handleRun} disabled={loading || !datasetId} className="px-5 py-2.5 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl flex items-center gap-2 transition-all shadow-sm shadow-indigo-500/20 disabled:opacity-50 disabled:cursor-not-allowed">
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} Build Report Query
           </button>
         </div>
+
+        {result && (
+          <div className="border border-slate-200 dark:border-white/10 rounded-xl overflow-auto max-h-96">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0">
+                <tr>
+                  {result.columns.map(c => <th key={c} className="text-left px-4 py-2 font-semibold text-slate-700 dark:text-slate-300">{c}</th>)}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                {result.rows.map((row, i) => (
+                  <tr key={i}>
+                    {row.map((cell, j) => <td key={j} className="px-4 py-2 text-slate-600 dark:text-slate-400">{cell === null ? "—" : String(cell)}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {result.rows.length === 0 && <p className="p-4 text-sm text-slate-500">No rows match this query.</p>}
+          </div>
+        )}
       </div>
     </div>
   )

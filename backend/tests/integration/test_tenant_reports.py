@@ -7,7 +7,7 @@ from app.models.dataset import Dataset
 from app.models.user import User, UserRole
 from app.models.tenant_role import TenantRole
 from sqlalchemy.ext.asyncio import AsyncSession
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 @pytest.mark.asyncio
 async def test_generate_excel_report_task_dispatch(client: AsyncClient, test_db: AsyncSession):
@@ -42,8 +42,11 @@ async def test_generate_excel_report_task_dispatch(client: AsyncClient, test_db:
     
     app.dependency_overrides[get_current_active_tenant_user] = lambda: user
     
-    # Mock the celery task
-    with patch("app.api.v1.tenant_reports.generate_excel_report_task.delay") as mock_delay:
+    # Mock the celery task, and the live update that is sent through Redis
+    with (
+        patch("app.core.websockets.manager.publish_tenant_event", new=AsyncMock()),
+        patch("app.api.v1.tenant_reports.generate_excel_report_task.delay") as mock_delay,
+    ):
         response = await client.post(
             "/api/v1/tenant-reports/generate",
             json={

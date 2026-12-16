@@ -1,7 +1,7 @@
 "use client"
 
 import { motion, AnimatePresence } from "framer-motion"
-import { Database, SearchX, Clock, ChevronRight, Search, Filter } from "lucide-react"
+import { Database, SearchX, Clock, ChevronRight, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -66,10 +66,6 @@ export function DatasetTable({
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <Button variant="outline" className="w-full sm:w-auto h-11 gap-2 rounded-xl bg-white/50 dark:bg-slate-900/50 backdrop-blur-md shadow-sm border-slate-200 dark:border-white/10 hover:border-emerald-500/30 hover:bg-emerald-50 dark:hover:bg-emerald-500/10">
-            <Filter className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            Filters
-          </Button>
         </div>
       </div>
       

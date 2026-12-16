@@ -2,21 +2,8 @@
 
 import React, { useState, useRef, useEffect, memo, useCallback } from "react";
 import {
-  Send,
-    Sparkles,
-  Plus,
-  Trash2,
-  Edit2,
-  Check,
-  TrendingUp,
-  BarChart3,
-  PieChart as PieChartIcon,
-  LineChart as LineChartIcon,
-  Layers,
-  Pin,
-  ChevronRight,
-  Database,
-  ArrowUpRight,
+  Send, Sparkles, Plus, Trash2, Edit2, Check, BarChart3, PieChart as PieChartIcon,
+  LineChart as LineChartIcon, Layers, ChevronRight, Database, ArrowUpRight,
 } from "lucide-react";
 import { Logo } from "@/components/atoms/Logo";
 import { toast } from "sonner";
@@ -50,7 +37,7 @@ import {
 const COLORS = ["#10b981", "#3b82f6", "#f59e0b", "#8b5cf6", "#ec4899", "#06b6d4", "#f97316"];
 
 // --- Optimized Artifact Renderer ---
-const ArtifactView = memo(({ artifact, onPin }: { artifact: any; onPin: (art: any) => void }) => {
+const ArtifactView = memo(({ artifact }: { artifact: any }) => {
   if (!artifact) return null;
 
   if (artifact.type === "kpi") {
@@ -70,17 +57,6 @@ const ArtifactView = memo(({ artifact, onPin }: { artifact: any; onPin: (art: an
             </div>
           </div>
         ))}
-        <div className="col-span-full flex justify-end">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => onPin(artifact)}
-            className="text-xs gap-1.5 h-7 rounded-lg border-slate-200 dark:border-white/10 hover:bg-emerald-50"
-          >
-            <Pin className="w-3.5 h-3.5 text-emerald-600" />
-            Pin to Dashboard
-          </Button>
-        </div>
       </div>
     );
   }
@@ -111,15 +87,6 @@ const ArtifactView = memo(({ artifact, onPin }: { artifact: any; onPin: (art: an
               {artifact.title || "Visual Data Analysis"}
             </h4>
           </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => onPin(artifact)}
-            className="text-xs gap-1 h-7 text-slate-500 dark:text-slate-400 hover:text-emerald-600"
-          >
-            <Pin className="w-3 h-3" />
-            Pin
-          </Button>
         </div>
 
         <div className="w-full h-56">
@@ -183,10 +150,8 @@ ArtifactView.displayName = "ArtifactView";
 // --- Memoized Message Bubble Component ---
 const ChatMessageBubble = memo(({
   msg,
-  onPin,
 }: {
   msg: ChatMessageItem;
-  onPin: (art: any) => void;
 }) => {
   const isUser = msg.role === "user";
 
@@ -292,7 +257,7 @@ const ChatMessageBubble = memo(({
                   <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce [animation-delay:0.4s]" />
                 </div>
               )}
-              <ArtifactView artifact={msg.artifact_data} onPin={onPin} />
+              <ArtifactView artifact={msg.artifact_data} />
             </>
           )}
         </div>
@@ -373,7 +338,7 @@ export function CopilotChat({
   const fetchSessions = useCallback(async () => {
     try {
       const res = await AIService.getSessions(selectedDatasetId || undefined);
-      const list = res?.sessions || res?.data?.sessions || [];
+      const list = res?.sessions || [];
       setSessions(list);
       if (list.length > 0 && !currentSessionId) {
         loadSession(list[0].id);
@@ -434,7 +399,7 @@ export function CopilotChat({
       setCurrentSessionId(newSession.id);
       setMessages([]);
       toast.success("New chat session created");
-    } catch (err) {
+    } catch {
       toast.error("Failed to create new session");
     }
   };
@@ -449,7 +414,7 @@ export function CopilotChat({
       setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
       setEditingSessionId(null);
       toast.success("Session renamed");
-    } catch (err) {
+    } catch {
       toast.error("Failed to rename session");
     }
   };
@@ -464,14 +429,10 @@ export function CopilotChat({
         setMessages([]);
       }
       toast.success("Session deleted");
-    } catch (err) {
+    } catch {
       toast.error("Failed to delete session");
     }
   };
-
-  const handlePinToDashboard = useCallback((artifact: any) => {
-    toast.success("Widget pinned to Dashboard Workspace!");
-  }, []);
 
   const handleSend = async (questionText?: string) => {
     const textToSend = questionText || input;
@@ -782,7 +743,6 @@ export function CopilotChat({
                 <ChatMessageBubble
                   key={msg.id || idx}
                   msg={msg}
-                  onPin={handlePinToDashboard}
                 />
               ))}
             </div>

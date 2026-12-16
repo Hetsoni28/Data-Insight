@@ -69,7 +69,10 @@ export default function Sidebar({ user, workspaces = [], activeWs = null, loadin
 
       {/* Workspace picker — overflow-visible so dropdown escapes sidebar bounds */}
       <div className={`px-4 pb-6 relative z-[100] transition-all duration-300 ${isCollapsed ? "px-2" : ""}`}>
-        <WorkspacePicker workspaces={workspaces} activeWs={activeWs} loadingWs={loadingWs} isCollapsed={isCollapsed} />
+        {/* Workspaces belong to an organization, which the platform owner has none of */}
+        {user?.tenant_id && (
+          <WorkspacePicker workspaces={workspaces} activeWs={activeWs} loadingWs={loadingWs} isCollapsed={isCollapsed} />
+        )}
       </div>
 
 

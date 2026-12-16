@@ -1,4 +1,5 @@
-﻿import { Building, AlertTriangle } from "lucide-react"
+﻿import Link from "next/link"
+import { Building, AlertTriangle } from "lucide-react"
 
 interface OrganizationUsage {
   id: string
@@ -29,9 +30,9 @@ export function StorageOrganizationUsage({ organizations = [] }: StorageOrganiza
           <Building className="h-5 w-5 text-emerald-500" />
           Organization Storage Usage
         </h3>
-        <button className="text-sm text-emerald-600 dark:text-emerald-400 font-medium hover:underline">
+        <Link href="/owner/dashboard/organizations" className="text-sm text-emerald-600 dark:text-emerald-400 font-medium hover:underline">
           View All
-        </button>
+        </Link>
       </div>
 
       <div className="overflow-y-auto p-4 flex-1 space-y-4 custom-scrollbar">

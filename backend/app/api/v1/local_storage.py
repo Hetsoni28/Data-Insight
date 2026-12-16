@@ -1,14 +1,17 @@
 """Local file storage serve endpoint — streams uploaded files when Supabase is not configured."""
 
 import mimetypes
-from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
-router = APIRouter()
+from app.core.storage import (
+    is_local_storage,
+    resolve_local_path,
+    verify_local_signature,
+)
 
-LOCAL_UPLOADS_DIR = Path("uploads")
+router = APIRouter()
 
 
 @router.get(
@@ -16,16 +19,26 @@ LOCAL_UPLOADS_DIR = Path("uploads")
     summary="Serve a locally-stored file (dev fallback when Supabase is not configured)",
     include_in_schema=True,
 )
-async def serve_local_file(bucket: str, path: str):
+async def serve_local_file(
+    bucket: str, path: str, expires: int = 0, signature: str = "",
+):
     """Streams a file from the local uploads directory.
-    This endpoint is the fallback used when Supabase Storage is not configured.
-    The path mirrors what get_signed_url() returns for local mode:
-        /api/v1/storage/{bucket}/{path}
-    """
-    file_path = LOCAL_UPLOADS_DIR / bucket / path
 
-    if not file_path.exists() or not file_path.is_file():
-        raise HTTPException(status_code=404, detail=f"File not found: {bucket}/{path}")
+    Only used when Supabase Storage is not configured. Like a Supabase signed URL,
+    the link itself is the permission: it must carry the signature and expiry that
+    get_signed_url() adds after the caller's access has been checked.
+    """
+    if not is_local_storage():
+        raise HTTPException(status_code=404, detail="File not found")
+
+    if not verify_local_signature(bucket, path, expires, signature):
+        raise HTTPException(
+            status_code=403, detail="This download link is invalid or has expired.",
+        )
+
+    file_path = resolve_local_path(bucket, path)
+    if file_path is None or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
 
     # Guess the media type from the file extension
     media_type, _ = mimetypes.guess_type(str(file_path))

@@ -1,8 +1,7 @@
-import os
-import shutil
-import socket
+import secrets
 from typing import Any
 
+import asyncpg
 from fastapi import (
     APIRouter,
     Depends,
@@ -11,18 +10,28 @@ from fastapi import (
     Request,
     UploadFile,
 )
+from loguru import logger
 from pydantic import BaseModel
-from sqlalchemy import create_engine, select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import RequireRole, get_db
+from app.api.v1.public import logo_path
+from app.core.storage import DATASETS_BUCKET, upload_file
 from app.models.audit_log import AuditLog
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.schemas.tenant import TenantResponse, TenantUpdateRequest
+from app.services import email as email_service
+from app.services.domain_verification import (
+    normalize_domain,
+    owns_domain,
+    verification_record,
+)
 
 router = APIRouter()
+
+MAX_LOGO_BYTES = 2 * 1024 * 1024
 
 
 class TenantBrandingUpdateRequest(BaseModel):
@@ -281,37 +290,30 @@ async def test_data_connection(
                 detail="Postgres connection requires host, database, username, and password.",
             )
 
-        # Build connection string
-        port = req.port or 5432
-        db_url = f"postgresql://{req.username}:{req.password}@{req.host}:{port}/{req.database}"
-
         try:
-            # Create a synchronous engine just to test connection
-            engine = create_engine(db_url, connect_args={"connect_timeout": 5})
-            with engine.connect():
-                pass  # Connection successful
-            return {
-                "status": "success",
-                "message": "Successfully connected to Postgres.",
-            }
-        except SQLAlchemyError as e:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Database connection failed: {e.__class__.__name__!s}",
+            connection = await asyncpg.connect(
+                host=req.host,
+                port=req.port or 5432,
+                user=req.username,
+                password=req.password,
+                database=req.database,
+                timeout=5,
             )
+            await connection.close()
         except Exception as e:
             raise HTTPException(
-                status_code=400, detail=f"Database connection failed: {e!s}",
-            )
-
-    elif req.provider.lower() == "snowflake":
-        if not (req.host and req.username):
-            raise HTTPException(
                 status_code=400,
-                detail="Snowflake connection requires account locator (host) and username.",
+                detail=f"Database connection failed: {str(e) or type(e).__name__}",
             )
-        # Mock snowflake for now as we don't have snowflake-connector-python
-        return {"status": "success", "message": "Snowflake configuration verified."}
+        return {
+            "status": "success",
+            "message": "Successfully connected to Postgres.",
+        }
+
+    if req.provider.lower() == "snowflake":
+        raise HTTPException(
+            status_code=400, detail="Snowflake connections are not supported yet.",
+        )
 
     raise HTTPException(status_code=400, detail="Unsupported provider.")
 
@@ -326,33 +328,54 @@ async def verify_custom_domain(
     current_user: User = Depends(RequireRole(["organization-admin", "org_admin"])),
     db: AsyncSession = Depends(get_db),
 ) -> Any:
-    """Real DNS verification for a custom domain."""
-    if not req.domain or "." not in req.domain:
+    """Check that the organization controls the domain, using a DNS TXT record."""
+    domain = normalize_domain(req.domain)
+    if not domain:
         raise HTTPException(status_code=400, detail="Invalid domain format.")
 
     tenant_id = current_user.tenant_id
-    stmt = select(Tenant).where(Tenant.id == tenant_id)
-    res = await db.execute(stmt)
-    tenant = res.scalars().first()
+    tenant = await db.scalar(select(Tenant).where(Tenant.id == tenant_id))
     if not tenant:
         raise HTTPException(status_code=404, detail="Tenant not found")
 
-    try:
-        # Perform actual DNS lookup
-        socket.gethostbyname(req.domain)
-        tenant.custom_domain_status = "verified"
-        message = "Domain successfully verified."
-    except socket.gaierror:
-        tenant.custom_domain_status = "failed"
-        message = "DNS records not found or misconfigured."
+    record = verification_record(tenant_id, domain)
+    if not await owns_domain(tenant_id, domain):
+        return {
+            "status": "failed",
+            "message": (
+                "The verification record was not found. Add the TXT record below at "
+                "your domain provider and try again. Changes can take up to an hour."
+            ),
+            "domain": domain,
+            "record": record,
+        }
 
-    tenant.custom_domain = req.domain
+    # The DNS record proves ownership, so an older claim by somebody else ends here
+    await db.execute(
+        update(Tenant)
+        .where(Tenant.custom_domain == domain, Tenant.id != tenant_id)
+        .values(custom_domain=None, custom_domain_status=None)
+        .execution_options(synchronize_session=False),
+    )
+    tenant.custom_domain = domain
+    tenant.custom_domain_status = "verified"
+    db.add(
+        AuditLog(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            action="tenant.domain.verified",
+            resource_type="tenant",
+            resource_id=str(tenant_id),
+            extra_metadata={"domain": domain},
+        ),
+    )
     await db.commit()
 
     return {
-        "status": tenant.custom_domain_status,
-        "message": message,
-        "domain": tenant.custom_domain,
+        "status": "verified",
+        "message": "Domain successfully verified.",
+        "domain": domain,
+        "record": record,
     }
 
 
@@ -367,28 +390,11 @@ async def connect_integration(
     current_user: User = Depends(RequireRole(["organization-admin", "org_admin"])),
     db: AsyncSession = Depends(get_db),
 ) -> Any:
-    """Mock OAuth/API Key connection."""
-    if not req.api_key:
-        raise HTTPException(status_code=400, detail="API Key is required.")
-
-    tenant_id = current_user.tenant_id
-    stmt = select(Tenant).where(Tenant.id == tenant_id)
-    res = await db.execute(stmt)
-    tenant = res.scalars().first()
-
-    # Update JSON config
-    config = tenant.integrations_config or {}
-    # We shouldn't store raw API keys, but for this demo we'll mock saving an encrypted snippet
-    config[f"{req.provider}_enabled"] = True
-    config[f"{req.provider}_key_snippet"] = f"...{req.api_key[-4:]}"
-
-    tenant.integrations_config = config
-    await db.commit()
-
-    return {
-        "status": "success",
-        "message": f"{req.provider.capitalize()} connected successfully.",
-    }
+    """No integration exists yet, so no key is accepted or stored."""
+    raise HTTPException(
+        status_code=501,
+        detail=f"The {req.provider.capitalize()} integration is not available yet.",
+    )
 
 
 class NotificationTestRequest(BaseModel):
@@ -402,32 +408,28 @@ async def test_notification(
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     """Send a real test notification to verify notification settings are working."""
-    from app.services.email import _send
-
-    notification_type = req.type.lower()
+    if req.type.lower() not in ("email", "all"):
+        raise HTTPException(
+            status_code=501,
+            detail=f"{req.type.capitalize()} notifications are not available yet.",
+        )
+    if not email_service.smtp_is_configured():
+        raise HTTPException(
+            status_code=503, detail="Email sending is not set up on this server.",
+        )
 
     try:
-        if notification_type in ("email", "all"):
-            await _send(
-                to=current_user.email,
-                subject="[Data Insight] Test Notification ✅",
-                html=(
-                    f"<p>Hi {current_user.email},</p>"
-                    "<p>This is a <strong>test notification</strong> from your Data Insight organization settings.</p>"
-                    "<p>If you received this, your email notification settings are working correctly.</p>"
-                    "<br><p>— The Data Insight Team</p>"
-                ),
-            )
-        # Slack / webhook channels: handled via /integrations/connect
-        return {
-            "status": "success",
-            "message": f"Test {req.type} notification sent to {current_user.email}.",
-        }
+        await email_service.send_test_email(current_user.email)
     except Exception as e:
-        return {
-            "status": "error",
-            "message": f"Failed to send test notification: {str(e)}",
-        }
+        logger.error(f"[Email] Test notification failed: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail="The email server did not accept the message. Check the SMTP settings.",
+        )
+    return {
+        "status": "success",
+        "message": f"Test email sent to {current_user.email}.",
+    }
 
 
 @router.post("/branding/logo", summary="Upload Organization Logo")
@@ -437,11 +439,17 @@ async def upload_tenant_logo(
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     """Upload a logo image for the organization."""
-    if file.content_type not in ["image/jpeg", "image/png", "image/svg+xml"]:
+    ext = {"image/jpeg": "jpg", "image/png": "png", "image/svg+xml": "svg"}.get(
+        file.content_type or "",
+    )
+    if not ext:
         raise HTTPException(
             status_code=400,
             detail="Invalid file type. Only JPEG, PNG, and SVG are supported.",
         )
+    content = await file.read(MAX_LOGO_BYTES + 1)
+    if len(content) > MAX_LOGO_BYTES:
+        raise HTTPException(status_code=413, detail="The logo must be smaller than 2 MB.")
 
     tenant_id = current_user.tenant_id
     stmt = select(Tenant).where(Tenant.id == tenant_id)
@@ -450,22 +458,12 @@ async def upload_tenant_logo(
     if not tenant:
         raise HTTPException(status_code=404, detail="Tenant not found")
 
-    # Ensure tenant isolated upload directory
-    upload_dir = f"uploads/tenants/{tenant_id}/branding"
-    os.makedirs(upload_dir, exist_ok=True)
-
-    # Secure filename
-    import secrets
-
-    ext = file.filename.split(".")[-1] if "." in file.filename else "png"
-    safe_filename = f"logo_{secrets.token_hex(8)}.{ext}"
-    file_path = os.path.join(upload_dir, safe_filename)
-
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-
-    # Construct absolute or relative URL
-    logo_url = f"/{file_path.replace(chr(92), '/')}"
+    # api/v1/public.py serves this file: the login page shows it before sign-in
+    filename = f"logo_{secrets.token_hex(8)}.{ext}"
+    await upload_file(
+        DATASETS_BUCKET, content, logo_path(tenant_id, filename), file.content_type,
+    )
+    logo_url = f"/api/v1/public/logo/{tenant_id}/{filename}"
     tenant.logo_url = logo_url
 
     # Audit log

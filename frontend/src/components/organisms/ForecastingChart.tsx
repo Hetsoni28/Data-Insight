@@ -7,6 +7,7 @@ import api from "@/lib/api";
 
 export function ForecastingChart() {
   const [data, setData] = useState<any[]>([]);
+  const [growth, setGrowth] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [mounted, setMounted] = useState(false);
 
@@ -19,6 +20,7 @@ export function ForecastingChart() {
       try {
         const res = await api.get("/owner/analytics/forecast");
         setData(res.data.data);
+        setGrowth(res.data.monthly_growth_percent ?? null);
       } catch (error) {
         console.error("Failed to load forecast analytics", error);
       } finally {
@@ -40,12 +42,12 @@ export function ForecastingChart() {
         <div>
           <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <TrendingUp className="h-5 w-5 text-emerald-500" />
-            AI Revenue Forecast
+            Revenue Forecast
           </h3>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Predictive MRR modeling based on historical data.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Continues the average monthly growth of recent paid invoices.</p>
         </div>
         <div className="px-3 py-1 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 rounded-full text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-          High Confidence
+          {growth === null ? "—" : `${growth > 0 ? "+" : ""}${growth}% per month`}
         </div>
       </div>
       

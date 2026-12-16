@@ -91,6 +91,17 @@ class StorageQuotaExceededException(DataInsightException):
         super().__init__(message=message, code="DI-BE-DATASET-016")
 
 
+class TenantMovingException(DataInsightException):
+    def __init__(
+        self,
+        message: str = (
+            "Your organization's data is being moved to another database. "
+            "Please try again in a few minutes."
+        ),
+    ):
+        super().__init__(message=message, code="DI-BE-TENANT-503")
+
+
 class AIServiceException(DataInsightException):
     def __init__(
         self, message: str = "AI service is temporarily unavailable. Please try again.",
@@ -192,6 +203,16 @@ async def storage_quota_handler(
             "request_id": request_id,
         },
     )
+
+
+async def tenant_moving_handler(
+    request: Request, exc: TenantMovingException,
+) -> JSONResponse:
+    response = _error_response(
+        503, "TENANT_MOVING", exc.message, exc.code, str(uuid.uuid4()),
+    )
+    response.headers["Retry-After"] = "60"
+    return response
 
 
 async def ai_service_handler(request: Request, exc: AIServiceException) -> JSONResponse:

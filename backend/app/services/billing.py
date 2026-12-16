@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models.tenant import Tenant
+from app.services.entitlements import apply_plan
 
 # ── Stripe Setup ──────────────────────────────────────────────────────────────
 stripe.api_key = settings.STRIPE_SECRET_KEY
@@ -38,6 +39,19 @@ PLAN_NAMES: dict[str, str] = {
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
+
+
+def _plan_from_subscription(sub: dict) -> str | None:
+    """Which plan a Stripe subscription pays for. The price wins over the metadata,
+    which is written once at checkout and goes stale when the plan is changed.
+    """
+    plan_by_price = {price: plan for plan, price in PLAN_PRICE_IDS.items() if price}
+    for item in (sub.get("items") or {}).get("data") or []:
+        plan = plan_by_price.get((item.get("price") or {}).get("id"))
+        if plan:
+            return plan
+    plan = (sub.get("metadata") or {}).get("plan")
+    return plan if plan in PLAN_PRICE_IDS else None
 
 
 async def create_checkout_session(tenant: Tenant, user_email: str, plan: str) -> str:
@@ -149,6 +163,31 @@ async def create_invoice_checkout_session(
             f"[Billing] ❌ Invoice payment session failed | tenant={tenant.name} | error: {exc}",
         )
         raise
+
+
+async def cancel_stripe_subscription(tenant: Tenant) -> bool:
+    """Stop charging a tenant right away. Returns False if there is nothing to cancel.
+
+    Raises RuntimeError if Stripe could not be reached or refused, so the caller
+    never reports a cancellation while the customer is still being charged.
+    """
+    if not tenant.stripe_subscription_id:
+        return False
+    if not settings.STRIPE_SECRET_KEY:
+        raise RuntimeError("Stripe is not configured on this server.")
+    try:
+        await asyncio.to_thread(
+            stripe.Subscription.cancel, tenant.stripe_subscription_id,
+        )
+    except stripe.InvalidRequestError as exc:
+        if exc.code != "resource_missing":
+            raise RuntimeError(str(exc)) from exc
+        logger.info(f"[Billing] Subscription of {tenant.id} was already cancelled")
+        return False
+    except stripe.StripeError as exc:
+        raise RuntimeError(str(exc)) from exc
+    logger.info(f"[Billing] Subscription cancelled in Stripe | tenant_id={tenant.id}")
+    return True
 
 
 async def get_customer_portal_url(tenant: Tenant, user_email: str) -> str:
@@ -276,7 +315,7 @@ async def handle_webhook(payload: bytes, sig_header: str, db: AsyncSession) -> d
 
                 if plan:
                     if plan in [p.value for p in PlanType] or plan in ["enterprise", "custom"]:
-                        tenant.plan = PlanType(plan)
+                        apply_plan(tenant, plan)
 
                 tenant.stripe_customer_id = customer_id or tenant.stripe_customer_id
                 tenant.stripe_subscription_id = (
@@ -285,9 +324,11 @@ async def handle_webhook(payload: bytes, sig_header: str, db: AsyncSession) -> d
                 await tenant_repo.save(tenant)
 
     elif event_type == "customer.subscription.updated":
-        sub = event["data"]["object"]
-        if hasattr(sub, "to_dict"):
-            sub = sub.to_dict()
+        data = event["data"]
+        # Stripe's own objects are not dictionaries and have no .get()
+        if hasattr(data, "to_dict"):
+            data = data.to_dict()
+        sub = data["object"]
         tenant_id = sub.get("metadata", {}).get("tenant_id")
         status = sub.get("status")
         current_period_end = sub.get("current_period_end")
@@ -312,7 +353,16 @@ async def handle_webhook(payload: bytes, sig_header: str, db: AsyncSession) -> d
                 else:
                     tenant.cancel_at = None
                 if status == "canceled":
-                    tenant.plan = PlanType.starter
+                    apply_plan(tenant, PlanType.starter)
+                elif status in ("active", "trialing") and (
+                    {"items", "plan"}
+                    & set(data.get("previous_attributes") or {})
+                ):
+                    # Only when the plan itself changed: routine updates such as
+                    # renewals must not undo a plan set by the platform owner.
+                    new_plan = _plan_from_subscription(sub)
+                    if new_plan:
+                        apply_plan(tenant, new_plan)
                 await tenant_repo.save(tenant)
 
     elif event_type == "customer.subscription.deleted":
@@ -325,7 +375,7 @@ async def handle_webhook(payload: bytes, sig_header: str, db: AsyncSession) -> d
         if tenant_id:
             tenant = await tenant_repo.get_by_id(tenant_id)
             if tenant:
-                tenant.plan = PlanType.starter
+                apply_plan(tenant, PlanType.starter)
                 tenant.stripe_subscription_id = None
                 tenant.subscription_status = "canceled"
                 await tenant_repo.save(tenant)

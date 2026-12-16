@@ -9,6 +9,7 @@ from app.core.exceptions import (
     ConflictException,
     ResourceNotFoundException,
 )
+from app.core.tenant_cache import clear_tenant_cache
 from app.models.tenant import PlanType, Tenant
 from app.models.user import User, UserRole
 from app.repositories.audit_log import AuditLogRepository
@@ -60,8 +61,11 @@ class TenantService:
         await self.audit_repo.log(
             "tenant.create",
             tenant_id=tenant.id,
-            actor_id=owner.id,
-            metadata_json={"plan": plan},
+            user_id=owner.id,
+            actor_user_id=owner.id,
+            resource_type="tenant",
+            resource_id=str(tenant.id),
+            extra_metadata={"plan": str(tenant.plan)},
         )
 
         # Notify the platform owner
@@ -78,6 +82,16 @@ class TenantService:
         await self.session.commit()
         await self.session.refresh(tenant)
         return tenant
+
+    async def set_active(
+        self, tenant: Tenant, active: bool, reason: str | None = None,
+    ) -> None:
+        """Suspend or reactivate an organization. Takes effect on the next request."""
+        tenant.is_active = active
+        tenant.is_suspended = not active
+        tenant.suspension_reason = None if active else reason
+        await self.session.commit()
+        await clear_tenant_cache(tenant.id, tenant.slug)
 
     async def get_tenant(self, tenant_id: uuid.UUID) -> Tenant:
         tenant = await self.tenant_repo.get_by_id(tenant_id)

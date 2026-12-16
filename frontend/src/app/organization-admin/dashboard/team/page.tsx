@@ -59,6 +59,12 @@ export default function TeamManagementPage() {
     fetchData()
   }, [])
 
+  /** Member counts and names of custom roles change when members get another role. */
+  const reloadRoles = async () => {
+    const res = await api.get('/tenant-team/roles').catch(() => null)
+    if (res) setRoles(res.data?.data || [])
+  }
+
   if (loading) {
     return (
       <div className="flex-1 p-8 space-y-8 min-h-screen bg-slate-50 dark:bg-[#09090b]">
@@ -173,11 +179,13 @@ export default function TeamManagementPage() {
                 <TeamMemberTable
                   members={members}
                   departments={departments}
+                  roles={roles}
+                  onRoleChanged={reloadRoles}
                   onOpenInvitationCenter={() => setActiveTab("invitations")}
                 />
               )}
               {activeTab === "roles" && (
-                <TeamRoleManager roles={roles} />
+                <TeamRoleManager roles={roles} onChange={setRoles} />
               )}
               {activeTab === "analytics" && (
                 <TeamAnalytics members={members} departments={departments} />

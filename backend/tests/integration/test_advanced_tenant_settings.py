@@ -20,7 +20,7 @@ async def auth_client(client: AsyncClient, test_db: AsyncSession):
     app.dependency_overrides.clear()
 
 @pytest.mark.asyncio
-async def test_data_connection_snowflake_success(auth_client: AsyncClient):
+async def test_data_connection_snowflake_is_not_supported(auth_client: AsyncClient):
     res = await auth_client.post(
         '/api/v1/tenant-settings/data-connections/test',
         json={
@@ -30,8 +30,7 @@ async def test_data_connection_snowflake_success(auth_client: AsyncClient):
             'password': 'secretpassword'
         }
     )
-    assert res.status_code == 200
-    assert res.json()['status'] == 'success'
+    assert res.status_code == 400
 
 @pytest.mark.asyncio
 async def test_data_connection_postgres_failure(auth_client: AsyncClient):
@@ -45,7 +44,14 @@ async def test_data_connection_postgres_failure(auth_client: AsyncClient):
     assert res.status_code == 400
 
 @pytest.mark.asyncio
-async def test_verify_domain_success(auth_client: AsyncClient):
+async def test_verify_domain_success(auth_client: AsyncClient, monkeypatch):
+    # The DNS record that proves ownership is in place
+    from app.api.v1 import tenant_settings
+
+    async def owns_domain(tenant_id, domain):
+        return True
+
+    monkeypatch.setattr(tenant_settings, "owns_domain", owns_domain)
     res = await auth_client.post(
         '/api/v1/tenant-settings/advanced/verify-domain',
         json={'domain': 'example.com'}
@@ -62,11 +68,15 @@ async def test_connect_integration(auth_client: AsyncClient):
             'api_key': 'xoxb-1234'
         }
     )
-    assert res.status_code == 200
-    assert res.json()['status'] == 'success'
+    assert res.status_code == 501  # no integration exists yet
 
 @pytest.mark.asyncio
-async def test_test_notification(auth_client: AsyncClient):
+async def test_test_notification(auth_client: AsyncClient, monkeypatch):
+    from app.services import email
+
+    monkeypatch.setattr(email.settings, "SMTP_USER", "user")
+    monkeypatch.setattr(email.settings, "SMTP_PASSWORD", "secret")
+    monkeypatch.setattr(email, "_sync_send", lambda *args: None)
     res = await auth_client.post(
         '/api/v1/tenant-settings/notifications/test',
         json={'type': 'email'}

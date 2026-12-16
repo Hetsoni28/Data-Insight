@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { Bell, FileText, LayoutDashboard, Database, Brain, Shield, Info, CheckCircle2, X, Loader2, Clock } from "lucide-react";
+import { Bell, FileText, LayoutDashboard, Brain, Shield, Info, CheckCircle2, Loader2, Clock } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useState } from "react";
 import api from "@/lib/api";
@@ -55,7 +55,7 @@ export function ViewerNotifications({ notifications, isLoading, onRefresh }: Vie
   const markAsRead = async (id: string) => {
     setMarkingId(id);
     try {
-      await api.patch(`/notifications/${id}/read`);
+      await api.patch(`/notifications/${id}`, { is_read: true });
       toast.success("Marked as read");
       onRefresh();
     } catch {

@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
     EMAIL_FROM: str = "noreply@datainsight.ai"
+    RESEND_API_KEY: str = ""  # Only used for report emails when SMTP is not set
     FRONTEND_URL: str = "http://localhost:3000"
 
     # Billing & Pricing
@@ -54,6 +55,12 @@ class Settings(BaseSettings):
     # Token Settings
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+
+    # Backups older than this are deleted; the newest one is always kept
+    BACKUP_RETENTION_DAYS: int = 30
+
+    # Requests one API key may make per minute
+    API_KEY_REQUESTS_PER_MINUTE: int = 60
 
     model_config = SettingsConfigDict(
         env_file=".env",

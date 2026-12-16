@@ -2,17 +2,13 @@
 
 import { useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { motion } from "framer-motion";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import { AnalyticsService } from "@/lib/analytics.service";
 import { DatasetService } from "@/lib/dataset.service";
-import type { Dataset } from "@/lib/dataset.service";
 import type {
   AnalyticsKpi,
   AnalyticsTrend,
-  AnalyticsPerformance,
-  AnalyticsAnomaly,
 } from "@/lib/analytics.service";
 
 import { ViewerAnalyticsOverview } from "./ViewerAnalyticsOverview";
@@ -22,10 +18,7 @@ import { ViewerAnalyticsAnomalies } from "./ViewerAnalyticsAnomalies";
 
 import {
   Download,
-  BookmarkPlus,
   Sparkles,
-  Filter,
-  Calendar,
   Database,
   RefreshCw,
   ArrowLeft,
@@ -41,11 +34,9 @@ function adaptKpis(kpis: AnalyticsKpi[]) {
   return kpis.map((k) => ({
     id: k.id,
     title: k.title,
-    value: k.is_currency
-      ? `$${Number(k.value).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
-      : Number(k.value).toLocaleString(undefined, { maximumFractionDigits: 1 }),
+    value: k.value,
     trend_direction: (k.trend || k.trend_direction) as "up" | "down" | "neutral",
-    percentage_change: k.change_pct || k.percentage_change || 0,
+    percentage_change: k.change_pct ?? k.percentage_change,
     sparkline: k.sparkline || [],
   }));
 }
@@ -55,24 +46,6 @@ function adaptTrends(trends: AnalyticsTrend[]) {
     ...t,
     x_axis_key: t.x_axis_key || "date",
     y_axis_key: t.y_axis_key || "value",
-  }));
-}
-
-function adaptPerformances(performances: AnalyticsPerformance[]) {
-  return performances.map((p) => ({
-    ...p,
-    items: p.items.map((item) => ({
-      ...item,
-      trend: "up" as const,
-      growth: item.growth || 0,
-    })),
-  }));
-}
-
-function adaptAnomalies(anomalies: AnalyticsAnomaly[]) {
-  return anomalies.map((a) => ({
-    ...a,
-    date: a.date || new Date().toISOString(),
   }));
 }
 
@@ -96,38 +69,43 @@ export function ManagerAnalyticsCenter() {
   const activeDatasetId = selectedDatasetId || selectedDataset?.id;
   const activeDatasetName = selectedDataset?.name || "Dataset";
 
-  const { data: kpiRes, isLoading: loadingKpis } = useQuery({
+  const { data: kpiRes, isLoading: loadingKpis, isFetching, error, dataUpdatedAt, refetch: refetchKpis } = useQuery({
     queryKey: ['analytics-kpis', activeWs?.id, activeDatasetId],
     queryFn: () => AnalyticsService.getKpis(activeWs!.id, activeDatasetId),
     enabled: !!activeWs?.id,
   });
 
-  const { data: trendRes, isLoading: loadingTrends } = useQuery({
+  const { data: trendRes, isLoading: loadingTrends, refetch: refetchTrends } = useQuery({
     queryKey: ['analytics-trends', activeWs?.id, activeDatasetId],
     queryFn: () => AnalyticsService.getTrends(activeWs!.id, activeDatasetId),
     enabled: !!activeWs?.id,
   });
 
-  const { data: perfRes, isLoading: loadingPerf } = useQuery({
+  const { data: perfRes, isLoading: loadingPerf, refetch: refetchPerf } = useQuery({
     queryKey: ['analytics-perf', activeWs?.id, activeDatasetId],
     queryFn: () => AnalyticsService.getPerformance(activeWs!.id, activeDatasetId),
     enabled: !!activeWs?.id,
   });
 
-  const { data: anomalyRes, isLoading: loadingAnomalies, refetch } = useQuery({
+  const { data: anomalyRes, isLoading: loadingAnomalies, refetch: refetchAnomalies } = useQuery({
     queryKey: ['analytics-anomalies', activeWs?.id, activeDatasetId],
     queryFn: () => AnalyticsService.getAnomalies(activeWs!.id, activeDatasetId),
     enabled: !!activeWs?.id,
   });
 
   const loading = loadingKpis || loadingTrends || loadingPerf || loadingAnomalies;
-  const refreshing = false; // React Query handles background refresh seamlessly
+  const refreshing = isFetching;
+  const refetch = () => {
+    void refetchKpis();
+    void refetchTrends();
+    void refetchPerf();
+    void refetchAnomalies();
+  };
   const kpis = kpiRes?.kpis || [];
   const trends = trendRes?.trends || [];
   const performances = perfRes?.performances || [];
   const anomalies = anomalyRes?.anomalies || [];
-  const error = null;
-  const lastRefresh = new Date().toLocaleTimeString();
+  const lastRefresh = dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString() : "";
 
   const handleDatasetChange = useCallback((id: string) => {
     setSelectedDatasetId(id);
@@ -150,8 +128,6 @@ export function ManagerAnalyticsCenter() {
 
   const adaptedKpis = adaptKpis(kpis);
   const adaptedTrends = adaptTrends(trends);
-  const adaptedPerformances = adaptPerformances(performances);
-  const adaptedAnomalies = adaptAnomalies(anomalies);
 
   return (
     <div className="relative flex flex-col animate-in fade-in duration-500 space-y-8 pb-12 min-h-screen">
@@ -187,7 +163,7 @@ export function ManagerAnalyticsCenter() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="hidden md:flex bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+          <Button variant="outline" size="sm" onClick={() => window.print()} className="hidden md:flex bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
             <Download className="w-4 h-4 mr-2" /> Export PDF
           </Button>
           <Button
@@ -238,9 +214,6 @@ export function ManagerAnalyticsCenter() {
 
         {/* Refresh / Reset */}
         <div className="flex items-center gap-3 border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-slate-800 pt-3 sm:pt-0 sm:pl-4">
-          <Button variant="outline" size="sm" className="bg-white dark:bg-slate-900">
-            <Filter className="w-3.5 h-3.5 mr-2" /> More Filters
-          </Button>
           <Button
             variant="ghost"
             size="sm"
@@ -262,7 +235,7 @@ export function ManagerAnalyticsCenter() {
             </svg>
           </div>
           <h3 className="text-lg font-semibold text-rose-800 dark:text-rose-300 mb-1">Analysis Failed</h3>
-          <p className="text-sm text-rose-600 dark:text-rose-400 max-w-md">{error}</p>
+          <p className="text-sm text-rose-600 dark:text-rose-400 max-w-md">{error.message || "The analytics could not be loaded."}</p>
         </div>
 
       ) : !activeDatasetId ? (
@@ -300,7 +273,7 @@ export function ManagerAnalyticsCenter() {
                 <div className="space-y-6">
                   <div>
                     <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-6">Anomalies</h2>
-                    <ViewerAnalyticsAnomalies anomalies={adaptedAnomalies as any} isLoading={loading} />
+                    <ViewerAnalyticsAnomalies anomalies={anomalies} isLoading={loading} />
                   </div>
                 </div>
               </div>
@@ -308,7 +281,7 @@ export function ManagerAnalyticsCenter() {
               {/* ── Segment Performance ── */}
               <section className="space-y-6">
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white">Segment Performance</h2>
-                <ViewerAnalyticsPerformance performances={adaptedPerformances as any} isLoading={loading} />
+                <ViewerAnalyticsPerformance performances={performances} isLoading={loading} />
               </section>
 
               {/* ── Dataset Info footer ── */}

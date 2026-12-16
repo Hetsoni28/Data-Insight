@@ -1,5 +1,6 @@
 # app/main.py
 import sys
+import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -21,6 +22,7 @@ from app.core.exceptions import (
     ForbiddenException,
     ResourceNotFoundException,
     StorageQuotaExceededException,
+    TenantMovingException,
     TenantQuotaExceededException,
     UnauthorizedException,
     ValidationException,
@@ -30,10 +32,12 @@ from app.core.exceptions import (
     quota_exceeded_handler,
     resource_not_found_handler,
     storage_quota_handler,
+    tenant_moving_handler,
     unauthorized_handler,
     validation_handler,
 )
 from app.core.rate_limit import limiter
+from app.core.request_metrics import record_request
 from app.core.websockets import manager as ws_manager
 from app.db.session import engine
 
@@ -44,6 +48,7 @@ logger.add(
     format="<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>",
     level="DEBUG" if settings.APP_ENV == "development" else "INFO",
     colorize=True,
+    diagnose=False,  # would print the values of variables, including passwords
 )
 logger.add(
     "logs/data_insight_{time:YYYY-MM-DD}.log",
@@ -51,6 +56,7 @@ logger.add(
     retention="30 days",
     compression="zip",
     level="INFO",
+    diagnose=False,
 )
 
 
@@ -96,6 +102,46 @@ def create_app() -> FastAPI:
     app.state.limiter = limiter
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore
 
+    # ─── Tenant Isolation Middleware ──────────────────────────────────────────
+    app.add_middleware(TenantMiddleware)
+
+    # ─── Global Unhandled Exception Handler ──────────────────────────────────
+    def unhandled_error_response(request: Request, exc: Exception) -> JSONResponse:
+        request_id = getattr(request.state, "request_id", str(uuid.uuid4()))
+        logger.exception(f"Unhandled exception | request_id={request_id} | {exc}")
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": "INTERNAL_SERVER_ERROR",
+                "message": "An unexpected error occurred. Our engineering team has been notified.",
+                "code": "DI-BE-GLOBAL-001",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "request_id": request_id,
+            },
+        )
+
+    # ─── Request ID Middleware ────────────────────────────────────────────────
+    @app.middleware("http")
+    async def add_request_id(request: Request, call_next):
+        request_id = str(uuid.uuid4())
+        request.state.request_id = request_id
+        started = time.perf_counter()
+        status_code = 500
+        try:
+            try:
+                response = await call_next(request)
+            except Exception as exc:
+                # Answered here and not in an exception handler: those run outside
+                # the CORS middleware, and browsers would hide the answer.
+                response = unhandled_error_response(request, exc)
+            status_code = response.status_code
+        finally:
+            record_request((time.perf_counter() - started) * 1000, status_code)
+        response.headers["X-Request-ID"] = request_id
+        return response
+
+    # Added last, so it is the outermost one: browsers only show an answer with CORS
+    # headers, also when it comes from a middleware above.
     # ─── CORS Middleware ──────────────────────────────────────────────────────
     app.add_middleware(
         CORSMiddleware,
@@ -104,18 +150,6 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )
-
-    # ─── Tenant Isolation Middleware ──────────────────────────────────────────
-    app.add_middleware(TenantMiddleware)
-
-    # ─── Request ID Middleware ────────────────────────────────────────────────
-    @app.middleware("http")
-    async def add_request_id(request: Request, call_next):
-        request_id = str(uuid.uuid4())
-        request.state.request_id = request_id
-        response = await call_next(request)
-        response.headers["X-Request-ID"] = request_id
-        return response
 
     # ─── Register Custom Exception Handlers ──────────────────────────────────
     app.add_exception_handler(ResourceNotFoundException, resource_not_found_handler)  # type: ignore
@@ -126,6 +160,7 @@ def create_app() -> FastAPI:
     app.add_exception_handler(TenantQuotaExceededException, quota_exceeded_handler)  # type: ignore
     app.add_exception_handler(StorageQuotaExceededException, storage_quota_handler)  # type: ignore
     app.add_exception_handler(AIServiceException, ai_service_handler)  # type: ignore
+    app.add_exception_handler(TenantMovingException, tenant_moving_handler)  # type: ignore
 
     # ─── Pydantic Validation Error Handler ───────────────────────────────────
     @app.exception_handler(RequestValidationError)
@@ -152,22 +187,6 @@ def create_app() -> FastAPI:
             },
         )
 
-    # ─── Global Unhandled Exception Handler ──────────────────────────────────
-    @app.exception_handler(Exception)
-    async def global_exception_handler(request: Request, exc: Exception):
-        request_id = getattr(request.state, "request_id", str(uuid.uuid4()))
-        logger.exception(f"Unhandled exception | request_id={request_id} | {exc}")
-        return JSONResponse(
-            status_code=500,
-            content={
-                "error": "INTERNAL_SERVER_ERROR",
-                "message": "An unexpected error occurred. Our engineering team has been notified.",
-                "code": "DI-BE-GLOBAL-001",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-                "request_id": request_id,
-            },
-        )
-
     # ─── Register API Routes ──────────────────────────────────────────────
     app.include_router(api_router, prefix="/api/v1")
 
@@ -175,22 +194,13 @@ def create_app() -> FastAPI:
 
     app.include_router(ws_router, prefix="/api/v1", tags=["WebSockets"])
 
-    # ─── Local Storage Fallback Mount ─────────────────────────────────────
+    # ─── Static Assets Mount ──────────────────────────────────────────────
+    # Uploaded files are never mounted publicly: api/v1/local_storage.py serves
+    # them through signed links.
     import os
 
     from fastapi.staticfiles import StaticFiles
 
-    uploads_dir = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "uploads",
-    )
-    os.makedirs(uploads_dir, exist_ok=True)
-    app.mount(
-        "/api/v1/storage",
-        StaticFiles(directory=uploads_dir),
-        name="storage",
-    )
-
-    # ─── Static Assets Mount ──────────────────────────────────────────────
     static_dir = os.path.join(os.path.dirname(__file__), "static")
     os.makedirs(static_dir, exist_ok=True)
     app.mount(

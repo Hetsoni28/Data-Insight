@@ -25,7 +25,7 @@ async def create_chart(
     *,
     db: AsyncSession = Depends(deps.get_db),
     chart_in: ChartCreate,
-    current_user: User = Depends(deps.get_current_active_tenant_user),
+    current_user: User = Depends(deps.RequirePermission("DATASET_CREATE_DASHBOARD")),
     current_workspace: Workspace = Depends(deps.get_current_workspace),
 ) -> Any:
     """Create a new chart in the current workspace.
@@ -68,7 +68,7 @@ async def read_charts(
     limit: int = Query(20, ge=1, le=100),
     search: str | None = None,
     dataset_id: uuid.UUID | None = None,
-    current_user: User = Depends(deps.get_current_active_tenant_user),
+    current_user: User = Depends(deps.RequirePermission("DATASET_VIEW")),
     current_workspace: Workspace = Depends(deps.get_current_workspace),
 ) -> Any:
     """Retrieve charts.
@@ -107,7 +107,7 @@ async def read_charts(
 async def read_chart(
     chart_id: uuid.UUID,
     db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_active_tenant_user),
+    current_user: User = Depends(deps.RequirePermission("DATASET_VIEW")),
     current_workspace: Workspace = Depends(deps.get_current_workspace),
 ) -> Any:
     """Get chart by ID.
@@ -143,7 +143,7 @@ async def update_chart(
     chart_id: uuid.UUID,
     chart_in: ChartUpdate,
     db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_active_tenant_user),
+    current_user: User = Depends(deps.RequirePermission("DATASET_CREATE_DASHBOARD")),
     current_workspace: Workspace = Depends(deps.get_current_workspace),
 ) -> Any:
     """Update a chart.
@@ -179,7 +179,7 @@ async def update_chart(
 async def delete_chart(
     chart_id: uuid.UUID,
     db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_active_tenant_user),
+    current_user: User = Depends(deps.RequirePermission("DATASET_CREATE_DASHBOARD")),
     current_workspace: Workspace = Depends(deps.get_current_workspace),
 ) -> Any:
     """Delete a chart (soft delete).

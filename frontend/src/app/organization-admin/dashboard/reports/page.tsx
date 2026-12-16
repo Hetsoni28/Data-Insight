@@ -3,6 +3,7 @@ import dynamic from "next/dynamic"
 
 import { useState, useEffect } from "react"
 import api from "@/lib/api"
+import { ReportService } from "@/lib/report.service"
 import { toast } from "sonner"
 
 import { ReportExplorerTable, Report } from "@/components/organisms/ReportExplorerTable"
@@ -43,14 +44,8 @@ export default function ReportsCenterPage() {
   const [isExportModalOpen, setIsExportModalOpen] = useState(false)
   const [exportReportId, setExportReportId] = useState("")
 
-  const handleExportSubmit = async (format: string) => {
-    try {
-      await api.post(`/tenant-reports/${exportReportId}/export`, { format_type: format })
-      toast.success(`Exporting as ${format.toUpperCase()}`)
-    } catch (e) {
-      toast.error("Export failed")
-    }
-  }
+  // The modal shows the success or error message
+  const handleExportSubmit = (format: string) => ReportService.exportReport(exportReportId, format)
 
   const fetchData = async (filters = activeFilters, search = searchQuery) => {
     try {
@@ -97,16 +92,17 @@ export default function ReportsCenterPage() {
   }
 
   const handleRowAction = async (action: string, id: string) => {
-    if (action === 'delete' || action === 'archive') {
-      toast(`${action === 'delete' ? 'Delete' : 'Archive'} this report?`, {
+    if (action === 'delete' || action === 'archive' || action === 'duplicate') {
+      const label = action.charAt(0).toUpperCase() + action.slice(1)
+      toast(`${label} this report?`, {
         action: {
-          label: action === 'delete' ? 'Delete' : 'Archive',
+          label,
           onClick: async () => {
             try {
-              await api.post(`/tenant-reports/${id}/action/delete`)
+              await api.post(`/tenant-reports/${id}/action/${action}`)
               toast.success(`Report ${action}d successfully`)
               fetchData()
-            } catch (e) {
+            } catch {
               toast.error(`Failed to ${action} report`)
             }
           }
@@ -132,7 +128,7 @@ export default function ReportsCenterPage() {
         link.remove()
         toast.success("Download complete!", { id: `dl-${id}` })
         fetchData()
-      } catch(e) {
+      } catch {
         toast.error("Failed to download report", { id: `dl-${id}` })
       }
     } else {
@@ -190,15 +186,7 @@ export default function ReportsCenterPage() {
             </TabsContent>
             
             <TabsContent value="builder">
-              <ReportBuilder onSave={async (config) => {
-                try {
-                  toast.loading("Building query...", { id: "build" })
-                  const res = await api.post('/tenant-reports/query', config)
-                  toast.success("Query configured successfully!", { id: "build" })
-                } catch (e) {
-                  toast.error("Failed to build query", { id: "build" })
-                }
-              }} />
+              <ReportBuilder onRun={ReportService.runQuery} />
             </TabsContent>
             
             <TabsContent value="schedules">
@@ -229,7 +217,6 @@ export default function ReportsCenterPage() {
       <ReportExportModal 
         isOpen={isExportModalOpen}
         onClose={() => setIsExportModalOpen(false)}
-        reportId={exportReportId}
         onExport={handleExportSubmit}
       />
       

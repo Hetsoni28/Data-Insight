@@ -1,21 +1,24 @@
 """User profile endpoints."""
 
-from fastapi import APIRouter, Depends
+import uuid
+
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_current_user, get_db, get_redis
 from app.core.exceptions import (
     ForbiddenException,
     ResourceNotFoundException,
-    UnauthorizedException,
     ValidationException,
 )
-from app.core.security import get_password_hash, verify_password
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.repositories.user import UserRepository
 from app.schemas.user import UserResponse
+from app.services.auth import AuthService
+from app.services.tenant_content import forget_member
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -53,18 +56,20 @@ async def update_me(
 @router.post("/me/change-password", summary="Change password")
 async def change_password(
     body: ChangePasswordRequest,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
 ):
-    if not verify_password(body.current_password, current_user.hashed_password):
-        raise UnauthorizedException("Current password is incorrect.")
-    if len(body.new_password) < 8:
-        raise ValidationException("New password must be at least 8 characters.")
-
-    repo = UserRepository(db)
-    current_user.hashed_password = get_password_hash(body.new_password)
-    await repo.save(current_user)
-    return {"message": "Password changed successfully."}
+    await AuthService(db, redis).change_password(
+        current_user,
+        body.current_password,
+        body.new_password,
+        keep_session_id=getattr(request.state, "session_id", None),
+    )
+    return {
+        "message": "Password changed successfully. Other devices have been signed out.",
+    }
 
 
 def require_owner(current_user: User = Depends(get_current_user)):
@@ -114,7 +119,7 @@ async def get_active_users(
     summary="Approve a user's access request",
 )
 async def approve_user(
-    user_id: str,
+    user_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     owner: User = Depends(require_owner),
 ):
@@ -128,6 +133,10 @@ async def approve_user(
     if user.is_active:
         raise ValidationException("User is already approved.")
 
+    # Requests made before roles were validated may still ask for "owner".
+    if user.role not in UserRole.REQUESTABLE:
+        raise ValidationException(f"Cannot approve a request for role '{user.role}'.")
+
     user.is_active = True
     await db.commit()
     await db.refresh(user)
@@ -136,7 +145,7 @@ async def approve_user(
 
 @router.delete("/{user_id}/reject", summary="Reject and delete an access request")
 async def reject_user(
-    user_id: str,
+    user_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     owner: User = Depends(require_owner),
 ):
@@ -152,6 +161,7 @@ async def reject_user(
             "Cannot reject an already active user. Use /revoke instead.",
         )
 
+    await forget_member(db, user)
     await db.delete(user)
     await db.commit()
     return {"message": "User request rejected."}
@@ -159,7 +169,7 @@ async def reject_user(
 
 @router.delete("/{user_id}/revoke", summary="Revoke an active user's access")
 async def revoke_user(
-    user_id: str,
+    user_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     owner: User = Depends(require_owner),
 ):
@@ -177,6 +187,7 @@ async def revoke_user(
         raise ValidationException("User is not active.")
 
     # Hard delete or soft delete. For now, hard delete to match reject
+    await forget_member(db, user)
     await db.delete(user)
     await db.commit()
     return {"message": "User access revoked."}
@@ -194,7 +205,7 @@ class ChangeRoleRequest(BaseModel):
     summary="Change a user's role (Owner only)",
 )
 async def change_user_role(
-    user_id: str,
+    user_id: uuid.UUID,
     body: ChangeRoleRequest,
     db: AsyncSession = Depends(get_db),
     owner: User = Depends(require_owner),

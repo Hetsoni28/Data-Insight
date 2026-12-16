@@ -21,6 +21,7 @@ const LoginHistoryTable = dynamic(() => import('@/components/organisms/profile/L
 const NotificationPreferencesCard = dynamic(() => import('@/components/organisms/profile/NotificationPreferencesCard').then(m => m.NotificationPreferencesCard), { ssr: false })
 const AccountPreferencesCard = dynamic(() => import('@/components/organisms/profile/AccountPreferencesCard').then(m => m.AccountPreferencesCard), { ssr: false })
 const DangerZoneCard = dynamic(() => import('@/components/organisms/profile/DangerZoneCard').then(m => m.DangerZoneCard), { ssr: false })
+const ApiKeysCard = dynamic(() => import('@/components/organisms/profile/ApiKeysCard').then(m => m.ApiKeysCard), { ssr: false })
 const AvatarModal = dynamic(() => import('@/components/organisms/profile/AvatarModal').then(m => m.AvatarModal), { ssr: false })
 
 export default function AnalystProfilePage() {
@@ -114,6 +115,7 @@ export default function AnalystProfilePage() {
             <TabsContent value="security" className="m-0 focus-visible:outline-none focus-visible:ring-0">
               <div className="w-full max-w-5xl space-y-8">
                 <SecuritySettingsCard user={user} onUpdate={fetchAllData} />
+                <ApiKeysCard />
                 <DangerZoneCard />
               </div>
             </TabsContent>

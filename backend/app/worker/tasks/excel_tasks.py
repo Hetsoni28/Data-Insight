@@ -78,6 +78,7 @@ async def _generate_clean_export_safe(task, dataset_id: str, user_id: str):
     from app.core.storage import (
         DATASETS_BUCKET,
         LOCAL_UPLOADS_DIR,
+        clean_export_storage_path,
         get_signed_url,
         is_local_storage,
     )
@@ -197,20 +198,24 @@ async def _generate_clean_export_safe(task, dataset_id: str, user_id: str):
                     content_type   = "application/zip"
 
                 # ── 7. Upload to storage ──────────────────────────────────────
+                # Scoped by tenant + dataset: names are not unique across organizations.
+                storage_path = clean_export_storage_path(
+                    dataset.tenant_id, dataset.id, out_filename,
+                )
                 if is_local_storage():
-                    out_path = LOCAL_UPLOADS_DIR / DATASETS_BUCKET / out_filename
+                    out_path = LOCAL_UPLOADS_DIR / DATASETS_BUCKET / storage_path
                     out_path.parent.mkdir(parents=True, exist_ok=True)
                     out_path.write_bytes(file_bytes_out)
-                    stored_url = out_filename
+                    stored_url = storage_path
                 else:
                     from app.core.storage import _client
                     client = _client()
                     client.storage.from_(DATASETS_BUCKET).upload(
-                        path=out_filename,
+                        path=storage_path,
                         file=file_bytes_out,
                         file_options={"content-type": content_type, "upsert": "true"},
                     )
-                    stored_url = out_filename
+                    stored_url = storage_path
 
                 # ── 8. Store URL on dataset and mark ready ────────────────────
                 # Re-use the excel_url field with a special prefix so frontend
@@ -544,8 +549,14 @@ async def _get_ai_content(
     df,
     profile: dict[str, Any],
     dataset_name: str,
+    session=None,
+    dataset=None,
+    user_id: str | None = None,
 ) -> dict[str, Any]:
-    """Call Groq AI to generate real insights from dataset statistics. Returns structured dict."""
+    """Call the AI to generate real insights from dataset statistics. Returns structured dict.
+
+    With a session and dataset, the tokens used are recorded for the organization.
+    """
     empty = {
         "executive_summary": "",
         "insights": [],
@@ -648,7 +659,18 @@ Write column_descriptions for ALL {col_count} columns. Return ONLY valid JSON.""
             temperature=0.2,
             max_tokens=3000,
         )
-        text = response.strip()
+        if session and dataset:
+            from app.services.ai_usage import record_ai_usage
+
+            await record_ai_usage(
+                session,
+                response,
+                tenant_id=dataset.tenant_id,
+                user_id=uuid.UUID(user_id) if user_id else None,
+                feature="excel_generation",
+                dataset_id=dataset.id,
+            )
+        text = response.content.strip()
 
         # Strip markdown fences if present
         text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.MULTILINE)
@@ -718,8 +740,9 @@ async def _generate_ai_excel_safe(task, dataset_id: str, user_id: str):
                         dataset.file_url,
                         expires_in=300,
                     )
-                    async with httpx.AsyncClient() as client:
+                    async with httpx.AsyncClient(timeout=120) as client:
                         response = await client.get(signed_url)
+                        response.raise_for_status()
                         file_bytes = response.content
 
                 # Use file_url extension first (handles cases where a cleaned file is saved as .csv
@@ -796,7 +819,9 @@ async def _generate_ai_excel_safe(task, dataset_id: str, user_id: str):
                     logger.info(f"Dataset exceeds Excel row limit — writing first {EXCEL_MAX:,} rows")
 
                 # 7. Get AI Insights, then build Excel with smart row count
-                ai_content = await _get_ai_content(df_for_ai, profile, dataset.name)
+                ai_content = await _get_ai_content(
+                    df_for_ai, profile, dataset.name, session, dataset, user_id,
+                )
                 from app.services.ingestion.excel_builder import AdvancedExcelBuilder
                 from app.services.ingestion.pdf_builder import AdvancedPdfBuilder
 
@@ -912,7 +937,7 @@ async def _evaluate_single_alert(alert_id: str, user_id: str):
 
     from app.db.session import AsyncSessionLocal
     from app.models.dataset import Dataset
-    from app.models.dataset_alert import DatasetAlert
+    from app.models.dataset_alert import ALERT_CONDITIONS, DatasetAlert
     from app.models.notification import Notification
     from app.services.dataset import DatasetService
     from app.services.ingestion.duckdb_engine import DuckDBEngine
@@ -923,9 +948,17 @@ async def _evaluate_single_alert(alert_id: str, user_id: str):
         if not alert or not alert.is_active:
             return
 
-        res2 = await db.execute(select(Dataset).where(Dataset.id == alert.dataset_id))
+        res2 = await db.execute(
+            select(Dataset).where(
+                Dataset.id == alert.dataset_id, Dataset.tenant_id == alert.tenant_id,
+            ),
+        )
         dataset = res2.scalars().first()
         if not dataset:
+            return
+
+        if alert.condition not in ALERT_CONDITIONS:
+            logger.warning(f"Skipping alert {alert_id}: invalid condition")
             return
 
         try:
@@ -933,7 +966,7 @@ async def _evaluate_single_alert(alert_id: str, user_id: str):
             df = await ds_service.load_dataframe(dataset)
 
             # Use DuckDB to evaluate
-            col = alert.metric_column
+            col = alert.metric_column.replace('"', '""')
             sql = f'SELECT count(*) as breaches FROM data WHERE "{col}" {alert.condition} {alert.threshold_value}'
             import asyncio
 

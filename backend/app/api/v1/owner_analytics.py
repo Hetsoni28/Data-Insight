@@ -5,6 +5,8 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db
+from app.db.content import is_content
+from app.db.router import from_dedicated_databases, sum_everywhere
 from app.models.ai_token_usage import AITokenUsage
 from app.models.dataset import Dataset
 from app.models.invoice import Invoice
@@ -50,7 +52,14 @@ async def _build_daily_sparkline(
         for f in extra_filters:
             stmt = stmt.where(f)
 
-    rows = (await db.execute(stmt)).all()
+    rows = list((await db.execute(stmt)).all())
+    if is_content(model.__tablename__):
+
+        async def read(session):
+            return (await session.execute(stmt)).all()
+
+        for others in (await from_dedicated_databases(db, read)).values():
+            rows.extend(others)
     by_day: dict[str, float] = {}
     for row in rows:
         day_key = (
@@ -58,7 +67,7 @@ async def _build_daily_sparkline(
             if hasattr(row.day, "strftime")
             else str(row.day)[:10]
         )
-        by_day[day_key] = float(row.val or 0)
+        by_day[day_key] = by_day.get(day_key, 0.0) + float(row.val or 0)
 
     result = []
     for i in range(days):
@@ -133,8 +142,7 @@ async def get_analytics_overview(
     mrr_stmt = select(func.sum(Invoice.amount)).where(
         Invoice.status == "paid", Invoice.created_at >= thirty_days_ago,
     )
-    mrr_cents = (await db.execute(mrr_stmt)).scalar_one() or 0
-    mrr = mrr_cents / 100
+    mrr = (await db.execute(mrr_stmt)).scalar_one() or 0  # invoices are in dollars
     arr = mrr * 12
 
     # Previous MRR for growth
@@ -143,8 +151,7 @@ async def get_analytics_overview(
         Invoice.created_at >= sixty_days_ago,
         Invoice.created_at < thirty_days_ago,
     )
-    prev_mrr_cents = (await db.execute(prev_mrr_stmt)).scalar_one() or 0
-    prev_mrr = prev_mrr_cents / 100
+    prev_mrr = (await db.execute(prev_mrr_stmt)).scalar_one() or 0
     mrr_growth = ((mrr - prev_mrr) / max(prev_mrr, 1)) * 100
 
     # 4. AI Metrics
@@ -158,27 +165,32 @@ async def get_analytics_overview(
         AITokenUsage.created_at < thirty_days_ago,
     )
     prev_ai_requests = (await db.execute(prev_ai_requests_stmt)).scalar_one()
+    orgs_using_ai = (
+        await db.execute(
+            select(func.count(func.distinct(AITokenUsage.tenant_id))).where(
+                AITokenUsage.created_at >= thirty_days_ago,
+            ),
+        )
+    ).scalar_one()
     ai_growth = ((ai_requests - prev_ai_requests) / max(prev_ai_requests, 1)) * 100
 
     # 5. Platform Usage — datasets & reports with real period-over-period growth
-    total_datasets = (
-        await db.execute(
-            select(func.count(Dataset.id)).where(Dataset.is_deleted == False),
-        )
-    ).scalar_one()
-    total_reports = (await db.execute(select(func.count(Report.id)))).scalar_one()
+    total_datasets = await sum_everywhere(
+        db, select(func.count(Dataset.id)).where(Dataset.is_deleted == False),
+    )
+    total_reports = await sum_everywhere(db, select(func.count(Report.id)))
 
     # Dataset growth: new datasets created last 30d vs prior 30d
     new_datasets_stmt = select(func.count(Dataset.id)).where(
         Dataset.created_at >= thirty_days_ago, Dataset.is_deleted == False,
     )
-    new_datasets = (await db.execute(new_datasets_stmt)).scalar_one()
+    new_datasets = await sum_everywhere(db, new_datasets_stmt)
     prev_datasets_stmt = select(func.count(Dataset.id)).where(
         Dataset.created_at >= sixty_days_ago,
         Dataset.created_at < thirty_days_ago,
         Dataset.is_deleted == False,
     )
-    prev_datasets = (await db.execute(prev_datasets_stmt)).scalar_one()
+    prev_datasets = await sum_everywhere(db, prev_datasets_stmt)
     dataset_growth = round(
         ((new_datasets - prev_datasets) / max(prev_datasets, 1)) * 100, 1,
     )
@@ -187,11 +199,11 @@ async def get_analytics_overview(
     new_reports_stmt = select(func.count(Report.id)).where(
         Report.created_at >= thirty_days_ago,
     )
-    new_reports = (await db.execute(new_reports_stmt)).scalar_one()
+    new_reports = await sum_everywhere(db, new_reports_stmt)
     prev_reports_stmt = select(func.count(Report.id)).where(
         Report.created_at >= sixty_days_ago, Report.created_at < thirty_days_ago,
     )
-    prev_reports = (await db.execute(prev_reports_stmt)).scalar_one()
+    prev_reports = await sum_everywhere(db, prev_reports_stmt)
     report_growth = round(
         ((new_reports - prev_reports) / max(prev_reports, 1)) * 100, 1,
     )
@@ -254,6 +266,10 @@ async def get_analytics_overview(
             },
             "ai": {
                 "total_requests": ai_requests,
+                # Share of active organizations that used AI in the last 30 days
+                "feature_adoption": round(
+                    min(orgs_using_ai / max(active_orgs, 1), 1) * 100, 1,
+                ),
                 "growth": round(ai_growth, 1),
                 "sparkline": ai_sparkline,
             },
@@ -286,14 +302,14 @@ async def get_ai_summary(
     new_orgs = (await db.execute(select(func.count(Tenant.id)).where(Tenant.created_at >= thirty_days_ago))).scalar_one()
     total_users = (await db.execute(select(func.count(User.id)).where(User.is_active == True))).scalar_one()
 
-    mrr_cents = (await db.execute(select(func.sum(Invoice.amount)).where(Invoice.status == "paid", Invoice.created_at >= thirty_days_ago))).scalar_one() or 0
-    mrr = mrr_cents / 100
-    prev_mrr_cents = (await db.execute(select(func.sum(Invoice.amount)).where(Invoice.status == "paid", Invoice.created_at >= sixty_days_ago, Invoice.created_at < thirty_days_ago))).scalar_one() or 0
-    prev_mrr = prev_mrr_cents / 100
+    mrr = (await db.execute(select(func.sum(Invoice.amount)).where(Invoice.status == "paid", Invoice.created_at >= thirty_days_ago))).scalar_one() or 0
+    prev_mrr = (await db.execute(select(func.sum(Invoice.amount)).where(Invoice.status == "paid", Invoice.created_at >= sixty_days_ago, Invoice.created_at < thirty_days_ago))).scalar_one() or 0
     mrr_growth = round(((mrr - prev_mrr) / max(prev_mrr, 1)) * 100, 1)
 
     ai_requests = (await db.execute(select(func.count(AITokenUsage.id)).where(AITokenUsage.created_at >= thirty_days_ago))).scalar_one()
-    total_datasets = (await db.execute(select(func.count(Dataset.id)).where(Dataset.is_deleted == False))).scalar_one()
+    total_datasets = await sum_everywhere(
+        db, select(func.count(Dataset.id)).where(Dataset.is_deleted == False),
+    )
 
     kpi_context = f"""
 You are a senior business intelligence AI for a B2B SaaS platform called Data Insight.
@@ -421,7 +437,6 @@ async def get_revenue_analytics(
             {
                 "date": current_month.strftime("%b"),
                 "amount": round(rev, 2),
-                "target": round(rev * 1.2, 2) if rev > 0 else 0,
                 "active": current_active,
                 "new": new_t,
             },
@@ -574,9 +589,18 @@ async def get_predictive_forecast(
         or 0.0
     )
 
-    # Next 6 months — 5% monthly growth projection
+    # Next 6 months, continuing the average monthly growth of the months above.
+    # The running month is left out because it is not complete yet.
+    complete = [row["mrr_actual"] for row in data[:-1]]
+    changes = [
+        (after - before) / before
+        for before, after in zip(complete, complete[1:], strict=False)
+        if before > 0
+    ]
+    monthly_growth = sum(changes) / len(changes) if changes else 0.0
+    monthly_growth = max(-0.2, min(0.2, monthly_growth))  # one odd month must not explode it
     for i in range(1, 7):
-        projected = current_mrr * (1.05**i)
+        projected = current_mrr * ((1 + monthly_growth) ** i)
         data.append(
             {
                 "month": current_month.strftime("%b"),
@@ -586,7 +610,11 @@ async def get_predictive_forecast(
         )
         current_month = (current_month + timedelta(days=32)).replace(day=1)
 
-    return {"status": "success", "data": data}
+    return {
+        "status": "success",
+        "data": data,
+        "monthly_growth_percent": round(monthly_growth * 100, 1),
+    }
 
 
 @router.get("/anomalies", summary="System Anomaly Detection")

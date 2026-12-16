@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils";
 interface MetricCardProps {
   title: string;
   value: string | number;
-  trend?: number;
+  /** Change in percent. Leave it out when there is nothing to compare with. */
+  trend?: number | null;
   trendLabel?: string;
   icon: React.ReactNode;
   sparklineData?: any[];
@@ -80,15 +81,16 @@ function InlineSvgSparkline({
 export function MetricCard({
   title,
   value,
-  trend = 0,
-  trendLabel = "vs last 30d",
+  trend,
+  trendLabel,
   icon,
   sparklineData = [],
   sparklineKey = "value",
   color = "emerald",
   delay = 0,
 }: MetricCardProps) {
-  const isPositive = trend > 0;
+  const hasTrend = trend !== undefined && trend !== null;
+  const isPositive = (trend ?? 0) > 0;
   const isNeutral = trend === 0;
   const TrendIcon = isNeutral ? Minus : isPositive ? ArrowUpRight : ArrowDownRight;
 
@@ -115,12 +117,14 @@ export function MetricCard({
           <div className={cn("p-2.5 rounded-xl", theme.bg, theme.text)}>
             {icon}
           </div>
-          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-white/5 px-2 py-1 rounded-md border border-slate-100 dark:border-white/10">
-            <TrendIcon className={cn("h-3.5 w-3.5", isNeutral ? "text-slate-400" : isPositive ? "text-emerald-500" : "text-rose-500")} />
-            <span className={cn("text-xs font-semibold", isNeutral ? "text-slate-500 dark:text-slate-400" : isPositive ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
-              {Math.abs(trend)}%
-            </span>
-          </div>
+          {hasTrend && (
+            <div title={trendLabel} className="flex items-center gap-1.5 bg-slate-50 dark:bg-white/5 px-2 py-1 rounded-md border border-slate-100 dark:border-white/10">
+              <TrendIcon className={cn("h-3.5 w-3.5", isNeutral ? "text-slate-400" : isPositive ? "text-emerald-500" : "text-rose-500")} />
+              <span className={cn("text-xs font-semibold", isNeutral ? "text-slate-500 dark:text-slate-400" : isPositive ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
+                {Math.abs(trend)}%
+              </span>
+            </div>
+          )}
         </div>
 
         <div>

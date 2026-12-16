@@ -1,24 +1,44 @@
-import hashlib
-import secrets
 import uuid
+from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db
-from app.core.exceptions import ResourceNotFoundException
+from app.api.deps import RequireRole, get_current_user, get_db
+from app.core.exceptions import ForbiddenException, ResourceNotFoundException
 from app.models.api_key import ApiKey
+from app.models.audit_log import AuditLog
+from app.models.tenant import Tenant
 from app.models.user import User
-from app.schemas.api_key import ApiKeyCreate, ApiKeyCreateResponse, ApiKeyResponse
+from app.schemas.api_key import (
+    ApiKeyCreate,
+    ApiKeyCreateResponse,
+    ApiKeyResponse,
+    OrganizationApiKeyResponse,
+)
+from app.services.api_keys import READ, WRITE, generate_api_key
+from app.services.entitlements import BillingFeature, can_use_feature
 
 router = APIRouter(prefix="/users/me/api-keys", tags=["API Keys"])
 
+MAX_KEYS_PER_USER = 20
 
-def generate_api_key(prefix: str = "sk_live_"):
-    raw_key = f"{prefix}{secrets.token_urlsafe(32)}"
-    hashed_key = hashlib.sha256(raw_key.encode()).hexdigest()
-    return raw_key, hashed_key
+
+def _audit(request: Request, user: User, action: str, key: ApiKey) -> AuditLog:
+    return AuditLog(
+        tenant_id=user.tenant_id,
+        user_id=user.id,
+        action=action,
+        resource_type="api_key",
+        resource_id=str(key.id),
+        ip_address=request.client.host if request.client else "127.0.0.1",
+        extra_metadata={"name": key.name, "scopes": key.scopes},
+    )
+
+
+def _values(key: ApiKey) -> dict:
+    return {field: getattr(key, field) for field in ApiKeyResponse.model_fields}
 
 
 @router.get("", response_model=list[ApiKeyResponse], summary="List my API keys")
@@ -34,21 +54,36 @@ async def list_api_keys(
     return result.scalars().all()
 
 
+@router.get(
+    "/organization",
+    response_model=list[OrganizationApiKeyResponse],
+    summary="List every API key of the organization (Org Admin only)",
+)
+async def list_organization_api_keys(
+    current_user: User = Depends(RequireRole(["org_admin"])),
+    db: AsyncSession = Depends(get_db),
+):
+    rows = await db.execute(
+        select(ApiKey, User.full_name, User.email)
+        .join(User, User.id == ApiKey.user_id)
+        .where(ApiKey.tenant_id == current_user.tenant_id)
+        .order_by(ApiKey.created_at.desc()),
+    )
+    return [
+        OrganizationApiKeyResponse(**_values(key), owner=name or email)
+        for key, name, email in rows
+    ]
+
+
 @router.post("", response_model=ApiKeyCreateResponse, summary="Create a new API key")
 async def create_api_key(
     body: ApiKeyCreate,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    # Phase 5: Quota Enforcement
-    from sqlalchemy import select
-
-    from app.core.exceptions import ForbiddenException
-    from app.models.tenant import Tenant
-    from app.services.entitlements import BillingFeature, can_use_feature
-
-    if not current_user.tenant_id:
-        raise ForbiddenException("Organization required to create API keys.")
+    if not current_user.tenant_id or current_user.is_owner:
+        raise ForbiddenException("API keys are for members of an organization.")
 
     tenant = await db.scalar(select(Tenant).where(Tenant.id == current_user.tenant_id))
     if not can_use_feature(tenant, BillingFeature.API_ACCESS):
@@ -56,46 +91,60 @@ async def create_api_key(
             status_code=403,
             detail="Developer API access is not included in your organization's plan.",
         )
+    existing = await db.scalar(
+        select(func.count(ApiKey.id)).where(ApiKey.user_id == current_user.id),
+    )
+    if existing >= MAX_KEYS_PER_USER:
+        raise HTTPException(
+            status_code=409,
+            detail=f"You already have {MAX_KEYS_PER_USER} API keys. Revoke one first.",
+        )
 
     raw_key, hashed_key = generate_api_key()
-
     new_key = ApiKey(
+        id=uuid.uuid4(),
         user_id=current_user.id,
+        tenant_id=current_user.tenant_id,
         name=body.name,
-        prefix="sk_live_",
+        prefix=raw_key[:12],
         hashed_key=hashed_key,
+        scopes=[READ, WRITE] if body.access == WRITE else [READ],
+        expires_at=(
+            datetime.now(timezone.utc) + timedelta(days=body.expires_in_days)
+            if body.expires_in_days
+            else None
+        ),
         is_active=True,
     )
     db.add(new_key)
+    db.add(_audit(request, current_user, "api_key.create", new_key))
     await db.commit()
-    await db.refresh(new_key)
 
-    # We must return the raw_key this one time!
-    return ApiKeyCreateResponse(
-        id=new_key.id,
-        name=new_key.name,
-        prefix=new_key.prefix,
-        is_active=new_key.is_active,
-        expires_at=new_key.expires_at,
-        last_used_at=new_key.last_used_at,
-        created_at=new_key.created_at,
-        raw_key=raw_key,
-    )
+    # The key itself is shown this one time and never stored
+    return ApiKeyCreateResponse(**_values(new_key), raw_key=raw_key)
 
 
 @router.delete("/{key_id}", summary="Revoke an API key")
 async def delete_api_key(
     key_id: uuid.UUID,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = select(ApiKey).where(ApiKey.id == key_id, ApiKey.user_id == current_user.id)
-    result = await db.execute(stmt)
-    api_key = result.scalars().first()
-
-    if not api_key:
+    """Members revoke their own keys, organization admins any key of the organization."""
+    api_key = await db.scalar(select(ApiKey).where(ApiKey.id == key_id))
+    allowed = api_key and (
+        api_key.user_id == current_user.id
+        or (
+            current_user.role == "org_admin"
+            and current_user.tenant_id is not None
+            and api_key.tenant_id == current_user.tenant_id
+        )
+    )
+    if not allowed:
         raise ResourceNotFoundException("API Key not found.")
 
+    db.add(_audit(request, current_user, "api_key.revoke", api_key))
     await db.delete(api_key)
     await db.commit()
     return {"message": "API Key revoked successfully."}

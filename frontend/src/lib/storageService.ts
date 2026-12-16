@@ -1,5 +1,8 @@
 import api from './api';
 
+export const isBackupRunning = (backup: { status: string }) =>
+  !["completed", "failed"].includes(backup.status);
+
 export const storageService = {
   getOverview: async () => {
     const response = await api.get('/owner/storage/overview');

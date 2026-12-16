@@ -2,6 +2,7 @@
 
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import psutil
 from fastapi import APIRouter, Depends
@@ -12,13 +13,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 APP_STARTUP_TIME = time.time()
 
 from app.api.deps import get_current_superuser, get_current_user, get_db
+from app.core.request_metrics import request_summary
+from app.db.router import from_dedicated_databases, sum_everywhere, tenant_route
 from app.models.ai_token_usage import AITokenUsage
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.repositories.audit_log import AuditLogRepository
 from app.repositories.tenant import TenantRepository
+from app.services.tenant import TenantService
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _last_months(now: datetime, count: int) -> list[tuple[datetime, datetime]]:
+    """Start and end of the last `count` calendar months, oldest first."""
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    end = (start + timedelta(days=32)).replace(day=1)
+    result = []
+    for _ in range(count):
+        result.append((start, end))
+        end, start = start, (start - timedelta(days=1)).replace(day=1)
+    return result[::-1]
 
 
 async def require_superuser_or_owner(
@@ -50,7 +69,6 @@ async def list_tenants(
     from app.models.ai_token_usage import AITokenUsage
     from app.models.dataset import Dataset
     from app.models.storage import StorageFile
-    from app.models.user import User
     from app.models.user_session import UserSession
 
     # Subqueries for counts
@@ -67,6 +85,15 @@ async def list_tenants(
     storage_sq = (
         select(func.coalesce(func.sum(StorageFile.file_size_bytes), 0))
         .where(StorageFile.tenant_id == Tenant.id, StorageFile.deleted_at.is_(None))
+        .scalar_subquery()
+    )
+    mfa_count_sq = (
+        select(func.count(User.id))
+        .where(
+            User.tenant_id == Tenant.id,
+            User.is_active == True,
+            User.mfa_enabled == True,
+        )
         .scalar_subquery()
     )
     ai_requests_sq = (
@@ -96,6 +123,7 @@ async def list_tenants(
             ai_requests_sq.label("ai_requests_count"),
             last_login_sq.label("last_login"),
             active_users_sq.label("active_users_count"),
+            mfa_count_sq.label("mfa_users_count"),
         )
         .where(Tenant.is_deleted == False)
         .order_by(Tenant.created_at.desc())
@@ -104,6 +132,14 @@ async def list_tenants(
     )
     result = await db.execute(stmt)
     rows = result.all()
+
+    # Organizations with their own database are counted there
+    def dedicated_count(session):
+        return session.scalar(
+            select(func.count(Dataset.id)).where(Dataset.is_deleted == False),
+        )
+
+    dedicated_datasets = await from_dedicated_databases(db, dedicated_count)
 
     # Total count for pagination
     total_count = (
@@ -133,15 +169,22 @@ async def list_tenants(
             ),
             "users_count": t.users_count or 0,
             "active_users": t.active_users_count or 0,
-            "datasets_count": t.datasets_count or 0,
+            "datasets_count": dedicated_datasets.get(t.Tenant.id, t.datasets_count) or 0,
             "storage_used": round(
-                (t.storage_bytes or 0) / 1073741824, 2,
+                ((t.storage_bytes or 0) + (t.Tenant.current_storage_bytes or 0))
+                / 1073741824,
+                2,
             ),  # bytes to GB
             "storage_limit": t.Tenant.max_storage_gb,
             "ai_requests": t.ai_requests_count or 0,
-            "security_score": 100 if t.Tenant.is_active else 50,
+            # Share of active users who protect their account with 2-step login
+            "security_score": round(
+                (t.mfa_users_count or 0) / max(t.users_count or 0, 1) * 100,
+            ),
             "health_score": calculate_health(
-                t.users_count or 0, t.datasets_count or 0, t.Tenant.is_active,
+                t.users_count or 0,
+                dedicated_datasets.get(t.Tenant.id, t.datasets_count) or 0,
+                t.Tenant.is_active,
             ),
             "mrr": t.Tenant.mrr or 0.0,
             "current_period_end": (
@@ -173,8 +216,7 @@ async def update_tenant_status(
 
         raise ResourceNotFoundException("Tenant", str(tenant_id))
 
-    tenant.is_active = body.is_active
-    await db.commit()
+    await TenantService(db).set_active(tenant, body.is_active)
 
     return {"status": "success", "is_active": tenant.is_active}
 
@@ -202,7 +244,13 @@ async def update_tenant_details(
     if body.industry is not None:
         tenant.industry = body.industry.strip()
     if body.plan is not None:
-        tenant.plan = body.plan.strip()
+        from app.core.exceptions import ValidationException
+        from app.services.entitlements import PLAN_CATALOG, apply_plan
+
+        plan = body.plan.strip().lower()
+        if plan not in PLAN_CATALOG:
+            raise ValidationException(f"Unknown plan '{plan}'.")
+        apply_plan(tenant, plan)
 
     await db.commit()
     await db.refresh(tenant)
@@ -239,7 +287,7 @@ async def global_kpis(
     trial_orgs = (
         await db.execute(
             select(func.count(Tenant.id)).where(
-                Tenant.is_deleted == False, Tenant.plan == "free",
+                Tenant.is_deleted == False, Tenant.subscription_status == "trialing",
             ),
         )
     ).scalar_one()
@@ -258,29 +306,35 @@ async def global_kpis(
     # Active sessions (expires_at > now)
     active_sessions = (
         await db.execute(
-            select(func.count(UserSession.id)).where(UserSession.expires_at > now),
+            select(func.count(UserSession.id)).where(
+                UserSession.expires_at > now, UserSession.is_active == True,
+            ),
         )
     ).scalar_one()
 
     # 3. Data & Usage Stats
-    total_datasets = (
-        await db.execute(
-            select(func.count(Dataset.id)).where(Dataset.is_deleted == False),
-        )
-    ).scalar_one()
-    total_reports = (
-        await db.execute(
-            select(func.count(Report.id)).where(Report.is_deleted == False),
-        )
-    ).scalar_one()
+    total_datasets = await sum_everywhere(
+        db, select(func.count(Dataset.id)).where(Dataset.is_deleted == False),
+    )
+    total_reports = await sum_everywhere(
+        db, select(func.count(Report.id)).where(Report.is_deleted == False),
+    )
 
-    # Storage (sum of bytes if we had it, but for now we'll mock based on dataset count * avg 2MB)
+    # Storage: the platform's own files plus every organization's datasets
     from app.models.storage import StorageFile
 
     storage_result = await db.scalar(
-        select(func.coalesce(func.sum(StorageFile.file_size_bytes), 0)),
+        select(func.coalesce(func.sum(StorageFile.file_size_bytes), 0)).where(
+            StorageFile.deleted_at.is_(None),
+        ),
     )
-    storage_bytes = storage_result or 0
+    dataset_bytes = await sum_everywhere(
+        db,
+        select(func.coalesce(func.sum(Dataset.file_size_bytes), 0)).where(
+            Dataset.is_deleted == False,
+        ),
+    )
+    storage_bytes = int(storage_result or 0) + int(dataset_bytes or 0)
 
     # 4. AI Stats
     token_stmt = select(func.coalesce(func.sum(AITokenUsage.total_tokens), 0)).where(
@@ -304,7 +358,7 @@ async def global_kpis(
         or 0
     )
 
-    # 5. Billing (Mocked for now until Stripe integration)
+    # 5. Billing
     mrr_result = await db.scalar(
         select(func.coalesce(func.sum(Tenant.mrr), 0.0)).where(
             Tenant.is_active == True, Tenant.is_deleted == False,
@@ -348,11 +402,9 @@ async def global_kpis(
             "arr": arr,
         },
         "system": {
-            "uptime_percentage": round(
-                min((time.time() - APP_STARTUP_TIME) / 86400 * 100, 100), 2
-            ) if (time.time() - APP_STARTUP_TIME) > 0 else 100.0,
-            "error_rate_percentage": 0.0,
-            "avg_response_time_ms": None,
+            "uptime_seconds": int(time.time() - APP_STARTUP_TIME),
+            "error_rate_percentage": request_summary()["error_rate"],
+            "avg_response_time_ms": request_summary()["avg_response_ms"],
             "cpu_percent": psutil.cpu_percent(interval=None),
             "memory_percent": psutil.virtual_memory().percent,
             "pending_invitations": pending_invites,
@@ -422,7 +474,19 @@ async def usage_trends(
 
         trends.append({"date": date_label, "rows": val})
 
-    return {"trends": trends, "growth_percentage": 100 if total_last_30 > 0 else 0}
+    previous_30 = await db.scalar(
+        select(func.coalesce(func.sum(AITokenUsage.total_tokens), 0)).where(
+            AITokenUsage.created_at >= thirty_days_ago - timedelta(days=30),
+            AITokenUsage.created_at < thirty_days_ago,
+        ),
+    )
+    # None when there is nothing to compare with
+    growth = (
+        round((total_last_30 - previous_30) / previous_30 * 100, 1)
+        if previous_30
+        else None
+    )
+    return {"trends": trends, "growth_percentage": growth}
 
 
 @router.get("/tenants/{tenant_id}/stats", summary="Tenant usage statistics")
@@ -451,13 +515,14 @@ async def tenant_stats(
     ds_count_stmt = select(func.count(Dataset.id)).where(
         Dataset.tenant_id == tenant_id, Dataset.is_deleted == False,
     )
-    ds_count = (await db.execute(ds_count_stmt)).scalar_one()
 
     # Report count
     rp_count_stmt = select(func.count(Report.id)).where(
         Report.tenant_id == tenant_id, Report.is_deleted == False,
     )
-    rp_count = (await db.execute(rp_count_stmt)).scalar_one()
+    async with tenant_route(tenant_id, db):
+        ds_count = (await db.execute(ds_count_stmt)).scalar_one()
+        rp_count = (await db.execute(rp_count_stmt)).scalar_one()
 
     # AI token usage this month
     from datetime import datetime, timezone
@@ -650,10 +715,6 @@ async def tenant_analytics(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(get_current_superuser),
 ):
-    from datetime import datetime, timedelta, timezone
-
-    from sqlalchemy import func
-
     # 1. Plan Distribution
     plan_stmt = (
         select(Tenant.plan, func.count(Tenant.id))
@@ -684,16 +745,14 @@ async def tenant_analytics(
     dates_stmt = select(Tenant.created_at).where(Tenant.is_deleted == False)
     all_dates = (await db.execute(dates_stmt)).scalars().all()
 
-    for i in range(6, -1, -1):
-        target_date = now - timedelta(days=i * 30)
-        prev_date = target_date - timedelta(days=30)
-        m_idx = target_date.month - 1
-
-        # Total orgs created before this date
-        total = sum(1 for d in all_dates if d <= target_date)
-        # New orgs created in this 30-day window
-        new_in_window = sum(1 for d in all_dates if prev_date < d <= target_date)
-        growth.append({"month": months[m_idx], "total": total, "new": new_in_window})
+    for start, end in _last_months(now, 7):
+        growth.append(
+            {
+                "month": months[start.month - 1],
+                "total": sum(1 for d in all_dates if _as_utc(d) < end),
+                "new": sum(1 for d in all_dates if start <= _as_utc(d) < end),
+            },
+        )
 
     # 3. Top Organizations (by user count for now)
     top_orgs_stmt = (
@@ -709,23 +768,15 @@ async def tenant_analytics(
         {"name": name, "usage": users} for name, users in top_orgs_rows
     ]
 
-    # 4. Real AI token usage trend from AITokenUsage table grouped by month
-    from datetime import timedelta as td
+    # 4. AI tokens used in the same months
     ai_trend = []
-    for m_data in growth:
-        # Build month filter from the growth data
-        target_m = now - timedelta(days=growth.index(m_data) * 30)
-        month_start = target_m.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        if month_start.month == 12:
-            month_end = month_start.replace(year=month_start.year + 1, month=1)
-        else:
-            month_end = month_start.replace(month=month_start.month + 1)
-        token_stmt = select(func.coalesce(func.sum(AITokenUsage.total_tokens), 0)).where(
-            AITokenUsage.created_at >= month_start,
-            AITokenUsage.created_at < month_end,
+    for start, end in _last_months(now, 7):
+        tokens = await db.scalar(
+            select(func.coalesce(func.sum(AITokenUsage.total_tokens), 0)).where(
+                AITokenUsage.created_at >= start, AITokenUsage.created_at < end,
+            ),
         )
-        token_result = (await db.execute(token_stmt)).scalar() or 0
-        ai_trend.append({"month": m_data["month"], "tokens": int(token_result)})
+        ai_trend.append({"month": months[start.month - 1], "tokens": int(tokens or 0)})
 
     return {
         "growth": growth,
@@ -837,20 +888,12 @@ async def get_monitoring(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(get_current_superuser),
 ):
-    from datetime import datetime
-
-    # Calculate real uptime percentage (simulated based on elapsed since start)
-    uptime_seconds = time.time() - APP_STARTUP_TIME
-    uptime_percentage = (
-        99.99 if uptime_seconds > 60 else round(99.99 - (1.0 / (uptime_seconds + 1)), 2)
-    )
+    uptime_seconds = int(time.time() - APP_STARTUP_TIME)
 
     # Read real hardware metrics
     cpu_percent = psutil.cpu_percent(interval=0.1)
     memory_percent = psutil.virtual_memory().percent
-
-    # Calculate API latency based on real CPU
-    api_latency = int(50 + (cpu_percent * 2))
+    requests = request_summary()
 
     # Count real active database connections
     # We use a raw query to check pg_stat_activity if using postgres
@@ -864,22 +907,30 @@ async def get_monitoring(
     except Exception:
         active_connections = 0
 
+    alerts = []
+    for metric, value, limit in (
+        ("CPU usage", cpu_percent, 90),
+        ("Memory usage", memory_percent, 90),
+        ("Server error rate", requests["error_rate"], 5),
+    ):
+        if value >= limit:
+            alerts.append(
+                {
+                    "id": metric.lower().replace(" ", "-"),
+                    "level": "warning",
+                    "message": f"{metric} is high: {value}%",
+                },
+            )
+
     return {
-        "uptime": uptime_percentage,
+        "uptime_seconds": uptime_seconds,
         "active_connections": active_connections,
-        "error_rate": 0.0,
+        "error_rate": requests["error_rate"],
         "cpu_percent": cpu_percent,
         "memory_percent": memory_percent,
-        "api_latency_ms": api_latency,
+        "api_latency_ms": requests["avg_response_ms"],
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "alerts": [
-            {
-                "id": "ALRT-SYS",
-                "level": "info",
-                "message": f"Server started {int(uptime_seconds)}s ago",
-                "time": "Just now",
-            },
-        ],
+        "alerts": alerts,
     }
 
 

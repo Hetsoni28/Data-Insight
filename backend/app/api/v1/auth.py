@@ -25,7 +25,7 @@ from app.core.security import get_password_hash, hash_token
 from app.models.invitation import Invitation, InvitationStatus
 from app.models.notification import Notification as NotifModel
 from app.models.tenant import Tenant
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.auth import (
     LoginHistoryResponse,
     LoginRequest,
@@ -39,6 +39,7 @@ from app.schemas.auth import (
 from app.schemas.invitation import AcceptInvitationRequest, ValidateInviteResponse
 from app.schemas.user import UserCreate, UserResponse
 from app.services.auth import AuthService
+from app.services.custom_roles import lock_custom_role
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -447,13 +448,12 @@ async def get_me(current_user: User = Depends(get_current_user)):
     summary="Logout current session",
 )
 async def logout(
-    authorization: str | None = Header(default=None),
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    if authorization and authorization.startswith("Bearer "):
-        token = authorization.removeprefix("Bearer ").strip()
-        t_hash = hash_token(token)
+    session_id = getattr(request.state, "session_id", None)
+    if session_id:
         from sqlalchemy import update
 
         from app.models.user_session import UserSession
@@ -461,7 +461,7 @@ async def logout(
         await db.execute(
             update(UserSession)
             .where(
-                UserSession.token_hash == t_hash, UserSession.user_id == current_user.id,
+                UserSession.id == session_id, UserSession.user_id == current_user.id,
             )
             .values(is_active=False),
         )
@@ -627,6 +627,10 @@ async def accept_invite(
         await db.commit()
         raise ValidationException("Invitation token has expired.")
 
+    # Invitations created before roles were validated may still carry a bad role.
+    if not UserRole.can_invite(UserRole.owner, invitation.role):
+        raise ValidationException("This invitation has an invalid role.")
+
     stmt_user = select(User).where(User.email == invitation.email)
     existing_user = (await db.execute(stmt_user)).scalars().first()
     if existing_user:
@@ -643,6 +647,13 @@ async def accept_invite(
         account_type="organization",
         token_version=1,
     )
+    if invitation.custom_role_id:
+        custom_role = await lock_custom_role(
+            db, invitation.custom_role_id, invitation.tenant_id,
+        )
+        if not custom_role:
+            raise ValidationException("The role of this invitation no longer exists.")
+        new_user.assign_custom_role(custom_role)
     db.add(new_user)
     invitation.status = InvitationStatus.ACCEPTED
 

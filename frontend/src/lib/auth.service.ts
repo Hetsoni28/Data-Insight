@@ -33,7 +33,8 @@ export interface VerifyMFAPayload {
 
 export interface MFASetupResponse {
   secret: string
-  qr_code_url: string
+  /** data: URL, ready for an <img> src */
+  qr_code_base64: string
   recovery_codes: string[]
 }
 
@@ -127,9 +128,9 @@ export async function loginUser(payload: LoginPayload): Promise<LoginResponse> {
   return data
 }
 
-/** POST /auth/mfa/verify → validates TOTP or Recovery Code and completes login */
+/** POST /auth/login/mfa → validates TOTP or Recovery Code and completes login */
 export async function verifyMFALogin(payload: VerifyMFAPayload): Promise<LoginResponse> {
-  const { data } = await api.post<LoginResponse>("/auth/mfa/verify", payload)
+  const { data } = await api.post<LoginResponse>("/auth/login/mfa", payload)
   return data
 }
 
@@ -140,8 +141,15 @@ export async function setupMFA(): Promise<MFASetupResponse> {
 }
 
 /** POST /auth/mfa/enable → activates MFA after verifying first code */
-export async function enableMFA(code: string): Promise<{ message: string; recovery_codes: string[] }> {
-  const { data } = await api.post<{ message: string; recovery_codes: string[] }>("/auth/mfa/enable", { code })
+export async function enableMFA(
+  code: string,
+  setup: Pick<MFASetupResponse, "secret" | "recovery_codes">
+): Promise<{ message: string }> {
+  const { data } = await api.post<{ message: string }>("/auth/mfa/enable", {
+    code,
+    secret: setup.secret,
+    recovery_codes: setup.recovery_codes,
+  })
   return data
 }
 
@@ -163,9 +171,9 @@ export async function revokeSession(sessionId: string): Promise<{ message: strin
   return data
 }
 
-/** POST /auth/revoke-all-sessions → global logout / kills all user sessions */
+/** POST /auth/logout-all → global logout / kills all user sessions */
 export async function revokeAllSessions(): Promise<{ message: string }> {
-  const { data } = await api.post<{ message: string }>("/auth/revoke-all-sessions")
+  const { data } = await api.post<{ message: string }>("/auth/logout-all")
   return data
 }
 
@@ -178,12 +186,6 @@ export async function getLoginHistory(): Promise<LoginHistoryItem[]> {
 /** POST /auth/request-access → returns { message } */
 export async function requestAccess(payload: RequestAccessPayload): Promise<{ message: string }> {
   const { data } = await api.post<{ message: string }>("/auth/request-access", payload)
-  return data
-}
-
-/** POST /auth/verify-login → backward-compat email otp login */
-export async function verifyLogin(payload: VerifyLoginPayload): Promise<AuthTokens> {
-  const { data } = await api.post<AuthTokens>("/auth/verify-login", payload)
   return data
 }
 

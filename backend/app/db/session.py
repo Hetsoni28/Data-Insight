@@ -1,11 +1,21 @@
 # app/db/session.py
 import sys
+import uuid
+from contextvars import ContextVar
+from dataclasses import dataclass
 
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.orm import DeclarativeBase, Session
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
+from app.core.exceptions import TenantMovingException
+from app.db.content import is_content, tables_in
 
 # ─── Async Engine ─────────────────────────────────────────────────────────────
 # If running inside Celery, we MUST use NullPool because celery uses asyncio.run()
@@ -29,10 +39,53 @@ else:
 engine = create_async_engine(settings.DATABASE_URL, **engine_kwargs)
 
 
+# ─── Dedicated Databases ──────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class TenantRoute:
+    """Where the content of the current organization is stored."""
+
+    tenant_id: uuid.UUID
+    engine: AsyncEngine | None = None  # None: in the shared database
+    read_only: bool = False  # while the content is moved to another database
+
+
+# Set per request by get_current_user, and per task by the worker (app/db/router.py)
+current_route: ContextVar[TenantRoute | None] = ContextVar("tenant_route", default=None)
+
+
+class RoutedSession(Session):
+    """Sends statements on content tables to the organization's own database.
+
+    Everything else uses the shared database. One commit covers both, but it is not
+    atomic across them: if one database fails in the middle of a commit, the other
+    one may already have saved its part.
+    """
+
+    def get_bind(self, mapper=None, *, clause=None, bind=None, **kw):
+        route = current_route.get()
+        if bind is None and route and (route.engine or route.read_only):
+            tables = tables_in(clause)
+            if mapper is not None:
+                tables.add(mapper.local_table.name)
+            content = {name for name in tables if is_content(name)}
+            if content:
+                if route.read_only and (self._flushing or getattr(clause, "is_dml", False)):
+                    raise TenantMovingException()
+                if route.engine:
+                    if content != tables:
+                        raise RuntimeError(
+                            "One query cannot use content and other tables together: "
+                            + ", ".join(sorted(tables)),
+                        )
+                    return route.engine.sync_engine
+        return super().get_bind(mapper=mapper, clause=clause, bind=bind, **kw)
+
+
 # ─── Session Factory ──────────────────────────────────────────────────────────
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
     class_=AsyncSession,
+    sync_session_class=RoutedSession,
     expire_on_commit=False,  # Prevents lazy-loading issues after commit
     autoflush=False,
     autocommit=False,
