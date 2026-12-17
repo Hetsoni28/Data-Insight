@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="300" viewBox="0 0 1280 300" role="img" aria-label="How Data Insight works: upload, profile and clean, ask, build, share">
+<title>How Data Insight works: upload, profile and clean, ask, build, share</title>
+<style>
+  .f{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Helvetica,Arial,sans-serif}
+  .m{font-family:ui-monospace,SFMono-Regular,'Cascadia Code',Consolas,monospace}
+  @media (prefers-reduced-motion: reduce){*{animation:none!important}}
+
+  .breathe{animation:breathe 7s ease-in-out infinite}
+  @keyframes breathe{0%,100%{opacity:.75}50%{opacity:1}}
+
+  .comet{stroke-dasharray:110 3000;animation:run 7.0s linear infinite}
+  @keyframes run{from{stroke-dashoffset:110}to{stroke-dashoffset:-952}}
+  .halo{transform-box:fill-box;transform-origin:center;animation:halo 7.0s ease-out infinite both}
+  @keyframes halo{0%{opacity:0;transform:scale(1)}3%{opacity:.85}22%,100%{opacity:0;transform:scale(1.75)}}
+  .ring{animation:ring 7.0s ease-out infinite both}
+  @keyframes ring{0%{stroke:#1f6b4f}3%{stroke:#34d399}24%,100%{stroke:#1f6b4f}}
+  .up{animation:up .8s cubic-bezier(.2,.7,.2,1) both}
+  @keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+</style>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#03231a"/>
+    <stop offset="1" stop-color="#0b3d2b"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="0.85" cy="0.1" r="0.6">
+    <stop offset="0" stop-color="#10b981" stop-opacity="0.32"/>
+    <stop offset="1" stop-color="#10b981" stop-opacity="0"/>
+  </radialGradient>
+  <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+    <circle cx="1.5" cy="1.5" r="1.1" fill="#d1fae5" fill-opacity="0.07"/>
+  </pattern>
+
+  <filter id="soft" x="-10%" y="-300%" width="120%" height="700%"><feGaussianBlur stdDeviation="4"/></filter></defs>
+
+  <rect width="1280" height="300" rx="18" fill="url(#bg)"/>
+  <rect width="1280" height="300" rx="18" fill="url(#dots)"/>
+  <rect class="breathe" width="1280" height="300" rx="18" fill="url(#glow)"/>
+  <rect x="0.5" y="0.5" width="1279" height="299" rx="17.5" fill="none" stroke="#1f6b4f" stroke-opacity="0.55"/>
+
+  <line x1="164" y1="104" x2="1116" y2="104" stroke="#1f6b4f" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>
+  <line class="comet" x1="164" y1="104" x2="1116" y2="104" stroke="#34d399" stroke-width="6" stroke-linecap="round" filter="url(#soft)" opacity=".8"/>
+  <line class="comet" x1="164" y1="104" x2="1116" y2="104" stroke="#a7f3d0" stroke-width="2.4" stroke-linecap="round"/>
+  
+  <g class="up" style="animation-delay:0.10s">
+    <circle class="halo" style="animation-delay:0.00s" cx="128" cy="104" r="36" fill="none" stroke="#34d399" stroke-width="2"/>
+    <circle class="ring" style="animation-delay:0.00s" cx="128" cy="104" r="36" fill="#0c4532" stroke="#1f6b4f" stroke-width="2"/>
+    <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14" transform="translate(114 90) scale(1.1667)" fill="none" stroke="#a7f3d0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="128" y="176" class="m" font-size="12" font-weight="700" fill="#34d399" text-anchor="middle" letter-spacing="1.5">01</text>
+    <text x="128" y="202" class="f" font-size="19" font-weight="700" fill="#f0fdf4" text-anchor="middle">Upload</text>
+    <text x="128" y="228" class="f" font-size="13.5" fill="#9cc5b4" text-anchor="middle">CSV, Excel, JSON,</text>
+    <text x="128" y="248" class="f" font-size="13.5" fill="#9cc5b4" text-anchor="middle">TSV or Parquet</text>
+  </g>
+  <g class="up" style="animation-delay:0.22s">
+    <circle class="halo" style="animation-delay:1.94s" cx="384" cy="104" r="36" fill="none" stroke="#34d399" stroke-width="2"/>
+    <circle class="ring" style="animation-delay:1.94s" cx="384" cy="104" r="36" fill="#0c4532" stroke="#1f6b4f" stroke-width="2"/>
+    <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 9.5h16M9.5 9.5V20M13 14.5l1.8 1.8 3.2-3.6" transform="translate(370 90) scale(1.1667)" fill="none" stroke="#a7f3d0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="384" y="176" class="m" font-size="12" font-weight="700" fill="#34d399" text-anchor="middle" letter-spacing="1.5">02</text>
+    <text x="384" y="202" class="f" font-size="19" font-weight="700" fill="#f0fdf4" text-anchor="middle">Profile &amp; clean</text>
+    <text x="384" y="228" class="f" font-size="13.5" fill="#9cc5b4" text-anchor="middle">Types, gaps and quality</text>
+    <text x="384" y="248" class="f" font-size="13.5" fill="#9cc5b4" text-anchor="middle">checked on arrival</text>
+  </g>
+  <g class="up" style="animation-delay:0.34s">
+    <circle class="halo" style="animation-delay:3.63s" cx="640" cy="104" r="36" fill="none" stroke="#34d399" stroke-width="2"/>
+    <circle class="ring" style="animation-delay:3.63s" cx="640" cy="104" r="36" fill="#0c4532" stroke="#1f6b4f" stroke-width="2"/>
+    <path d="M5.5 4.5h13A1.5 1.5 0 0 1 20 6v9a1.5 1.5 0 0 1-1.5 1.5H11l-4.5 3.5v-3.5h-1A1.5 1.5 0 0 1 4 15V6a1.5 1.5 0 0 1 1.5-1.5zM8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" transform="translate(626 90) scale(1.1667)" fill="none" stroke="#a7f3d0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="640" y="176" class="m" font-size="12" font-weight="700" fill="#34d399" text-anchor="middle" letter-spacing="1.5">03</text>
+    <text x="640" y="202" class="f" font-size="19" font-weight="700" fill="#f0fdf4" text-anchor="middle">Ask</text>
+    <text x="640" y="228" class="f" font-size="13.5" fill="#9cc5b4" text-anchor="middle">Questions in plain English,</text>
+    <text x="640" y="248" class="f" font-size="13.5" fill="#9cc5b4" text-anchor="middle">answers with charts</text>
+  </g>
+  <g class="up" style="animation-delay:0.46s">
+    <circle class="halo" style="animation-delay:5.31s" cx="896" cy="104" r="36" fill="none" stroke="#34d399" stroke-width="2"/>
+    <circle class="ring" style="animation-delay:5.31s" cx="896" cy="104" r="36" fill="#0c4532" stroke="#1f6b4f" stroke-width="2"/>
+    <path d="M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z" transform="translate(882 90) scale(1.1667)" fill="none" stroke="#a7f3d0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="896" y="176" class="m" font-size="12" font-weight="700" fill="#34d399" text-anchor="middle" letter-spacing="1.5">04</text>
+    <text x="896" y="202" class="f" font-size="19" font-weight="700" fill="#f0fdf4" text-anchor="middle">Build</text>
+    <text x="896" y="228" class="f" font-size="13.5" fill="#9cc5b4" text-anchor="middle">Dashboards and charts</text>
+    <text x="896" y="248" class="f" font-size="13.5" fill="#9cc5b4" text-anchor="middle">your team can reuse</text>
+  </g>
+  <g class="up" style="animation-delay:0.58s">
+    <circle class="halo" style="animation-delay:7.00s" cx="1152" cy="104" r="36" fill="none" stroke="#34d399" stroke-width="2"/>
+    <circle class="ring" style="animation-delay:7.00s" cx="1152" cy="104" r="36" fill="#0c4532" stroke="#1f6b4f" stroke-width="2"/>
+    <path d="M7 3h7.5L19 7.5V21H7zM14 3v5h5M10 12.5h6M10 16.5h6" transform="translate(1138 90) scale(1.1667)" fill="none" stroke="#a7f3d0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1152" y="176" class="m" font-size="12" font-weight="700" fill="#34d399" text-anchor="middle" letter-spacing="1.5">05</text>
+    <text x="1152" y="202" class="f" font-size="19" font-weight="700" fill="#f0fdf4" text-anchor="middle">Share</text>
+    <text x="1152" y="228" class="f" font-size="13.5" fill="#9cc5b4" text-anchor="middle">PDF and Excel reports,</text>
+    <text x="1152" y="248" class="f" font-size="13.5" fill="#9cc5b4" text-anchor="middle">on a schedule or a link</text>
+  </g>
+
+</svg>

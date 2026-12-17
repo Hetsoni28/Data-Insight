@@ -1,36 +1,70 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+<div align="center">
 
-## Getting Started
+<img src="../.github/assets/readme/header-frontend.svg" alt="Data Insight frontend" width="100%">
 
-First, run the development server:
+</div>
+
+<br>
+
+The web app: the public site, the sign-in pages, one dashboard area for each company role and the owner console. It talks only to the [backend API](../backend/README.md). For an overview of the whole project, see the [main README](../README.md).
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local        # NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
+npm run dev                       # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Command | What it does |
+|:--|:--|
+| `npm run dev` | Development server. Pages are built the first time you open them. |
+| `npm run dev:clean` | The same, after deleting the `.next` cache. Use it when pages act strangely. |
+| `npm run build` then `npm start` | The fast production version. `start_fast.bat` does both on Windows. |
+| `npm run lint` | ESLint |
+| `npx tsc --noEmit` | Type check |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Where things are
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```text
+src/
+├── app/
+│   ├── page.tsx                 public site
+│   ├── login, register, …       sign-in, request access, password reset, invitations
+│   ├── owner/dashboard/         owner console: companies, users, billing, storage, AI, security
+│   ├── organization-admin/      company admin
+│   ├── manager/                 ┐
+│   ├── analyst/                 ├ one area per role, built from the same pages
+│   ├── viewer/                  ┘
+│   └── share/[token]/           public links to datasets and reports
+├── components/
+│   ├── ui/                      base parts: buttons, dialogs, menus, sheets
+│   ├── atoms/ molecules/        small pieces: logo, badges, menus, breadcrumbs
+│   ├── organisms/               full sections: tables, the Copilot chat, the header and footer
+│   ├── layouts/dashboard/       the sidebar, header and footer around every dashboard
+│   └── charts/                  chart sections that load only when shown, to keep pages light
+├── lib/                         API calls (one file per area), api.ts, colors, helpers
+├── store/                       Zustand: signed-in user, workspace, sidebar, dashboard builder
+├── hooks/                       sign-in state, live updates over WebSockets
+└── proxy.ts                     keeps each role inside its own area
+```
 
-## Learn More
+## How it fits together
 
-To learn more about Next.js, take a look at the following resources:
+- **API calls** go through `lib/api.ts`. It adds the sign-in token, and when the token runs out it refreshes it once and repeats the request. Pages call the functions in `lib/*.service.ts`, never `fetch` directly.
+- **Server data** is loaded with TanStack Query. That handles caching, loading states and refreshing after a change. **Local state**, such as the sidebar or the chosen workspace, lives in small Zustand stores.
+- **Roles.** `proxy.ts` sends each person to their own area, and the sidebar only shows what their role and custom role allow. This is for convenience only: the API checks every permission again.
+- **Support access.** When the owner signs in as a customer, `lib/supportAccess.ts` keeps the owner's own sign-in aside, and an amber bar offers "Return to my account" on every page.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Look and feel
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **Colors.** Emerald and slate. The sidebar is `#0b3d2b` and the public footer is `#052e21`. Charts take their colors from `lib/chartColors.ts`, so every chart matches.
+- **Light and dark.** Every component needs both. The theme menu in the header offers light, dark and system.
+- **Phone first.** Check every new page at 390 px wide. The sidebar becomes a slide-out menu there.
+- **Reuse before you build.** Look in `components/` before you write a new table, dialog or empty state. The dashboard header, sidebar and footer are shared by all roles.
 
-## Deploy on Vercel
+<br>
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+<div align="center">
+<a href="https://www.hntech.in/"><img src="../.github/assets/readme/hn-tech.svg" alt="Designed and developed by HN Tech" width="100%"></a>
+</div>

@@ -34,7 +34,7 @@ cp backend/.env.example backend/.env
 # - SUPABASE_URL, SUPABASE_KEY (your Supabase project)
 
 # Frontend
-cp frontend/.env.local.example frontend/.env.local
+cp frontend/.env.example frontend/.env.local
 # Then edit frontend/.env.local and fill in:
 # - NEXT_PUBLIC_API_URL=http://localhost:8000
 # - NEXT_PUBLIC_SUPABASE_URL
