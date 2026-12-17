@@ -237,6 +237,31 @@
   100% { background-position: 0% 50%; }
 }
 
+/* Loading placeholders: a soft light sweeps across each grey block */
+@keyframes skeleton-sweep { 100% { transform: translateX(100%); } }
+@keyframes skeleton-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes loading-bar {
+  0% { transform: translateX(-100%) scaleX(0.3); }
+  50% { transform: translateX(10%) scaleX(0.6); }
+  100% { transform: translateX(100%) scaleX(0.3); }
+}
+.skeleton-shimmer { position: relative; overflow: hidden; isolation: isolate; }
+.skeleton-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+  animation: skeleton-sweep 1.6s ease-in-out infinite;
+}
+.dark .skeleton-shimmer::after { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent); }
+.skeleton-rise { animation: skeleton-rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.loading-bar { animation: loading-bar 1.4s ease-in-out infinite; transform-origin: left; }
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer::after, .loading-bar { animation: none; }
+  .skeleton-rise { animation: none; }
+}
+
 .animate-float { animation: float 6s ease-in-out infinite; }
 .animate-pulse-glow { animation: pulse-glow 3s ease-in-out infinite; }
 .gradient-animated {

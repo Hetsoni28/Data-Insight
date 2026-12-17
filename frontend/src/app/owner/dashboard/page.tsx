@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { useAuth } from "@/hooks/useAuth"
 import api from "@/lib/api"
-import { Loader2 } from "lucide-react"
+import { DashboardSkeleton } from "@/components/organisms/DashboardSkeleton"
 
 import dynamic from "next/dynamic"
 import {
@@ -45,14 +45,8 @@ export default function DashboardPage() {
 
   if (loadingAnalytics || loadingAi) {
     return (
-      <div className="flex items-center justify-center h-full min-h-screen bg-slate-50 dark:bg-background">
-        <div className="flex flex-col items-center gap-4">
-          <div className="relative">
-            <div className="absolute inset-0 rounded-full blur-xl bg-slate-500/10 dark:bg-slate-500/20 animate-pulse" />
-            <Loader2 className="h-10 w-10 animate-spin text-slate-800 dark:text-slate-200 relative z-10" />
-          </div>
-          <p className="text-sm font-medium text-slate-500 animate-pulse">Loading Executive Dashboard...</p>
-        </div>
+      <div className="min-h-screen bg-slate-50 dark:bg-background">
+        <DashboardSkeleton label="Loading the platform overview" />
       </div>
     )
   }
