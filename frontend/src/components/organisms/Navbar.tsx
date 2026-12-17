@@ -71,7 +71,7 @@ export function Navbar() {
             >
               {link.name}
               {active === link.id && (
-                <span className={cn("absolute inset-x-3 -bottom-[13px] h-0.5 rounded-full", solid ? "bg-emerald-600" : "bg-emerald-400")} />
+                <span className={cn("absolute inset-x-3 -bottom-[13px] h-0.5 rounded-full", solid ? "bg-slate-900" : "bg-white")} />
               )}
             </a>
           ))}
@@ -89,7 +89,10 @@ export function Navbar() {
           </Link>
           <Link
             href="/register"
-            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-600 px-4 text-[13.5px] font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500/50 outline-none"
+            className={cn(
+              "inline-flex h-9 items-center gap-1.5 rounded-md px-4 text-[13.5px] font-semibold shadow-sm transition-colors focus-visible:ring-2 focus-visible:ring-slate-400/50 outline-none",
+              solid ? "bg-slate-950 text-white hover:bg-slate-800" : "bg-white text-slate-950 hover:bg-white/90",
+            )}
           >
             Request access <ArrowRight className="h-4 w-4" />
           </Link>
@@ -135,7 +138,7 @@ export function Navbar() {
             <Link href="/login" className="flex h-10 items-center justify-center rounded-md border border-slate-200 text-sm font-medium text-slate-800 hover:bg-slate-50">
               Sign in
             </Link>
-            <Link href="/register" className="flex h-10 items-center justify-center gap-1.5 rounded-md bg-emerald-600 text-sm font-semibold text-white hover:bg-emerald-700">
+            <Link href="/register" className="flex h-10 items-center justify-center gap-1.5 rounded-md bg-slate-950 text-sm font-semibold text-white hover:bg-slate-800">
               Request access <ArrowRight className="h-4 w-4" />
             </Link>
           </div>

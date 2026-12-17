@@ -13,7 +13,7 @@ export default function Navbar({ onUploadClick, showUploadButton = true }: { onU
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 bg-white/90 px-3 backdrop-blur-md sm:px-5 lg:px-6 dark:border-white/10 dark:bg-slate-950/85">
+      <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 bg-white/90 px-3 backdrop-blur-md sm:px-5 lg:px-6 dark:border-white/[0.06] dark:bg-[#0b0c0f]/85">
         <button
           type="button"
           onClick={() => openMenu(true)}

@@ -51,7 +51,7 @@ export function NotificationsMenu({ allHref }: { allHref?: string }) {
         >
           <Bell className="h-[18px] w-[18px]" />
           {unread > 0 && (
-            <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-600 px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-white dark:ring-slate-950">
+            <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-600 px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-white dark:ring-[#0b0c0f]">
               {unread > 9 ? "9+" : unread}
             </span>
           )}
@@ -64,7 +64,7 @@ export function NotificationsMenu({ allHref }: { allHref?: string }) {
             <button
               type="button"
               onClick={readAll}
-              className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
+              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
             >
               <CheckCheck className="h-3.5 w-3.5" /> Mark all as read
             </button>

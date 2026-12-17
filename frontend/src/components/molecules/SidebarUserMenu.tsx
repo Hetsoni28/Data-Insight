@@ -37,27 +37,27 @@ export function SidebarUserMenu({ user, handleLogout, isCollapsed = false }: Sid
   const router = useRouter()
 
   return (
-    <div className={cn("border-t border-white/10 p-2.5", isCollapsed && "flex justify-center")}>
+    <div className={cn("border-t border-white/[0.06] p-2.5", isCollapsed && "flex justify-center")}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             aria-label="Account menu"
             className={cn(
-              "flex w-full items-center gap-2.5 rounded-md p-1.5 text-left outline-none transition-colors hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-emerald-300/60",
+              "flex w-full items-center gap-2.5 rounded-md p-1.5 text-left outline-none transition-colors hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-white/25",
               isCollapsed && "w-auto",
             )}
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/90 text-xs font-semibold text-white">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-zinc-500 to-zinc-700 text-xs font-semibold text-white ring-1 ring-inset ring-white/15">
               {initials}
             </span>
             {!isCollapsed && (
               <>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium text-white">{name}</span>
-                  <span className="block truncate text-[11.5px] text-emerald-100/55">{ROLE_LABEL[roleKey] ?? roleKey}</span>
+                  <span className="block truncate text-[13px] font-medium text-zinc-100">{name}</span>
+                  <span className="block truncate text-[11.5px] text-zinc-500">{ROLE_LABEL[roleKey] ?? roleKey}</span>
                 </span>
-                <ChevronsUpDown className="h-4 w-4 shrink-0 text-emerald-100/45" />
+                <ChevronsUpDown className="h-4 w-4 shrink-0 text-zinc-500" />
               </>
             )}
           </button>

@@ -42,9 +42,9 @@ export function SidebarNav({ navGroups, isCollapsed = false, onNavigate }: Sideb
       {navGroups.map((group, gi) => (
         <div key={group.title} className={cn(gi > 0 && "mt-5")}>
           {isCollapsed ? (
-            gi > 0 && <div className="mx-2 mb-3 h-px bg-white/10" />
+            gi > 0 && <div className="mx-2 mb-3 h-px bg-white/[0.06]" />
           ) : (
-            <p className="px-2.5 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-emerald-100/45">
+            <p className="px-2.5 pb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-500">
               {group.title}
             </p>
           )}
@@ -62,20 +62,20 @@ export function SidebarNav({ navGroups, isCollapsed = false, onNavigate }: Sideb
                     onMouseLeave={isCollapsed ? () => setHover(null) : undefined}
                     className={cn(
                       "group relative flex h-9 items-center gap-3 rounded-md text-[13.5px] font-medium outline-none transition-colors",
-                      "focus-visible:ring-2 focus-visible:ring-emerald-300/60",
+                      "focus-visible:ring-2 focus-visible:ring-white/25",
                       isCollapsed ? "justify-center" : "px-2.5",
                       active
-                        ? "bg-white/[0.09] text-white"
-                        : "text-emerald-50/70 hover:bg-white/[0.05] hover:text-white",
+                        ? "bg-white/[0.07] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.05)]"
+                        : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100",
                     )}
                   >
                     {active && (
-                      <span className={cn("absolute top-1.5 bottom-1.5 w-[3px] rounded-r bg-emerald-400", isCollapsed ? "-left-2.5" : "-left-3")} />
+                      <span className={cn("absolute top-2 bottom-2 w-[2px] rounded-r bg-emerald-400", isCollapsed ? "-left-2.5" : "-left-3")} />
                     )}
                     <Icon
                       className={cn(
                         "h-[17px] w-[17px] shrink-0",
-                        active ? "text-emerald-300" : "text-emerald-100/55 group-hover:text-emerald-100",
+                        active ? "text-white" : "text-zinc-500 group-hover:text-zinc-300",
                       )}
                       strokeWidth={active ? 2.2 : 1.9}
                     />

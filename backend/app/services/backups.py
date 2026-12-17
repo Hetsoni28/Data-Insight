@@ -496,7 +496,7 @@ async def _restore_table(
     links: dict = {}
     everything = by_table[table.name]
     for start in range(0, len(everything), 100):
-        rows = [_interrupted(table, row) for row in everything[start : start + 100]]
+        rows = [_interrupted(table, row) for row in everything[start:start + 100]]
         rows = await _keep_switched_off(conn, table, rows)
         usable = await drop_dead_references(conn, table, rows, platform)
         links |= await write_rows(conn, table, usable, overwrite=True)

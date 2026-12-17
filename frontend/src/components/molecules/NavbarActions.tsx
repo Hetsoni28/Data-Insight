@@ -44,7 +44,7 @@ export function NavbarActions({ onSearchClick, onUploadClick, showUploadButton =
       <button
         type="button"
         onClick={onSearchClick}
-        className="hidden h-9 w-60 items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 text-left text-[13px] text-slate-500 transition-colors hover:border-slate-300 hover:bg-white focus-visible:ring-2 focus-visible:ring-emerald-500/40 outline-none lg:flex dark:border-white/10 dark:bg-white/5 dark:text-slate-400 dark:hover:border-white/20"
+        className="hidden h-9 w-60 items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 text-left text-[13px] text-slate-500 transition-colors hover:border-slate-300 hover:bg-white focus-visible:ring-2 focus-visible:ring-slate-400/40 outline-none lg:flex dark:border-white/10 dark:bg-white/5 dark:text-slate-400 dark:hover:border-white/20"
       >
         <Search className="h-4 w-4 shrink-0" />
         <span className="flex-1">Search…</span>
@@ -70,7 +70,7 @@ export function NavbarActions({ onSearchClick, onUploadClick, showUploadButton =
           <Button
             onClick={handleUploadClick}
             disabled={loadingWs}
-            className="h-9 gap-2 rounded-md bg-emerald-600 px-3 text-[13px] font-medium text-white shadow-sm hover:bg-emerald-700 sm:px-3.5"
+            className="h-9 gap-2 rounded-md bg-slate-900 px-3 text-[13px] font-medium text-white shadow-sm hover:bg-slate-800 sm:px-3.5 dark:bg-white dark:text-slate-900 dark:hover:bg-zinc-200"
           >
             {loadingWs ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
             <span className="hidden sm:inline">Upload dataset</span>

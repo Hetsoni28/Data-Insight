@@ -10,7 +10,7 @@ export function DashboardFooter() {
             href="https://www.hntech.in/"
             target="_blank"
             rel="noopener noreferrer"
-            className="font-medium text-slate-700 underline-offset-4 hover:text-emerald-700 hover:underline dark:text-slate-300 dark:hover:text-emerald-400"
+            className="font-medium text-slate-700 underline-offset-4 hover:text-slate-950 hover:underline dark:text-slate-300 dark:hover:text-white"
           >
             HN Tech
           </a>

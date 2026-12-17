@@ -110,10 +110,10 @@ export function WorkspacePicker({ workspaces, activeWs, loadingWs, isCollapsed =
         width: isCollapsed ? 224 : dropdownPos.width,
         zIndex: 9999,
       }}
-      className="bg-white dark:bg-[#0d1618] border border-slate-200 dark:border-white/10 rounded-xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150"
+      className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150"
     >
       <div className="px-2 py-2">
-        <div className="px-2 pb-2 text-[10px] font-bold text-slate-500 dark:text-emerald-100/50 uppercase tracking-widest">
+        <div className="px-2 pb-2 text-[10px] font-semibold text-slate-500 dark:text-zinc-500 uppercase tracking-[0.12em]">
           Switch Workspace
         </div>
         <div className="flex flex-col gap-1 max-h-[200px] overflow-y-auto">
@@ -123,7 +123,7 @@ export function WorkspacePicker({ workspaces, activeWs, loadingWs, isCollapsed =
               onClick={() => handleSelectWorkspace(ws)}
               className={`flex items-center justify-between w-full text-left px-2 py-2 text-sm rounded-lg transition-colors ${
                 activeWs?.id === ws.id
-                  ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-900 dark:text-emerald-100'
+                  ? 'bg-slate-100 dark:bg-white/[0.06] text-slate-900 dark:text-white'
                   : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -143,7 +143,7 @@ export function WorkspacePicker({ workspaces, activeWs, loadingWs, isCollapsed =
             setIsOpen(false)
             setShowCreateModal(true)
           }}
-          className="flex items-center gap-2 w-full text-left px-2 py-2 text-sm rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors"
+          className="flex items-center gap-2 w-full text-left px-2 py-2 text-sm rounded-lg text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
         >
           <Plus className="w-4 h-4" />
           Create new workspace
@@ -159,7 +159,7 @@ export function WorkspacePicker({ workspaces, activeWs, loadingWs, isCollapsed =
         <button
           onClick={() => setShowCreateModal(true)}
           title={isCollapsed ? "Create workspace" : undefined}
-          className={`flex items-center justify-center gap-2 rounded-xl text-sm font-medium text-white bg-emerald-500/20 hover:bg-emerald-500/30 transition-all border border-emerald-400/30 shadow-sm ${
+          className={`flex items-center justify-center gap-2 rounded-lg text-sm font-medium text-zinc-200 bg-white/[0.03] hover:bg-white/[0.07] transition-all border border-dashed border-white/15 ${
             isCollapsed ? 'w-10 h-10 mx-auto' : 'w-full px-3 py-3'
           }`}
         >
@@ -170,23 +170,23 @@ export function WorkspacePicker({ workspaces, activeWs, loadingWs, isCollapsed =
           ref={triggerRef}
           onClick={() => setIsOpen(!isOpen)}
           title={isCollapsed ? activeWs?.name : undefined}
-          className={`w-full flex items-center justify-between rounded-xl hover:bg-white/10 border border-white/5 hover:border-white/20 transition-all group shadow-sm bg-white/5 backdrop-blur-sm ${
-            isCollapsed ? 'p-1.5 justify-center' : 'px-3 py-3'
-          } ${isOpen ? 'border-white/20 bg-white/10' : ''}`}
+          className={`w-full flex items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/[0.12] transition-all group ${
+            isCollapsed ? 'p-1.5 justify-center' : 'px-2.5 py-2'
+          } ${isOpen ? 'border-white/[0.14] bg-white/[0.06]' : ''}`}
         >
           <div className={`flex items-center gap-3 min-w-0 ${isCollapsed ? 'justify-center w-full' : ''}`}>
-            <span className="text-xl bg-[#082f22] text-white rounded-lg shadow-inner w-8 h-8 flex items-center justify-center border border-white/10 flex-shrink-0 font-emoji">
+            <span className="text-lg bg-white/[0.06] text-white rounded-md w-8 h-8 flex items-center justify-center border border-white/[0.08] flex-shrink-0 font-emoji">
               {activeWs?.icon ?? "📊"}
             </span>
             {!isCollapsed && (
               <div className="flex flex-col items-start truncate">
-                <span className="text-[10px] font-bold text-emerald-100/60 uppercase tracking-[0.15em] mb-0.5">Workspace</span>
-                <span className="text-[14px] font-bold text-white tracking-wide truncate">{activeWs?.name}</span>
+                <span className="text-[10px] font-medium text-zinc-500 uppercase tracking-[0.12em] mb-0.5">Workspace</span>
+                <span className="text-[13.5px] font-semibold text-zinc-100 truncate">{activeWs?.name}</span>
               </div>
             )}
           </div>
           {!isCollapsed && (
-            <ChevronsUpDown className={`h-4 w-4 flex-shrink-0 transition-all ${isOpen ? 'text-emerald-300 rotate-180' : 'text-emerald-200/50 group-hover:text-emerald-100'}`} />
+            <ChevronsUpDown className={`h-4 w-4 flex-shrink-0 transition-all ${isOpen ? 'text-zinc-200 rotate-180' : 'text-zinc-500 group-hover:text-zinc-300'}`} />
           )}
         </button>
       )}
@@ -234,7 +234,7 @@ export function WorkspacePicker({ workspaces, activeWs, loadingWs, isCollapsed =
                 <button
                   type="submit"
                   disabled={!newWsName.trim() || isCreating}
-                  className="px-6 py-2.5 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl transition-all disabled:opacity-50 disabled:hover:bg-emerald-600 flex items-center gap-2"
+                  className="px-6 py-2.5 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-zinc-200 rounded-xl transition-all disabled:opacity-50 disabled:hover:bg-slate-900 flex items-center gap-2"
                 >
                   {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   Create Workspace

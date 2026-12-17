@@ -132,5 +132,3 @@ def generate_structured_report(
             raise  # non-retriable — propagate immediately
 
     raise last_exc
-
-
