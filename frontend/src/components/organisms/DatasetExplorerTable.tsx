@@ -2,7 +2,9 @@ import React from "react"
 import { FileSpreadsheet, FileJson, FileText, Database, Eye, Trash2, ShieldCheck, AlertTriangle, Sparkles, Loader2, Edit2 } from "lucide-react"
 import { PaginationControls } from "@/components/molecules/PaginationControls"
 
-function formatBytes(bytes: number) {
+function formatBytes(bytes: number | null | undefined) {
+  // Not known yet, e.g. while a file is still being processed
+  if (bytes == null || !Number.isFinite(bytes)) return '–'
   if (bytes === 0) return '0 Bytes'
   const k = 1024
   const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB']

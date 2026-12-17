@@ -30,7 +30,9 @@ export function ReportExplorerTable({ reports, isLoading, onAction, searchQuery,
   const { data: currentUser } = useAuth()
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
-  const formatBytes = (bytes: number) => {
+  const formatBytes = (bytes: number | null | undefined) => {
+    // Not known yet, e.g. while the report is still being generated
+    if (bytes == null || !Number.isFinite(bytes)) return '–'
     if (bytes === 0) return '0 Bytes'
     const k = 1024
     const sizes = ['Bytes', 'KB', 'MB', 'GB']

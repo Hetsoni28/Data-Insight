@@ -235,7 +235,11 @@ export function ManagerAnalyticsCenter() {
             </svg>
           </div>
           <h3 className="text-lg font-semibold text-rose-800 dark:text-rose-300 mb-1">Analysis Failed</h3>
-          <p className="text-sm text-rose-600 dark:text-rose-400 max-w-md">{error.message || "The analytics could not be loaded."}</p>
+          <p className="text-sm text-rose-600 dark:text-rose-400 max-w-md">{
+            // The server explains why, e.g. that the dataset is not analyzed yet
+            (error as { response?: { data?: { message?: string } } }).response?.data?.message
+              || "The analytics could not be loaded."
+          }</p>
         </div>
 
       ) : !activeDatasetId ? (

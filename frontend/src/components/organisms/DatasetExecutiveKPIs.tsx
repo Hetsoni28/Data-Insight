@@ -1,6 +1,8 @@
 import { Database, Cpu, AlertTriangle, HardDrive, LayoutDashboard, FileSpreadsheet, Activity, Sparkles } from "lucide-react"
 
-function formatBytes(bytes: number) {
+function formatBytes(bytes: number | null | undefined) {
+  // Not known yet, e.g. while a file is still being processed
+  if (bytes == null || !Number.isFinite(bytes)) return '–'
   if (bytes === 0) return '0 Bytes'
   const k = 1024
   const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB']
