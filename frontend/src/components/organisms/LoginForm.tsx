@@ -1,4 +1,5 @@
 "use client"
+import { markWelcome } from "@/components/organisms/welcome/WelcomeOverlay"
 
 import Link from "next/link"
 import { useState } from "react"
@@ -46,6 +47,7 @@ export function LoginForm() {
   const finish = (res: LoginResponse) => {
     if (!res.access_token) return
     login(res.access_token, res.refresh_token)
+    markWelcome()
     toast.success(`Welcome back${res.user?.full_name ? `, ${res.user.full_name.split(" ")[0]}` : ""}.`)
     window.location.href = dashboardPathFor(res.user?.role)
   }

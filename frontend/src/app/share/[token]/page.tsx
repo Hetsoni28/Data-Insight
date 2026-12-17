@@ -1,4 +1,5 @@
 "use client"
+import { PageSkeleton } from "@/components/organisms/PageSkeleton"
 
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
@@ -79,14 +80,7 @@ export default function SharePage() {
     } finally { setDl(null) }
   }
 
-  if (loading) return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-emerald-50 flex items-center justify-center">
-      <div className="flex items-center gap-3 text-slate-500">
-        <div className="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-        <span className="text-lg font-medium">Loading report...</span>
-      </div>
-    </div>
-  )
+  if (loading) return <PageSkeleton variant="detail" bare />
 
   if (error) return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-red-50 flex items-center justify-center p-6">

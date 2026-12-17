@@ -1,4 +1,5 @@
 "use client"
+import { SkeletonList } from "@/components/organisms/PageSkeleton"
 
 import { Fragment, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
@@ -33,7 +34,7 @@ export function TeamRoleManager({ roles, onChange }: { roles: CustomRole[]; onCh
   const [saving, setSaving] = useState(false)
 
   if (isError) return <p className="py-12 text-center text-sm text-rose-600 dark:text-rose-400">The roles could not be loaded.</p>
-  if (!catalog) return <Loader2 className="w-6 h-6 animate-spin text-slate-400 mx-auto my-12" />
+  if (!catalog) return <div className="py-6"><SkeletonList rows={5} avatar="rounded-lg" /></div>
 
   const groups = [...new Set(catalog.permissions.map(p => p.group))]
   const inGroup = (group: string, allowed?: string[]) =>

@@ -1,8 +1,9 @@
 ﻿"use client";
+import { Skeleton } from "@/components/ui/skeleton"
 
 import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
-import { Database, Server, HardDrive, Mail, Zap, Bot, Activity, Wifi, Loader2 } from "lucide-react"
+import { Database, Server, HardDrive, Mail, Zap, Bot, Activity, Wifi } from "lucide-react"
 import api from "@/lib/api"
 
 interface HealthItem {
@@ -71,8 +72,19 @@ export function PlatformHealthOverview({ initialData }: { initialData?: any }) {
       </div>
 
       {loading ? (
-        <div className="flex justify-center items-center h-32">
-          <Loader2 className="w-6 h-6 animate-spin text-emerald-500" />
+        <div aria-hidden className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="skeleton-rise flex flex-col gap-4 p-4 rounded-xl border border-slate-100 dark:border-slate-800/80" style={{ animationDelay: `${i * 55}ms` }}>
+              <div className="flex items-center gap-3">
+                <Skeleton className="h-8 w-8 rounded-lg" />
+                <Skeleton className="h-3 w-20" />
+              </div>
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-2.5 w-14" />
+                <Skeleton className="h-2.5 w-16" />
+              </div>
+            </div>
+          ))}
         </div>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

@@ -1,4 +1,5 @@
 "use client"
+import { WelcomeOverlay } from "@/components/organisms/welcome/WelcomeOverlay"
 import DashboardSidebar from "@/components/layouts/dashboard/DashboardSidebar"
 import DashboardNavbar from "@/components/layouts/dashboard/DashboardNavbar"
 import { DashboardFooter } from "@/components/molecules/DashboardFooter"
@@ -178,6 +179,7 @@ export function OwnerLayout({ children, user, handleLogout }: OwnerLayoutProps) 
           <DashboardFooter />
         </main>
       </div>
+      <WelcomeOverlay user={user} />
     </div>
   )
 }

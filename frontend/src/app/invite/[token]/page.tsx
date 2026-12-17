@@ -1,4 +1,5 @@
 "use client"
+import { markWelcome } from "@/components/organisms/welcome/WelcomeOverlay"
 
 import Link from "next/link"
 import { use, useEffect, useState } from "react"
@@ -78,6 +79,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
       const res = await acceptInvite({ token, full_name: name.trim(), password })
       const tokens = res as { access_token: string; refresh_token?: string; user?: AppUser }
       login(tokens.access_token, tokens.refresh_token)
+      markWelcome()
       if (state.kind === "ready") setState({ kind: "joined", name: name.trim().split(" ")[0], invite: state.invite })
       toast.success("Your account is ready.")
       setTimeout(() => { window.location.href = dashboardPathFor(tokens.user?.role) }, 1400)

@@ -1,5 +1,5 @@
-import { DashboardSkeleton } from "@/components/organisms/DashboardSkeleton"
+import { PageSkeleton } from "@/components/organisms/PageSkeleton"
 
 export default function Loading() {
-  return <DashboardSkeleton />
+  return <PageSkeleton variant="dashboard" />
 }

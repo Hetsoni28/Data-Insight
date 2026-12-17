@@ -1,27 +1,11 @@
 "use client"
+import { SkeletonTableRows } from "@/components/organisms/PageSkeleton"
 import dynamic from "next/dynamic"
 
 import { useState, useEffect, useMemo } from "react"
-import {
-  Users,
-  Plus,
-  Download,
-  Mail,
-  Shield,
-  Loader2,
-  Building2,
-  Copy,
-  Check,
-  RotateCw,
-  Ban,
-  Search,
-  CheckCircle2,
-  Clock,
-  XCircle,
-  ExternalLink,
-} from "lucide-react"
+import { Users, Plus, Download, Mail, Shield, Loader2, Building2, Copy, Check, RotateCw, Ban, Search, CheckCircle2, Clock, XCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion } from "framer-motion"
 import { toast } from "sonner"
 import api from "@/lib/api"
 import {
@@ -382,12 +366,7 @@ export default function UsersPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-white/10">
                   {loadingInvites ? (
-                    <tr>
-                      <td colSpan={6} className="text-center py-12 text-slate-500">
-                        <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-600" />
-                        Loading platform invitations...
-                      </td>
-                    </tr>
+                    <SkeletonTableRows rows={4} cols={6} />
                   ) : filteredInvitations.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="text-center py-12 text-slate-500">

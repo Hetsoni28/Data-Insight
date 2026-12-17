@@ -1,9 +1,10 @@
 "use client"
+import { SkeletonCardGrid } from "@/components/organisms/PageSkeleton"
 
 import React, { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { ChartService } from "@/lib/services/chart.service"
-import { BarChart2, Search, Plus, Loader2, Sparkles, Trash2, Edit2, BarChart } from "lucide-react"
+import { BarChart2, Search, Plus, Sparkles, Trash2, Edit2, BarChart } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 import { toast } from "sonner"
 
@@ -150,10 +151,7 @@ export function AnalystChartsHub({ onCreateNew, onEditChart }: AnalystChartsHubP
 
       {/* Grid */}
       {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-24 text-slate-400">
-          <Loader2 className="w-8 h-8 animate-spin mb-4 text-emerald-500" />
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Loading saved charts...</p>
-        </div>
+        <SkeletonCardGrid count={6} />
       ) : filteredCharts.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-slate-400 border border-dashed border-slate-300 dark:border-slate-800 rounded-3xl bg-white/50 dark:bg-slate-900/40 p-8 text-center shadow-inner">
           <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mb-4 shadow-sm">

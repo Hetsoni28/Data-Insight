@@ -1,9 +1,10 @@
 "use client"
+import { PageSkeleton } from "@/components/organisms/PageSkeleton"
 import dynamic from "next/dynamic"
 import { useState, useEffect, Suspense } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { AnimatePresence } from "framer-motion"
-import { Loader2, LogOut, Check } from "lucide-react"
+import { LogOut, Check } from "lucide-react"
 import { toast } from "sonner"
 import { useAuthStore } from "@/store/authStore"
 import { useAuth } from "@/hooks/useAuth"
@@ -69,11 +70,7 @@ function OnboardingContent() {
 
   // Prevent rendering if not ready
   if (authLoading || loadingWs || !user || (!action && user.tenant_id && workspaces.length > 0)) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-white/5">
-        <Loader2 className="h-8 w-8 animate-spin text-[#10B981]" />
-      </div>
-    )
+    return <PageSkeleton variant="form" bare label="Setting up your workspace" />
   }
 
   // -- Handlers -------------------------------------------------------------
@@ -201,7 +198,7 @@ const OnboardingSuccessStep = dynamic(() => import('@/components/organisms/Onboa
 
 export default function OnboardingPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-50"><Loader2 className="h-8 w-8 animate-spin text-[#10B981]" /></div>}>
+    <Suspense fallback={<PageSkeleton variant="form" bare label="Setting up your workspace" />}>
       <OnboardingContent />
     </Suspense>
   )

@@ -1,4 +1,5 @@
 "use client";
+import { greeting } from "@/components/organisms/welcome/shared"
 
 import dynamic from "next/dynamic"
 import React, { useState } from 'react';
@@ -72,7 +73,7 @@ export default function AnalystDashboard() {
   };
 
   const greetingName =
-    overview?.greeting || `Good morning, ${user?.full_name?.split(' ')[0] || 'Analyst'}`;
+    overview?.greeting || `${greeting()}, ${user?.full_name?.split(' ')[0] || 'Analyst'}`;
 
   return (
     <div className="flex-1 p-8 overflow-y-auto">

@@ -1,7 +1,7 @@
 "use client";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton"
 import dynamic from "next/dynamic"
 
-import { toast } from "sonner";
 import api from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 
@@ -39,17 +39,7 @@ export default function SupportCenterPage() {
 
   const loading = loadingDashboard || loadingTickets || loadingIncidents;
 
-  if (loading) {
-    return (
-      <div className="p-8 max-w-7xl mx-auto space-y-8 pb-24 animate-pulse">
-        <div className="h-64 bg-slate-200 dark:bg-white/5 rounded-2xl w-full"></div>
-        <div className="grid grid-cols-6 gap-4">
-          {[...Array(6)].map((_, i) => <div key={i} className="h-32 bg-slate-200 dark:bg-white/5 rounded-2xl"></div>)}
-        </div>
-        <div className="h-96 bg-slate-200 dark:bg-white/5 rounded-2xl w-full"></div>
-      </div>
-    );
-  }
+  if (loading) return <PageSkeleton variant="list" />
 
   return (
     <div className="p-8 max-w-[1600px] mx-auto space-y-2 pb-24">

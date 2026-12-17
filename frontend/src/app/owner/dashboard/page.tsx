@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { useAuth } from "@/hooks/useAuth"
 import api from "@/lib/api"
-import { DashboardSkeleton } from "@/components/organisms/DashboardSkeleton"
+import { DashboardSkeleton } from "@/components/organisms/PageSkeleton"
 
 import dynamic from "next/dynamic"
 import {

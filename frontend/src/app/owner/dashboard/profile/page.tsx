@@ -1,4 +1,5 @@
 "use client";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton";
 import dynamic from "next/dynamic"
 
 import { useState, useEffect, useCallback } from "react";
@@ -77,7 +78,7 @@ export default function PlatformOwnerProfilePage() {
     finally { setIsSaving(false); }
   };
 
-  if (isLoading) return <div className="p-8 max-w-7xl mx-auto flex items-center justify-center min-h-[calc(100vh-100px)]"><Loader2 className="w-8 h-8 animate-spin text-emerald-600" /></div>;
+  if (isLoading) return <PageSkeleton variant="profile" />;
 
   const tabs = [{ id: "overview", label: "Overview" }, { id: "identity", label: "Executive Identity" }, { id: "security", label: "Security & Access" }, { id: "activity", label: "Audit & Activity" }];
 

@@ -1,7 +1,8 @@
 "use client"
+import { SkeletonList } from "@/components/organisms/PageSkeleton"
 import { useEffect, useState } from "react"
 import { motion } from "framer-motion"
-import { FileSpreadsheet, Loader2, Clock, Database, ChevronRight } from "lucide-react"
+import { FileSpreadsheet, Clock, Database, ChevronRight } from "lucide-react"
 import { useWorkspaceStore } from "@/store/workspaceStore"
 import api from "@/lib/api"
 import { formatDistanceToNow } from "date-fns"
@@ -67,9 +68,7 @@ export function DashboardActivityFeed() {
 
       <div className="flex-1 p-0 overflow-y-auto custom-scrollbar">
         {loading ? (
-          <div className="h-40 flex items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-emerald-500" />
-          </div>
+          <SkeletonList rows={5} className="p-5" />
         ) : datasets.length === 0 ? (
           <div className="h-40 flex flex-col items-center justify-center text-center px-6">
             <Database className="h-8 w-8 text-slate-300 mb-3" />

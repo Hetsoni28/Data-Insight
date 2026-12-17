@@ -1,4 +1,5 @@
 "use client"
+import { PageSkeleton } from "@/components/organisms/PageSkeleton"
 import dynamic from "next/dynamic"
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -46,18 +47,7 @@ export default function OrganizationAdminDashboard() {
 
 
 
-  if (loading) return (
-    <div className="p-6 md:p-8 max-w-[1800px] mx-auto space-y-6 pb-20">
-      <div className="h-56 w-full rounded-3xl bg-slate-200 dark:bg-white/5 animate-pulse" />
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        {Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-36 rounded-2xl bg-slate-200 dark:bg-white/5 animate-pulse" />)}
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 h-80 rounded-2xl bg-slate-200 dark:bg-white/5 animate-pulse" />
-        <div className="h-80 rounded-2xl bg-slate-200 dark:bg-white/5 animate-pulse" />
-      </div>
-    </div>
-  )
+  if (loading) return <PageSkeleton variant="dashboard" />
 
   const containerVariants = {
     hidden: { opacity: 0 },

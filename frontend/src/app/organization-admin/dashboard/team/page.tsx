@@ -1,4 +1,5 @@
 "use client"
+import { PageSkeleton } from "@/components/organisms/PageSkeleton"
 import dynamic from "next/dynamic"
 
 import { useState, useEffect } from "react"
@@ -65,19 +66,7 @@ export default function TeamManagementPage() {
     if (res) setRoles(res.data?.data || [])
   }
 
-  if (loading) {
-    return (
-      <div className="flex-1 p-8 space-y-8 min-h-screen bg-slate-50 dark:bg-[#09090b]">
-        <div className="h-32 rounded-3xl bg-slate-200 dark:bg-white/5 animate-pulse" />
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-28 rounded-2xl bg-slate-200 dark:bg-white/5 animate-pulse" />
-          ))}
-        </div>
-        <div className="h-96 rounded-2xl bg-slate-200 dark:bg-white/5 animate-pulse" />
-      </div>
-    )
-  }
+  if (loading) return <PageSkeleton variant="table" />
 
   if (error) {
     return (

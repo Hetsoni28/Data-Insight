@@ -1,3 +1,4 @@
+import { SkeletonTableRows } from "@/components/organisms/PageSkeleton"
 import React from "react"
 import { FileSpreadsheet, FileJson, FileText, Database, Eye, Trash2, Sparkles, Loader2, Edit2 } from "lucide-react"
 import { PaginationControls } from "@/components/molecules/PaginationControls"
@@ -127,14 +128,7 @@ export function DatasetExplorerTable({
           </thead>
           <tbody className="divide-y divide-slate-200/60 dark:divide-white/5 text-sm">
             {loading ? (
-              <tr>
-                <td colSpan={8} className="text-center py-16 text-slate-500">
-                  <div className="flex flex-col items-center justify-center gap-2">
-                    <Loader2 className="w-6 h-6 animate-spin text-emerald-500" />
-                    <p className="text-xs font-medium">Fetching dataset records...</p>
-                  </div>
-                </td>
-              </tr>
+              <SkeletonTableRows rows={6} cols={8} />
             ) : paginatedDatasets.length === 0 ? (
               <tr>
                 <td colSpan={8} className="text-center py-16">

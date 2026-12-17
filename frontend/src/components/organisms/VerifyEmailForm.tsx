@@ -1,4 +1,5 @@
 "use client"
+import { markWelcome } from "@/components/organisms/welcome/WelcomeOverlay"
 
 import Link from "next/link"
 import { useEffect, useState } from "react"
@@ -56,7 +57,7 @@ export function VerifyEmailForm() {
     try {
       const res = await verifyEmailOTP({ email: email.trim(), otp: value })
       const user = (res as { user?: User }).user
-      if (res.access_token) login(res.access_token, res.refresh_token)
+      if (res.access_token) { login(res.access_token, res.refresh_token); markWelcome() }
       setDoneRole(user?.role ?? "")
       setTimeout(() => { window.location.href = dashboardPathFor(user?.role) }, 1400)
     } catch (err) {

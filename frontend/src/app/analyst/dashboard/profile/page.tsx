@@ -1,4 +1,5 @@
 "use client";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton"
 import dynamic from "next/dynamic"
 
 import React, { useState, useEffect } from "react";
@@ -61,13 +62,7 @@ export default function AnalystProfilePage() {
     fetchAllData();
   }, []);
 
-  if (loading) {
-    return (
-      <div className="flex h-[80vh] items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600"></div>
-      </div>
-    );
-  }
+  if (loading) return <PageSkeleton variant="profile" />
 
   const user = profileData?.user;
 

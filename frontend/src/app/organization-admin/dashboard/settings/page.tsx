@@ -1,4 +1,5 @@
 "use client";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton"
 
 import React, { useState, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -236,9 +237,7 @@ export default function OrganizationSettingsPage() {
     }
   };
 
-  if (loading) {
-    return <div className="p-8 flex items-center justify-center">Loading settings...</div>;
-  }
+  if (loading) return <PageSkeleton variant="settings" />
 
   return (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-[#0a0a0a]">

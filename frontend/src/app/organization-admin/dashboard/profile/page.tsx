@@ -1,10 +1,11 @@
 "use client";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton"
 import dynamic from "next/dynamic"
 
 import React, { useState, useEffect } from "react";
 import { User as UserIcon, Shield, Laptop, Bell, Settings } from "lucide-react";
 import { ProfileService, FullProfile, UserSession } from "@/lib/profile.service";
-import { getLoginHistory, LoginHistoryItem } from "@/lib/auth.service";
+import { getLoginHistory } from "@/lib/auth.service";
 import { useAuthStore } from "@/store/authStore";
 
 
@@ -61,13 +62,7 @@ export default function OrgAdminProfilePage() {
     fetchAllData();
   }, []);
 
-  if (loading) {
-    return (
-      <div className="flex h-[80vh] items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600"></div>
-      </div>
-    );
-  }
+  if (loading) return <PageSkeleton variant="profile" />
 
   const user = profileData?.user;
 

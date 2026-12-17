@@ -1,4 +1,5 @@
 "use client"
+import { Skeleton } from "@/components/ui/skeleton"
 
 import React, { useMemo } from 'react'
 import { DashboardWidget } from '@/store/useBuilderStore'
@@ -8,7 +9,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
   LineChart as RechartsLineChart, Line, PieChart as RechartsPieChart, Pie, Cell 
 } from 'recharts'
-import { Loader2, AlertCircle, X, Settings2, GripHorizontal, TrendingUp } from 'lucide-react'
+import { AlertCircle, X, Settings2, GripHorizontal, TrendingUp } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { BRAND_CHART_COLORS } from '@/lib/chartColors'
@@ -138,8 +139,10 @@ export function AnalystWidgetRenderer({ widget, isPreviewMode, onRemove, isSelec
     if (!isConfigured) return renderConfigPlaceholder()
 
     if (isLoading) return (
-      <div className="flex-1 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-emerald-500 animate-spin" />
+      <div aria-hidden className="flex flex-1 items-end gap-1.5 px-2 pb-2 pt-6">
+        {[46, 62, 38, 70, 54, 81, 60, 74].map((h, i) => (
+          <Skeleton key={i} className="flex-1 rounded-b-none rounded-t" style={{ height: `${h}%` }} />
+        ))}
       </div>
     )
 

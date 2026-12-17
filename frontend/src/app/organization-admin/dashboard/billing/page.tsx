@@ -1,4 +1,5 @@
 "use client"
+import { PageSkeleton } from "@/components/organisms/PageSkeleton"
 import dynamic from "next/dynamic"
 
 import { useState, Suspense } from "react"
@@ -7,10 +8,7 @@ import { motion } from "framer-motion"
 import { useSearchParams } from "next/navigation"
 import { useEffect } from "react"
 import { toast } from "sonner"
-import {
-  Loader2, RefreshCw, Database, ShieldCheck,
-  Layers, DollarSign, History, TrendingUp, LayoutGrid
-} from "lucide-react"
+import { RefreshCw, Database, ShieldCheck, Layers, DollarSign, History, TrendingUp, LayoutGrid } from "lucide-react"
 
 import { billingService } from "@/lib/billing.service"
 import { Button } from "@/components/ui/button"
@@ -364,9 +362,7 @@ export default function OrgBillingPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-[60vh] items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
-        </div>
+        <PageSkeleton variant="analytics" label="Loading billing" />
       }
     >
       <BillingContent />

@@ -1,4 +1,5 @@
 "use client"
+import { SkeletonTableRows } from "@/components/organisms/PageSkeleton"
 
 import { useState, useEffect, useMemo } from "react"
 import { motion } from "framer-motion"
@@ -223,12 +224,7 @@ export function TeamInvitationCenter({ roles }: { roles: CustomRole[] }) {
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-white/10">
               {loading ? (
-                <tr>
-                  <td colSpan={6} className="text-center py-12 text-slate-500">
-                    <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-600" />
-                    Loading invitations...
-                  </td>
-                </tr>
+                <SkeletonTableRows rows={4} cols={6} />
               ) : filteredInvitations.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-12 text-slate-500">

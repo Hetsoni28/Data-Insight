@@ -1,10 +1,11 @@
 "use client";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton"
 
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Database, Loader2 } from "lucide-react";
+import { Database } from "lucide-react";
 import api from "@/lib/api";
 import { useWorkspaceStore } from "@/store/workspaceStore";
 import { Button } from "@/components/ui/button";
@@ -16,8 +17,8 @@ const CopilotChat = dynamic(
 
 function ChatLoading() {
   return (
-    <div className="flex flex-1 items-center justify-center text-slate-400">
-      <Loader2 className="h-6 w-6 animate-spin" />
+    <div className="flex-1 overflow-hidden">
+      <PageSkeleton variant="chat" label="Opening the AI copilot" />
     </div>
   );
 }

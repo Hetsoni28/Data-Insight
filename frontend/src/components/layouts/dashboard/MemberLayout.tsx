@@ -1,4 +1,5 @@
 "use client"
+import { WelcomeOverlay } from "@/components/organisms/welcome/WelcomeOverlay"
 import { Users, Database, LayoutDashboard, BarChart2, Brain, Settings, UploadCloud, LayoutTemplate, FileSpreadsheet, Activity, User, Receipt } from "lucide-react"
 import DashboardSidebar, { NavItem } from "@/components/layouts/dashboard/DashboardSidebar"
 import DashboardNavbar from "@/components/layouts/dashboard/DashboardNavbar"
@@ -120,6 +121,7 @@ export function MemberLayout({ children, user, handleLogout }: MemberLayoutProps
           <DashboardFooter />
         </main>
       </div>
+      <WelcomeOverlay user={user} />
     </div>
   )
 }
