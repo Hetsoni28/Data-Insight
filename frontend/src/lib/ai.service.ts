@@ -314,7 +314,8 @@ export class AIService {
     model: string,
     onChunk: OnChunk,
     onDone: OnDone,
-    onError: OnError
+    onError: OnError,
+    opts: { sessionId?: string | null; onSession?: (id: string) => void; signal?: AbortSignal } = {}
   ) {
     const token = useAuthStore.getState().token ?? "";
     const { activeWs } = useWorkspaceStore.getState();
@@ -326,9 +327,12 @@ export class AIService {
     formData.append("history", JSON.stringify(
       history.map(m => ({ role: m.role, content: m.content }))
     ));
+    // Keeps the conversation in one saved chat instead of starting a new one each time
+    if (opts.sessionId) formData.append("session_id", opts.sessionId);
 
     try {
       const response = await fetch(`${API_BASE_URL}/owner/ai/chat`, {
+        signal: opts.signal,
         method: "POST",
         headers: {
           // Do NOT set Content-Type — browser sets it with boundary for FormData
@@ -365,7 +369,9 @@ export class AIService {
               type?: string;
               session_id?: string;
             };
-            if (data.type === "chunk" && data.chunk) {
+            if (data.type === "session" && data.session_id) {
+              opts.onSession?.(data.session_id);
+            } else if (data.type === "chunk" && data.chunk) {
               onChunk(data.chunk);
             } else if (data.type === "done") {
               onDone();
@@ -378,7 +384,9 @@ export class AIService {
       }
       onDone();
     } catch (error) {
-      onError(error);
+      // Stopped on purpose: not an error
+      if ((error as { name?: string })?.name === "AbortError") onDone();
+      else onError(error);
     }
   }
 

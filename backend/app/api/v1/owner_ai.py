@@ -658,8 +658,6 @@ async def chat_with_command_center(
     db.add(user_msg)
     await db.commit()
 
-    import json
-
     from fastapi.responses import StreamingResponse
 
     async def response_generator():

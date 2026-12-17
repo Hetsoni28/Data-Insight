@@ -159,7 +159,8 @@
   /* ─── Global: Replace ALL blue accents with brand emerald #10B981 ────────── */
 
   /* Focus rings → emerald (replaces browser blue) */
-  *:focus-visible {
+  /* data-own-focus: the element (or its box) draws its own focus style */
+  *:focus-visible:not([data-own-focus]) {
     outline-color: #10B981 !important;
     box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15) !important;
   }

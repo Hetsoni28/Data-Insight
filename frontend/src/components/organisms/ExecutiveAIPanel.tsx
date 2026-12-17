@@ -1,215 +1,371 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react"
-import { motion, AnimatePresence } from "framer-motion"
-import { Send, User, Sparkles, Maximize2, Minimize2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Logo } from "@/components/atoms/Logo"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
+import { AnimatePresence, motion } from "framer-motion"
+import ReactMarkdown from "react-markdown"
+import { ArrowUp, Check, Copy, Maximize2, Minimize2, RotateCcw, Square, X } from "lucide-react"
 import { AIService } from "@/lib/ai.service"
-import ReactMarkdown from 'react-markdown'
+import { cn } from "@/lib/utils"
 
+type Msg = { role: "ai" | "user"; text: string; failed?: boolean }
+
+const SUGGESTIONS = [
+  { title: "Explain my MRR", hint: "What's driving revenue this month" },
+  { title: "Show recent audits", hint: "The latest admin actions" },
+  { title: "Which organizations are most active?", hint: "Usage across tenants" },
+  { title: "What features are underused?", hint: "Where adoption is low" },
+]
+
+const EASE = [0.22, 1, 0.36, 1] as const
+
+/**
+ * The owner's AI copilot: a drawer on the right of the dashboard.
+ * Answers stream in as they're written, the conversation is kept as one saved chat,
+ * and an answer can be stopped, copied or retried.
+ */
 export function ExecutiveAIPanel() {
-  const [isOpen, setIsOpen] = useState(false)
-  const [messages, setMessages] = useState<{role: 'ai' | 'user', text: string}[]>([
-    { role: 'ai', text: "Hello Executive. I'm connected to the platform's core metrics, audit logs, and analytics. How can I assist you with platform operations today?" }
-  ])
+  const [open, setOpen] = useState(false)
+  const [wide, setWide] = useState(false)
+  const [messages, setMessages] = useState<Msg[]>([])
   const [input, setInput] = useState("")
-  const [isTyping, setIsTyping] = useState(false)
-  const [expanded, setExpanded] = useState(false)
-  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const [busy, setBusy] = useState(false) // waiting for or receiving an answer
+  const [waiting, setWaiting] = useState(false) // sent, no words back yet
+  const sessionId = useRef<string | null>(null)
+  const abort = useRef<AbortController | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const boxRef = useRef<HTMLTextAreaElement>(null)
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
-  }
-
+  // Opened from the "Ask AI Assistant" button on the dashboard
   useEffect(() => {
-    scrollToBottom()
-  }, [messages, isTyping])
-
-  useEffect(() => {
-    const handleOpen = () => setIsOpen(true)
-    window.addEventListener('toggle-executive-ai', handleOpen)
-    return () => window.removeEventListener('toggle-executive-ai', handleOpen)
+    const show = () => setOpen(true)
+    window.addEventListener("toggle-executive-ai", show)
+    return () => window.removeEventListener("toggle-executive-ai", show)
   }, [])
 
-  const handleSend = async () => {
-    if (!input.trim()) return
-    
-    const userMsg = input
+  useEffect(() => {
+    if (!open) return
+    const t = setTimeout(() => boxRef.current?.focus(), 250)
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false) }
+    window.addEventListener("keydown", onKey)
+    return () => { clearTimeout(t); window.removeEventListener("keydown", onKey) }
+  }, [open])
+
+  // Keep the newest words in view while an answer streams in
+  useEffect(() => {
+    const el = listRef.current
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: busy ? "auto" : "smooth" })
+  }, [messages, waiting, busy])
+
+  // The box grows with the text, up to six lines
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    el.style.height = "auto"
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`
+  }, [input])
+
+  const send = useCallback(async (text: string, past: Msg[]) => {
+    const question = text.trim()
+    if (!question || busy) return
+    const history = past
+      .filter((m) => !m.failed && m.text)
+      .map((m) => ({ role: m.role === "ai" ? ("assistant" as const) : ("user" as const), content: m.text }))
+
+    setMessages([...past, { role: "user", text: question }, { role: "ai", text: "" }])
     setInput("")
-    setMessages(prev => [...prev, { role: 'user', text: userMsg }])
-    setIsTyping(true)
+    setBusy(true)
+    setWaiting(true)
+    const controller = new AbortController()
+    abort.current = controller
 
-    // Snapshot history before this message
-    const historyToPass = messages.map(m => ({
-      role: m.role === 'ai' ? 'assistant' as const : 'user' as const,
-      content: m.text
-    }))
-
-    // Placeholder AI message that will be filled in by streaming chunks
-    setMessages(prev => [...prev, { role: 'ai', text: "" }])
-    setIsTyping(false)
+    const patchLast = (fn: (m: Msg) => Msg) =>
+      setMessages((prev) => {
+        const next = [...prev]
+        next[next.length - 1] = fn(next[next.length - 1])
+        return next
+      })
 
     await AIService.ownerChatStream(
-      userMsg,
-      historyToPass,
+      question,
+      history,
       "gemini",
-      // onChunk — append to the last message in place
-      (chunk: string) => {
-        setMessages(prev => {
-          const updated = [...prev]
-          updated[updated.length - 1] = {
-            ...updated[updated.length - 1],
-            text: updated[updated.length - 1].text + chunk
-          }
-          return updated
-        })
-      },
-      // onDone
+      (chunk) => { setWaiting(false); patchLast((m) => ({ ...m, text: m.text + chunk })) },
       () => {
-        setIsTyping(false)
+        setWaiting(false)
+        setBusy(false)
+        // Stopped before any words came back
+        patchLast((m) => (m.text ? m : { ...m, text: "_Stopped._" }))
       },
-      // onError
-      (err: any) => {
-        console.error("ExecutiveAIPanel stream error:", err)
-        setMessages(prev => [...prev.slice(0, -1), {
-          role: 'ai',
-          text: "I encountered an error connecting to the platform services. Please check your network and API configurations."
-        }])
-        setIsTyping(false)
-      }
+      () => {
+        setWaiting(false)
+        setBusy(false)
+        patchLast(() => ({ role: "ai", text: "The copilot couldn't be reached. Check your connection and try again.", failed: true }))
+      },
+      { sessionId: sessionId.current, onSession: (id) => { sessionId.current = id }, signal: controller.signal },
     )
+  }, [busy])
+
+  const stop = () => abort.current?.abort()
+
+  const retry = () => {
+    // Ask the last question again, without the failed answer
+    const lastUser = [...messages].reverse().findIndex((m) => m.role === "user")
+    if (lastUser < 0) return
+    const at = messages.length - 1 - lastUser
+    send(messages[at].text, messages.slice(0, at))
   }
 
-  return (
-    <div className={`fixed z-[9999] transition-all duration-500 cubic-bezier(0.4, 0, 0.2, 1) ${isOpen ? (expanded ? 'bottom-6 right-6 w-[800px] max-w-[calc(100vw-18rem)] h-[800px] max-h-[85vh]' : 'bottom-6 right-6 w-[420px] h-[650px] max-h-[85vh]') : 'bottom-6 right-6 w-auto h-14'}`}>
-      
-      {!isOpen && (
-        <motion.button 
-          whileHover={{ scale: 1.05, boxShadow: "0 0 25px rgba(16,185,129,0.6)" }}
-          whileTap={{ scale: 0.95 }}
-          onClick={() => setIsOpen(true)}
-          className="w-14 h-14 bg-gradient-to-br from-emerald-500 to-emerald-700 rounded-full flex items-center justify-center shadow-[0_0_20px_rgba(16,185,129,0.4)] border-2 border-emerald-400/50 text-white cursor-pointer transition-all"
-        >
-          <img src="/icon.svg" alt="Data Insight AI" className="h-7 w-auto  drop-shadow-md" />
-        </motion.button>
-      )}
+  const newChat = () => {
+    stop()
+    sessionId.current = null
+    setMessages([])
+    setInput("")
+    boxRef.current?.focus()
+  }
 
+  const empty = messages.length === 0
+
+  // Drawn at the top of the page, so the dashboard's own layers (like the top bar) can't cover it
+  return createPortal(
+    <>
+      {/* Launcher */}
       <AnimatePresence>
-        {isOpen && (
-          <motion.div 
-            initial={{ opacity: 0, y: 30, scale: 0.95, filter: "blur(10px)" }}
-            animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-            exit={{ opacity: 0, y: 20, scale: 0.95, filter: "blur(5px)" }}
-            transition={{ type: "spring", stiffness: 300, damping: 25 }}
-            className="w-full h-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/50 dark:border-slate-700/50 rounded-3xl shadow-[0_8px_40px_-12px_rgba(0,0,0,0.2)] dark:shadow-[0_8px_40px_-12px_rgba(0,0,0,0.5)] flex flex-col overflow-hidden ring-1 ring-slate-900/5 dark:ring-white/5"
+        {!open && (
+          <motion.button
+            type="button"
+            onClick={() => setOpen(true)}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            transition={{ duration: 0.3, ease: EASE }}
+            className="group fixed bottom-6 right-6 z-[90] flex items-center gap-2.5 rounded-full border border-white/10 bg-[#111418] py-2 pl-2 pr-4 text-sm font-semibold text-white shadow-[0_12px_32px_-12px_rgba(0,0,0,0.6)] transition-colors hover:bg-[#1a1e24] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
           >
-            {/* Header */}
-            <div className="p-5 bg-gradient-to-b from-slate-50/80 to-transparent dark:from-slate-800/80 border-b border-slate-200/50 dark:border-slate-700/50 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-4 overflow-hidden">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
-                  <Logo size={20} showText={false} href={null} className=" drop-shadow-md" />
-                </div>
-                <div className="flex flex-col justify-center shrink-0">
-                  <h3 className="text-base font-bold bg-clip-text text-transparent bg-gradient-to-r from-slate-800 to-slate-500 dark:from-white dark:to-slate-400 tracking-tight whitespace-nowrap">
-                    Executive Copilot
-                  </h3>
-                  <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 whitespace-nowrap">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                    </span>
-                    Live Context Connected
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-1 bg-slate-100/50 dark:bg-slate-800/50 rounded-full p-1 border border-slate-200/50 dark:border-slate-700/50">
-                <button onClick={() => setExpanded(!expanded)} className="p-2 text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 hover:bg-white dark:hover:bg-slate-700 rounded-full transition-all">
-                  {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-                </button>
-                <button onClick={() => setIsOpen(false)} className="p-2 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 hover:bg-white dark:hover:bg-slate-700 rounded-full transition-all">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg>
-                </button>
-              </div>
-            </div>
-
-            {/* Messages */}
-            <div className="flex-1 overflow-y-auto p-5 space-y-6 custom-scrollbar scroll-smooth">
-              {messages.map((msg, i) => (
-                <motion.div 
-                  initial={{ opacity: 0, y: 15, scale: 0.98 }} 
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ duration: 0.3 }}
-                  key={i} 
-                  className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}
-                >
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 mt-1 shadow-sm ${msg.role === 'user' ? 'bg-gradient-to-br from-slate-200 to-slate-300 dark:from-slate-700 dark:to-slate-800 border border-white/20' : 'bg-gradient-to-br from-emerald-400 to-emerald-600 border border-emerald-300/30'}`}>
-                    {msg.role === 'user' ? <User className="w-4 h-4 text-slate-700 dark:text-slate-300" /> : <img src="/icon.svg" className="w-4 h-4  drop-shadow-sm" />}
-                  </div>
-                  <div className={`w-fit max-w-[85%] rounded-2xl p-4 text-[14px] leading-relaxed shadow-sm backdrop-blur-md ${msg.role === 'user' ? 'bg-gradient-to-br from-emerald-500 to-emerald-600 text-white rounded-tr-sm shadow-emerald-500/20 border border-emerald-400/30' : 'bg-white/80 dark:bg-slate-800/80 border border-slate-200/50 dark:border-slate-700/50 rounded-tl-sm text-slate-800 dark:text-slate-200'}`}>
-                    {msg.role === 'ai' ? (
-                      <div className="prose prose-sm max-w-none dark:prose-invert prose-p:my-1 prose-headings:my-2 prose-ul:my-1 prose-hr:my-2 prose-pre:bg-slate-100 dark:prose-pre:bg-slate-900/50 dark:prose-pre:border dark:prose-pre:border-slate-700/50 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-                        <ReactMarkdown>
-                          {msg.text}
-                        </ReactMarkdown>
-                        {isTyping && i === messages.length - 1 && (
-                          <span className="inline-block w-1.5 h-4 ml-1 bg-emerald-500 animate-pulse align-middle rounded-sm"></span>
-                        )}
-                      </div>
-                    ) : (
-                      <p className="whitespace-pre-wrap">{msg.text}</p>
-                    )}
-                  </div>
-                </motion.div>
-              ))}
-              {isTyping && messages[messages.length - 1].role === 'user' && (
-                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex gap-3">
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center flex-shrink-0 mt-1 shadow-sm border border-emerald-300/30">
-                    <img src="/icon.svg" className="w-4 h-4  drop-shadow-sm" />
-                  </div>
-                  <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-slate-200/50 dark:border-slate-700/50 rounded-2xl rounded-tl-sm px-5 py-4 shadow-sm flex items-center gap-3">
-                    <div className="flex gap-1">
-                      <span className="block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce" style={{ animationDelay: '0ms' }}></span>
-                      <span className="block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce" style={{ animationDelay: '150ms' }}></span>
-                      <span className="block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce" style={{ animationDelay: '300ms' }}></span>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-              <div ref={messagesEndRef} className="h-2" />
-            </div>
-
-            {/* Input Container */}
-            <div className="p-4 bg-white/50 dark:bg-slate-900/50 backdrop-blur-xl border-t border-slate-200/50 dark:border-slate-700/50">
-              <div className="flex gap-2 items-end relative">
-                <div className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm focus-within:ring-2 focus-within:ring-emerald-500/50 focus-within:border-emerald-500 transition-all flex items-center px-4 py-1">
-                  <input 
-                    type="text" 
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-                    placeholder="Ask Copilot anything..."
-                    className="flex-1 bg-transparent border-none py-3 text-[14px] text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-0"
-                  />
-                </div>
-                <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                  <Button onClick={handleSend} disabled={!input.trim() || isTyping} className="bg-gradient-to-br from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white rounded-2xl h-[46px] w-[46px] p-0 flex items-center justify-center shadow-lg shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed border border-emerald-400/30">
-                    <Send className="w-5 h-5 ml-0.5" />
-                  </Button>
-                </motion.div>
-              </div>
-              <div className="flex gap-2 mt-4 overflow-x-auto pb-1 custom-scrollbar hide-scrollbar">
-                {["Explain my MRR", "Show recent audits", "What features are underused?"].map(prompt => (
-                  <button key={prompt} onClick={() => setInput(prompt)} className="flex-shrink-0 flex items-center gap-1.5 text-[11px] font-medium bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 border border-slate-200 dark:border-slate-700 hover:border-emerald-200 dark:hover:border-emerald-800 px-3 py-1.5 rounded-full text-slate-600 dark:text-slate-300 transition-all shadow-sm">
-                    <Sparkles className="w-3 h-3 text-emerald-500" />
-                    {prompt}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </motion.div>
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/icon.svg" alt="" className="h-5 w-5" />
+            </span>
+            Ask Copilot
+          </motion.button>
         )}
       </AnimatePresence>
+
+      <AnimatePresence>
+        {open && (
+          <>
+            {/* Dim the page on small screens, where the drawer covers most of it */}
+            <motion.div
+              aria-hidden
+              className="fixed inset-0 z-[149] bg-slate-950/30 backdrop-blur-[2px] lg:hidden"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setOpen(false)}
+            />
+            <motion.aside
+              role="dialog"
+              aria-label="Executive Copilot"
+              className={cn(
+                "fixed inset-y-0 right-0 z-[150] flex w-full flex-col border-l border-slate-200 bg-white shadow-[-24px_0_60px_-30px_rgba(15,23,42,0.35)] dark:border-white/10 dark:bg-[#0d0f12]",
+                wide ? "sm:w-[720px]" : "sm:w-[440px]",
+              )}
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ duration: 0.45, ease: EASE }}
+            >
+              {/* Header */}
+              <header className="flex items-center gap-3 border-b border-slate-200/80 px-5 py-4 dark:border-white/[0.06]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#111418]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/icon.svg" alt="" className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate text-[15px] font-semibold text-slate-900 dark:text-white">Executive Copilot</h2>
+                  <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Reads your platform data
+                  </p>
+                </div>
+                <div className="flex items-center gap-0.5">
+                  <IconButton label="New chat" onClick={newChat} disabled={empty}><RotateCcw className="h-4 w-4" /></IconButton>
+                  <IconButton label={wide ? "Make narrower" : "Make wider"} onClick={() => setWide(!wide)} className="hidden sm:inline-flex">
+                    {wide ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                  </IconButton>
+                  <IconButton label="Close" onClick={() => setOpen(false)}><X className="h-4 w-4" /></IconButton>
+                </div>
+              </header>
+
+              {/* Conversation */}
+              <div ref={listRef} className="flex-1 overflow-y-auto px-5 py-6">
+                {empty ? (
+                  <div className="flex min-h-full flex-col justify-center">
+                    <h3 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">What would you like to know?</h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                      Ask about revenue, organizations, usage or recent activity. Answers come from your platform&apos;s live numbers.
+                    </p>
+                    <div className={cn("mt-6 grid gap-2.5", wide && "sm:grid-cols-2")}>
+                      {SUGGESTIONS.map((s, i) => (
+                        <motion.button
+                          key={s.title}
+                          type="button"
+                          onClick={() => send(s.title, [])}
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: 0.1 + i * 0.05, duration: 0.4, ease: EASE }}
+                          className="group rounded-xl border border-slate-200 px-4 py-3 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-white/10 dark:hover:border-emerald-500/40 dark:hover:bg-emerald-500/5"
+                        >
+                          <span className="block text-sm font-medium text-slate-800 dark:text-slate-100">{s.title}</span>
+                          <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{s.hint}</span>
+                        </motion.button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    {messages.map((m, i) => {
+                      const last = i === messages.length - 1
+                      return m.role === "user" ? (
+                        <motion.div key={i} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex justify-end">
+                          <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-[#111418] px-4 py-2.5 text-sm leading-relaxed text-white dark:bg-white/10">
+                            {m.text}
+                          </p>
+                        </motion.div>
+                      ) : (
+                        <motion.div key={i} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="group flex gap-3">
+                          <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#111418]">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src="/icon.svg" alt="" className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            {last && waiting ? (
+                              <Thinking />
+                            ) : (
+                              <div
+                                className={cn(
+                                  "prose prose-sm max-w-none text-slate-700 dark:prose-invert dark:text-slate-200",
+                                  "prose-p:my-2 prose-headings:mb-2 prose-headings:mt-4 prose-headings:text-slate-900 prose-ul:my-2 prose-li:my-0.5",
+                                  "prose-strong:text-slate-900 dark:prose-strong:text-white prose-code:rounded prose-code:bg-slate-100 prose-code:px-1 prose-code:before:content-none prose-code:after:content-none dark:prose-code:bg-white/10",
+                                  "[&_table]:block [&_table]:overflow-x-auto [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
+                                  m.failed && "text-rose-600 dark:text-rose-400",
+                                )}
+                              >
+                                <ReactMarkdown>{m.text}</ReactMarkdown>
+                                {last && busy && <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-emerald-500 align-middle" />}
+                              </div>
+                            )}
+                            {!(last && busy) && m.text && (
+                              <div className="mt-2 flex gap-1">
+                                {m.failed ? (
+                                  <button type="button" onClick={retry} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5">
+                                    <RotateCcw className="h-3.5 w-3.5" /> Try again
+                                  </button>
+                                ) : (
+                                  <CopyButton text={m.text} />
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </motion.div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Composer */}
+              <div className="border-t border-slate-200/80 p-4 dark:border-white/[0.06]">
+                <form
+                  onSubmit={(e) => { e.preventDefault(); send(input, messages) }}
+                  className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-white p-2 pl-4 transition-colors focus-within:border-emerald-400 focus-within:ring-4 focus-within:ring-emerald-500/10 dark:border-white/10 dark:bg-white/[0.03]"
+                >
+                  <textarea
+                    ref={boxRef}
+                    rows={1}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault()
+                        send(input, messages)
+                      }
+                    }}
+                    placeholder="Ask about revenue, organizations, usage…"
+                    aria-label="Message the copilot"
+                    data-own-focus
+                    className="max-h-40 min-h-[40px] flex-1 resize-none border-0 bg-transparent p-0 py-2 text-sm text-slate-900 shadow-none outline-none ring-0 placeholder:text-slate-400 focus:outline-none focus:ring-0 dark:text-white"
+                  />
+                  {busy ? (
+                    <button type="button" onClick={stop} aria-label="Stop the answer" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white transition-colors hover:bg-slate-700 dark:bg-white dark:text-slate-900">
+                      <Square className="h-3.5 w-3.5 fill-current" />
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={!input.trim()}
+                      aria-label="Send"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white transition-colors hover:bg-emerald-700 disabled:bg-slate-100 disabled:text-slate-400 dark:disabled:bg-white/5 dark:disabled:text-slate-500"
+                    >
+                      <ArrowUp className="h-4.5 w-4.5" />
+                    </button>
+                  )}
+                </form>
+                <p className="mt-2 px-1 text-[11px] text-slate-400">
+                  <kbd className="font-sans font-medium text-slate-500">Enter</kbd> to send · <kbd className="font-sans font-medium text-slate-500">Shift + Enter</kbd> for a new line
+                </p>
+              </div>
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
+    </>,
+    document.body,
+  )
+}
+
+function IconButton({ label, onClick, disabled, className, children }: { label: string; onClick: () => void; disabled?: boolean; className?: string; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-40 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white",
+        className,
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+function Thinking() {
+  return (
+    <div className="flex h-6 items-center gap-1" aria-label="Thinking">
+      {[0, 1, 2].map((i) => (
+        <motion.span
+          key={i}
+          className="h-1.5 w-1.5 rounded-full bg-slate-400"
+          animate={{ opacity: [0.3, 1, 0.3], y: [0, -2, 0] }}
+          transition={{ duration: 1, repeat: Infinity, delay: i * 0.15 }}
+        />
+      ))}
     </div>
+  )
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [done, setDone] = useState(false)
+  return (
+    <button
+      type="button"
+      onClick={() => { navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500) }).catch(() => {}) }}
+      className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-slate-500 opacity-0 transition-opacity hover:bg-slate-100 hover:text-slate-800 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-white/5 dark:hover:text-white"
+    >
+      {done ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+      {done ? "Copied" : "Copy"}
+    </button>
   )
 }
