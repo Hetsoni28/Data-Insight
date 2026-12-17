@@ -34,7 +34,7 @@ export default function AICommandCenterPage() {
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-theme(spacing.16))] relative bg-slate-50/50 dark:bg-[#020617]">
+    <div className="flex flex-col h-full relative bg-slate-50/50 dark:bg-[#020617]">
       
       {/* Top Navigation Bar */}
       <div className="flex-shrink-0 flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-white/5 backdrop-blur-md">

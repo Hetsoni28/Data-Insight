@@ -41,10 +41,12 @@ def create_access_token(
     token_version: int = 1,
     expires_delta: timedelta | None = None,
     session_id: str | None = None,
+    actor_id: str | None = None,
 ) -> str:
     """Generate a short-lived JWT access token with tenant_id and token_version.
 
     session_id ties the token to a UserSession row, so revoking that row stops it.
+    actor_id is the platform owner who uses this account for support.
     """
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
@@ -64,6 +66,8 @@ def create_access_token(
     }
     if session_id:
         to_encode["sid"] = str(session_id)
+    if actor_id:
+        to_encode["act"] = str(actor_id)
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm="HS256")
 
 

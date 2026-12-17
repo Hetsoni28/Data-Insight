@@ -1,11 +1,19 @@
-﻿import { LogOut, Crown, Shield, Users, BarChart2, Eye } from "lucide-react"
+﻿"use client"
 
-const ROLE_CONFIG: Record<string, { label: string; bg: string; icon: React.ElementType }> = {
-  owner:     { label: "Platform Owner", bg: "bg-amber-500/20 text-amber-400 border-amber-500/30",   icon: Crown    },
-  org_admin: { label: "Org Admin",      bg: "bg-emerald-500/20 text-emerald-400 border-emerald-500/30", icon: Shield  },
-  manager:   { label: "Manager",        bg: "bg-teal-500/20 text-teal-300 border-teal-500/30",     icon: Users    },
-  analyst:   { label: "Analyst",        bg: "bg-teal-500/20 text-teal-300 border-teal-500/30",     icon: BarChart2},
-  viewer:    { label: "Viewer",         bg: "bg-white/10 text-white/70 border-white/20",          icon: Eye      },
+import { useRouter } from "next/navigation"
+import { ChevronsUpDown, LogOut, Settings, UserRound } from "lucide-react"
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { dashboardOf } from "@/lib/supportAccess"
+import { cn } from "@/lib/utils"
+
+const ROLE_LABEL: Record<string, string> = {
+  owner: "Platform owner",
+  org_admin: "Organization admin",
+  manager: "Manager",
+  analyst: "Analyst",
+  viewer: "Viewer",
 }
 
 interface SidebarUserMenuProps {
@@ -15,57 +23,67 @@ interface SidebarUserMenuProps {
 }
 
 export function SidebarUserMenu({ user, handleLogout, isCollapsed = false }: SidebarUserMenuProps) {
-  const initials = user?.full_name
-    ? user.full_name.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase()
-    : user?.email?.[0]?.toUpperCase() ?? "U"
-
-  const roleKey = user?.is_owner ? "owner" : (user?.role ?? "viewer")
-  const roleConfig = ROLE_CONFIG[roleKey] ?? ROLE_CONFIG.viewer
-  const RoleIcon = roleConfig.icon
+  const name: string = user?.full_name || user?.email || "Account"
+  const initials = (user?.full_name || user?.email || "U")
+    .split(/[\s@.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part: string) => part[0])
+    .join("")
+    .toUpperCase()
+  const roleKey = user?.is_owner ? "owner" : user?.role ?? "viewer"
+  const home = user?.is_owner ? "/owner/dashboard" : dashboardOf(user?.role ?? "viewer")
+  const hasSettings = roleKey === "owner" || roleKey === "org_admin"
+  const router = useRouter()
 
   return (
-    <div className={`p-4 mt-auto relative z-10 border-t border-[#082f22] bg-[#093525] transition-all duration-300 ${isCollapsed ? "px-2 pb-6" : ""}`}>
-      {/* Role badge */}
-      {!isCollapsed && (
-        <div className={`mb-3 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-[10.5px] font-bold uppercase tracking-[0.1em] shadow-sm ${roleConfig.bg}`}>
-          <RoleIcon className="h-3.5 w-3.5 flex-shrink-0" />
-          {roleConfig.label}
-          {user?.is_owner && (
-            <span className="ml-auto text-[9px] font-black bg-amber-500 text-white px-2 py-0.5 rounded-md border border-amber-600 shadow-sm">
-              YOU
+    <div className={cn("border-t border-white/10 p-2.5", isCollapsed && "flex justify-center")}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label="Account menu"
+            className={cn(
+              "flex w-full items-center gap-2.5 rounded-md p-1.5 text-left outline-none transition-colors hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-emerald-300/60",
+              isCollapsed && "w-auto",
+            )}
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/90 text-xs font-semibold text-white">
+              {initials}
             </span>
-          )}
-        </div>
-      )}
-
-      {/* User row */}
-      <div 
-        title={isCollapsed ? `${user?.full_name ?? user?.email} (${roleConfig.label})` : undefined}
-        className={`flex items-center gap-3 rounded-xl hover:bg-white/5 border border-transparent hover:border-white/10 transition-all cursor-pointer group relative ${isCollapsed ? "justify-center p-1.5" : "p-2.5"}`}
-      >
-        <div className="w-10 h-10 rounded-full bg-emerald-600 flex items-center justify-center flex-shrink-0 shadow-inner ring-2 ring-[#082f22]">
-          <span className="text-[13px] font-bold text-white tracking-widest">{initials}</span>
-        </div>
-        {!isCollapsed && (
-          <div className="flex-1 min-w-0">
-            <p className="text-[14px] font-bold text-white truncate tracking-wide">
-              {user?.full_name ?? user?.email ?? "User"}
-            </p>
-            <p className="text-[11.5px] font-medium text-emerald-100/60 truncate mt-0.5">{user?.email}</p>
+            {!isCollapsed && (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium text-white">{name}</span>
+                  <span className="block truncate text-[11.5px] text-emerald-100/55">{ROLE_LABEL[roleKey] ?? roleKey}</span>
+                </span>
+                <ChevronsUpDown className="h-4 w-4 shrink-0 text-emerald-100/45" />
+              </>
+            )}
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-60">
+          <div className="px-3 py-2">
+            <p className="truncate text-sm font-medium text-slate-900 dark:text-white">{name}</p>
+            {user?.email && user.email !== name && (
+              <p className="truncate text-xs text-slate-500 dark:text-slate-400">{user.email}</p>
+            )}
           </div>
-        )}
-        <button
-          onClick={e => { e.stopPropagation(); handleLogout?.() }}
-          title="Sign out"
-          className={`p-2 hover:text-rose-400 hover:bg-rose-500/20 text-emerald-200/50 rounded-lg transition-all border border-transparent ${
-            isCollapsed 
-              ? "absolute -top-12 left-1/2 -translate-x-1/2 bg-[#093525] opacity-0 group-hover:opacity-100 shadow-xl border-rose-500/20 z-50" 
-              : "opacity-0 group-hover:opacity-100 absolute right-2"
-          }`}
-        >
-          <LogOut className="h-4 w-4" />
-        </button>
-      </div>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => router.push(`${home}/profile`)}>
+            <UserRound className="mr-2.5 h-4 w-4 text-slate-400" /> Profile
+          </DropdownMenuItem>
+          {hasSettings && (
+            <DropdownMenuItem onClick={() => router.push(`${home}/settings`)}>
+              <Settings className="mr-2.5 h-4 w-4 text-slate-400" /> Settings
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => handleLogout?.()} className="text-rose-600 dark:text-rose-400">
+            <LogOut className="mr-2.5 h-4 w-4" /> Sign out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }

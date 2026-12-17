@@ -1,6 +1,7 @@
 "use client"
 import DashboardSidebar from "@/components/layouts/dashboard/DashboardSidebar"
 import DashboardNavbar from "@/components/layouts/dashboard/DashboardNavbar"
+import { DashboardFooter } from "@/components/molecules/DashboardFooter"
 import { useEffect } from "react"
 import { useQuery } from "@tanstack/react-query"
 import api from "@/lib/api"
@@ -13,7 +14,7 @@ import type { User as UserType } from "@/types"
 import { 
   LayoutDashboard, Users, Building, Database, Brain, FileSpreadsheet, Receipt, 
   Settings, Activity, User, CreditCard, PieChart, Code, HardDrive, ShieldCheck, 
-  LifeBuoy, Bell, ToggleLeft, Cpu, ActivitySquare, Link, Zap, LayoutTemplate, Palette, Filter
+  LifeBuoy, Bell, ToggleLeft, ActivitySquare, Link, Zap, LayoutTemplate, Palette, Filter
 } from "lucide-react"
 
 export interface NavItem {
@@ -148,10 +149,6 @@ export function OwnerLayout({ children, user, handleLogout }: OwnerLayoutProps) 
     }
   }, [workspaces, activeWs, setActiveWs])
 
-  const handleUploadSuccess = () => {
-    window.dispatchEvent(new Event("dataset-uploaded"))
-  }
-
   return (
     <div className="flex h-screen bg-background text-foreground overflow-hidden">
       <DashboardSidebar
@@ -165,7 +162,8 @@ export function OwnerLayout({ children, user, handleLogout }: OwnerLayoutProps) 
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
         <DashboardNavbar onUploadClick={() => router.push('/owner/dashboard/upload-dataset')} showUploadButton={!noOrganization} />
-        <main className="flex-1 overflow-y-auto relative z-0 bg-slate-50/50 dark:bg-background transition-colors duration-200">
+        <main className="relative z-0 flex flex-1 flex-col overflow-y-auto bg-slate-50/50 dark:bg-background transition-colors duration-200">
+          <div className="flex-1">
           {unavailable ? (
             <div className="max-w-lg mx-auto mt-24 px-6 text-center space-y-4">
               <h1 className="text-xl font-bold">This page needs an organization</h1>
@@ -176,6 +174,8 @@ export function OwnerLayout({ children, user, handleLogout }: OwnerLayoutProps) 
               <Button onClick={() => router.push("/owner/dashboard/organizations")}>Go to Organizations</Button>
             </div>
           ) : children}
+          </div>
+          <DashboardFooter />
         </main>
       </div>
     </div>

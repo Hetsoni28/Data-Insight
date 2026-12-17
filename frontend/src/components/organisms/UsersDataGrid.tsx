@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo } from "react"
 import { motion } from "framer-motion"
 import {
   User, Building2, MoreHorizontal, CheckCircle2, XCircle, Search, Filter,
-  Settings2, Power, Eye, Key, Clock, Check
+  Settings2, Power, Eye, Key, Clock, Check, LifeBuoy
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -17,6 +17,7 @@ import {
 import api from "@/lib/api"
 import { toast } from "sonner"
 import { PaginationControls } from "@/components/molecules/PaginationControls"
+import { SupportAccessDialog, canSupport, type SupportTarget } from "@/components/organisms/SupportAccessDialog"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 // ─── Column definitions ────────────────────────────────────────────────────────
@@ -42,6 +43,7 @@ export function UsersDataGrid() {
   // User detail sheet
   const [selectedUser, setSelectedUser] = useState<any>(null)
   const [isSheetOpen, setIsSheetOpen] = useState(false)
+  const [supportUser, setSupportUser] = useState<SupportTarget | null>(null)
   const queryClient = useQueryClient()
 
   // Filter panel
@@ -416,6 +418,11 @@ export function UsersDataGrid() {
                           <DropdownMenuItem onClick={() => handleResetPassword(user)}>
                             <Key className="h-4 w-4 mr-2.5 text-amber-500" /> Reset Password
                           </DropdownMenuItem>
+                          {canSupport(user) && (
+                            <DropdownMenuItem onClick={() => setSupportUser(user)}>
+                              <LifeBuoy className="h-4 w-4 mr-2.5 text-emerald-500" /> Sign in as user
+                            </DropdownMenuItem>
+                          )}
                           {!user.is_owner && (
                             <>
                               <DropdownMenuSeparator />
@@ -513,6 +520,12 @@ export function UsersDataGrid() {
                     <Key className="h-4 w-4 mr-2 text-emerald-600 dark:text-emerald-400" />
                     Send Password Reset
                   </Button>
+                  {canSupport(selectedUser) && (
+                    <Button variant="outline" onClick={() => setSupportUser(selectedUser)} className="w-full justify-start h-10 mb-2">
+                      <LifeBuoy className="h-4 w-4 mr-2 text-emerald-600 dark:text-emerald-400" />
+                      Sign in as user (support)
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     onClick={() => handleToggleStatus(selectedUser.id, selectedUser.is_active)}
@@ -527,6 +540,8 @@ export function UsersDataGrid() {
           )}
         </SheetContent>
       </Sheet>
+
+      <SupportAccessDialog user={supportUser} onClose={() => setSupportUser(null)} />
     </>
   )
 }

@@ -2,6 +2,8 @@
 import { Users, Database, LayoutDashboard, BarChart2, Brain, Settings, UploadCloud, LayoutTemplate, FileSpreadsheet, Activity, User, Receipt } from "lucide-react"
 import DashboardSidebar, { NavItem } from "@/components/layouts/dashboard/DashboardSidebar"
 import DashboardNavbar from "@/components/layouts/dashboard/DashboardNavbar"
+import { DashboardFooter } from "@/components/molecules/DashboardFooter"
+import { SupportAccessBanner } from "@/components/molecules/SupportAccessBanner"
 import { useEffect } from "react"
 import { useQuery } from "@tanstack/react-query"
 import api from "@/lib/api"
@@ -79,10 +81,6 @@ export function MemberLayout({ children, user, handleLogout }: MemberLayoutProps
     }
   }, [workspaces, activeWs, setActiveWs])
 
-  const handleUploadSuccess = () => {
-    window.dispatchEvent(new Event("dataset-uploaded"))
-  }
-
   // Filter nav items based on the user's specific role (org_admin, manager, etc.)
   const getBasePath = (role: string) => {
     if (role === "org_admin" || role === "organization-admin") return "/organization-admin"
@@ -112,12 +110,14 @@ export function MemberLayout({ children, user, handleLogout }: MemberLayoutProps
       />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
+        <SupportAccessBanner />
         <DashboardNavbar
           onUploadClick={() => router.push(`${getBasePath(user?.role ?? "")}/dashboard/upload-dataset`)}
           showUploadButton={["analyst", "organization-admin", "org_admin", "manager"].includes(user?.role ?? "") && may("DATASET_UPLOAD")}
         />
-        <main className="flex-1 overflow-y-auto relative z-0">
-          {children}
+        <main className="relative z-0 flex flex-1 flex-col overflow-y-auto">
+          <div className="flex-1">{children}</div>
+          <DashboardFooter />
         </main>
       </div>
     </div>

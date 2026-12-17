@@ -56,6 +56,12 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout: () => {
+        // During support access, logging out (or the hour running out) returns the
+        // platform owner to their own account instead of the login page
+        if (typeof window !== "undefined" && localStorage.getItem("support-access-v1")) {
+          void import("@/lib/supportAccess").then((m) => m.endSupportAccess())
+          return
+        }
         // Clear workspace data so the next user starts with a clean slate
         clearWorkspaceStorage()
         if (typeof window !== "undefined") {

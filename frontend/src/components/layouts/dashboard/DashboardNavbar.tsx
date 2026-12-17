@@ -1,19 +1,33 @@
 "use client"
-import React, { useState } from "react"
-import { CommandPalette } from "@/components/organisms/CommandPalette"
-import { NavbarBreadcrumbs } from "@/components/molecules/NavbarBreadcrumbs"
-import { NavbarActions } from "@/components/molecules/NavbarActions"
 
-export default function Navbar({ onUploadClick, showUploadButton = true }: { onUploadClick?: () => void, showUploadButton?: boolean }) {
+import { useState } from "react"
+import { Menu } from "lucide-react"
+import { CommandPalette } from "@/components/organisms/CommandPalette"
+import { NavbarActions } from "@/components/molecules/NavbarActions"
+import { NavbarBreadcrumbs } from "@/components/molecules/NavbarBreadcrumbs"
+import { useUiStore } from "@/store/uiStore"
+
+export default function Navbar({ onUploadClick, showUploadButton = true }: { onUploadClick?: () => void; showUploadButton?: boolean }) {
   const [isCommandOpen, setIsCommandOpen] = useState(false)
+  const openMenu = useUiStore((s) => s.setMobileNavOpen)
 
   return (
     <>
-      <header className="sticky top-0 z-10 bg-white/60 dark:bg-background/80 backdrop-blur-2xl border-b border-slate-200/60 dark:border-white/10 px-8 py-3.5 flex items-center justify-between shadow-[0_1px_3px_0_rgba(0,0,0,0.02)] transition-colors">
-        <NavbarBreadcrumbs />
-        <NavbarActions 
-          onSearchClick={() => setIsCommandOpen(true)} 
-          onUploadClick={onUploadClick} 
+      <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 bg-white/90 px-3 backdrop-blur-md sm:px-5 lg:px-6 dark:border-white/10 dark:bg-slate-950/85">
+        <button
+          type="button"
+          onClick={() => openMenu(true)}
+          aria-label="Open menu"
+          className="-ml-1 rounded-md p-2 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 md:hidden dark:text-slate-300 dark:hover:bg-white/10"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+        <div className="min-w-0 flex-1">
+          <NavbarBreadcrumbs />
+        </div>
+        <NavbarActions
+          onSearchClick={() => setIsCommandOpen(true)}
+          onUploadClick={onUploadClick}
           showUploadButton={showUploadButton}
         />
       </header>

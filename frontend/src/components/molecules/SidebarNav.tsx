@@ -1,64 +1,93 @@
-﻿import { useRouter, usePathname } from "next/navigation"
-import { NavGroup } from "@/components/layouts/dashboard/DashboardSidebar"
+﻿"use client"
+
+import { useState } from "react"
+import { createPortal } from "react-dom"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import type { NavGroup } from "@/components/layouts/dashboard/DashboardSidebar"
+import { cn } from "@/lib/utils"
 
 interface SidebarNavProps {
   navGroups: NavGroup[]
   isCollapsed?: boolean
+  onNavigate?: () => void
 }
 
-export function SidebarNav({ navGroups, isCollapsed = false }: SidebarNavProps) {
-  const router = useRouter()
-  const pathname = usePathname()
+/** The label next to an icon-only menu item; drawn on top so the sidebar cannot clip it. */
+function HoverLabel({ label, rect }: { label: string; rect: DOMRect }) {
+  return createPortal(
+    <div
+      role="tooltip"
+      style={{ position: "fixed", top: rect.top + rect.height / 2, left: rect.right + 10, transform: "translateY(-50%)" }}
+      className="z-[1000] rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white shadow-lg dark:bg-slate-700 pointer-events-none"
+    >
+      {label}
+    </div>,
+    document.body,
+  )
+}
 
-  // Find the best match (longest href that the pathname starts with)
-  const allItems = navGroups.flatMap(g => g.items)
-  let bestMatch = ""
-  for (const item of allItems) {
-    if (pathname === item.href || pathname.startsWith(item.href + "/")) {
-      if (item.href.length > bestMatch.length) {
-        bestMatch = item.href
-      }
-    }
-  }
+export function SidebarNav({ navGroups, isCollapsed = false, onNavigate }: SidebarNavProps) {
+  const pathname = usePathname()
+  const [hover, setHover] = useState<{ label: string; rect: DOMRect } | null>(null)
+
+  // The active item is the longest link the current address starts with
+  const activeHref = navGroups
+    .flatMap((g) => g.items)
+    .filter((item) => pathname === item.href || pathname.startsWith(item.href + "/"))
+    .reduce((best, item) => (item.href.length > best.length ? item.href : best), "")
 
   return (
-    <nav className={`flex-1 space-y-6 overflow-y-auto custom-scrollbar relative z-10 pb-6 transition-all duration-300 ${isCollapsed ? "px-2" : "px-3"}`}>
-      {navGroups.map((group) => (
-        <div key={group.title} className="space-y-2">
-          {!isCollapsed && (
-            <h4 className="px-3 text-[11px] font-bold text-emerald-100/60 uppercase tracking-[0.15em] transition-opacity duration-300">
+    <nav aria-label="Main" className={cn("flex-1 overflow-y-auto custom-scrollbar py-2", isCollapsed ? "px-2.5" : "px-3")}>
+      {navGroups.map((group, gi) => (
+        <div key={group.title} className={cn(gi > 0 && "mt-5")}>
+          {isCollapsed ? (
+            gi > 0 && <div className="mx-2 mb-3 h-px bg-white/10" />
+          ) : (
+            <p className="px-2.5 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-emerald-100/45">
               {group.title}
-            </h4>
+            </p>
           )}
-          <div className="space-y-1">
+          <ul className="space-y-0.5">
             {group.items.map(({ icon: Icon, label, href }) => {
-              const isActive = href === bestMatch
+              const active = href === activeHref
               return (
-                <button
-                  key={label}
-                  onClick={() => router.push(href)}
-                  suppressHydrationWarning
-                  title={isCollapsed ? label : undefined}
-                  className={`relative flex items-center gap-3 py-2.5 rounded-xl text-[13.5px] transition-all group ${
-                    isCollapsed ? "justify-center w-full px-0" : "w-full px-3"
-                  } ${
-                    isActive ? "text-white bg-white/10 shadow-sm border-white/10 font-bold tracking-wide" : "text-emerald-50/70 hover:text-white hover:bg-white/5 border-transparent font-medium tracking-wide"
-                  } border`}
-                >
-                  {/* Active glow line */}
-                  {isActive && (
-                    <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1.5 h-6 bg-emerald-400 rounded-r-full shadow-[0_0_12px_rgba(52,211,153,0.6)]" />
-                  )}
-                  <Icon className={`h-[18px] w-[18px] flex-shrink-0 relative z-10 transition-colors ${isActive ? "text-emerald-300 drop-shadow-sm" : "text-emerald-200/60 group-hover:text-emerald-100"}`} />
-                  {!isCollapsed && (
-                    <span className="relative z-10 truncate">{label}</span>
-                  )}
-                </button>
+                <li key={href}>
+                  <Link
+                    href={href}
+                    onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    aria-label={isCollapsed ? label : undefined}
+                    onMouseEnter={isCollapsed ? (e) => setHover({ label, rect: e.currentTarget.getBoundingClientRect() }) : undefined}
+                    onMouseLeave={isCollapsed ? () => setHover(null) : undefined}
+                    className={cn(
+                      "group relative flex h-9 items-center gap-3 rounded-md text-[13.5px] font-medium outline-none transition-colors",
+                      "focus-visible:ring-2 focus-visible:ring-emerald-300/60",
+                      isCollapsed ? "justify-center" : "px-2.5",
+                      active
+                        ? "bg-white/[0.09] text-white"
+                        : "text-emerald-50/70 hover:bg-white/[0.05] hover:text-white",
+                    )}
+                  >
+                    {active && (
+                      <span className={cn("absolute top-1.5 bottom-1.5 w-[3px] rounded-r bg-emerald-400", isCollapsed ? "-left-2.5" : "-left-3")} />
+                    )}
+                    <Icon
+                      className={cn(
+                        "h-[17px] w-[17px] shrink-0",
+                        active ? "text-emerald-300" : "text-emerald-100/55 group-hover:text-emerald-100",
+                      )}
+                      strokeWidth={active ? 2.2 : 1.9}
+                    />
+                    {!isCollapsed && <span className="truncate">{label}</span>}
+                  </Link>
+                </li>
               )
             })}
-          </div>
+          </ul>
         </div>
       ))}
+      {hover && <HoverLabel {...hover} />}
     </nav>
   )
 }

@@ -5,8 +5,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import psutil
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -55,7 +55,10 @@ async def require_superuser_or_owner(
 
 
 class ImpersonateRequest(BaseModel):
-    reason: str
+    reason: str = Field(min_length=5, max_length=500)
+
+
+SUPPORT_ACCESS_MINUTES = 60
 
 
 @router.get("/tenants", summary="List all tenant organizations")
@@ -571,47 +574,102 @@ async def impersonate_user(
     tenant_id: uuid.UUID,
     user_id: uuid.UUID,
     body: ImpersonateRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(get_current_superuser),
 ):
-    audit_repo = AuditLogRepository(db)
-    from datetime import timedelta
+    """Support access: the platform owner sees the site as this user, for one hour.
 
-    from app.core.security import create_access_token
+    The access is its own device session, so the user sees it in their sessions
+    and can end it. It cannot change the user's password, sign-in or account
+    (see SUPPORT_BLOCKED_PATHS), it cannot be renewed, and it is logged and the
+    user gets a notification.
+    """
+    from app.core.exceptions import ForbiddenException, ResourceNotFoundException
+    from app.core.security import create_access_token, hash_token
+    from app.models.user_session import UserSession
     from app.repositories.user import UserRepository
+    from app.services.notification_service import NotificationService
 
-    user_repo = UserRepository(db)
-    target_user = await user_repo.get_by_id(user_id)
+    target_user = await UserRepository(db).get_by_id(user_id)
     if not target_user or str(target_user.tenant_id) != str(tenant_id):
-        from app.core.exceptions import ResourceNotFoundException
-
         raise ResourceNotFoundException("User", str(user_id))
+    if target_user.is_superuser or target_user.is_owner or target_user.role == "owner":
+        raise ForbiddenException("Platform owner accounts cannot be used for support access.")
+    if not target_user.is_active:
+        raise ForbiddenException("This account is deactivated.")
 
-    # Log the impersonation with actor info
-    await audit_repo.log(
+    reason = body.reason.strip()
+    now = datetime.now(timezone.utc)
+    expires = now + timedelta(minutes=SUPPORT_ACCESS_MINUTES)
+    session_id = uuid.uuid4()
+    token = create_access_token(
+        subject=str(target_user.id),
+        role=target_user.role,
+        tenant_id=str(target_user.tenant_id) if target_user.tenant_id else None,
+        token_version=getattr(target_user, "token_version", 1),
+        expires_delta=timedelta(minutes=SUPPORT_ACCESS_MINUTES),
+        session_id=str(session_id),
+        actor_id=str(admin.id),
+    )
+    client_ip = request.headers.get(
+        "x-forwarded-for", request.client.host if request.client else "",
+    ).split(",")[0].strip()
+    db.add(
+        UserSession(
+            id=session_id,
+            user_id=target_user.id,
+            token_hash=hash_token(token),
+            device_name="Platform support",
+            os="Support access",
+            browser=None,
+            ip_address=client_ip[:50] or None,
+            user_agent=request.headers.get("user-agent", "")[:500],
+            is_active=True,
+            expires_at=expires,
+            last_active_at=now,
+        ),
+    )
+
+    await AuditLogRepository(db).log(
         "admin.impersonate",
         tenant_id=tenant_id,
         user_id=target_user.id,
         actor_user_id=admin.id,
         resource_type="user",
         resource_id=str(user_id),
-        extra_metadata={"reason": body.reason, "admin_email": admin.email},
+        extra_metadata={
+            "reason": reason,
+            "admin_email": admin.email,
+            "session_id": str(session_id),
+            "expires_at": expires.isoformat(),
+        },
     )
+    await NotificationService.create_notification(
+        db,
+        title="Support accessed your account",
+        message=(
+            f"Platform support signed in to your account for up to "
+            f"{SUPPORT_ACCESS_MINUTES} minutes. Reason: {reason}. "
+            "You can end this in your active sessions."
+        ),
+        category="Security",
+        priority="High",
+        notif_type="security.support_access",
+        tenant_id=target_user.tenant_id,
+        user_id=target_user.id,
+    )
+    await db.commit()
 
-    # Issue a short-lived token for impersonation (1 hour)
-    token = create_access_token(
-        subject=str(target_user.id),
-        role=target_user.role,
-        tenant_id=str(target_user.tenant_id) if target_user.tenant_id else None,
-        token_version=getattr(target_user, "token_version", 1),
-        expires_delta=timedelta(hours=1),
-    )
     return {
         "access_token": token,
         "token_type": "bearer",
-        "expires_in": 3600,
+        "expires_in": SUPPORT_ACCESS_MINUTES * 60,
+        "expires_at": expires.isoformat(),
         "impersonating": target_user.email,
-        "note": "This session is audited. The tenant user has been notified.",
+        "user_name": target_user.full_name,
+        "role": target_user.role,
+        "note": "This access is logged and the user has been notified.",
     }
 
 

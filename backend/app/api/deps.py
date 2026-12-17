@@ -11,7 +11,11 @@ from sqlalchemy import Row, and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.exceptions import TenantMovingException, UnauthorizedException
+from app.core.exceptions import (
+    ForbiddenException,
+    TenantMovingException,
+    UnauthorizedException,
+)
 from app.core.security import hash_token
 from app.db.redis import get_redis_pool
 from app.db.router import load_route, route_columns, route_from_row
@@ -75,14 +79,42 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 ACTIVITY_INTERVAL = timedelta(minutes=1)
 
 
+# Account changes that support access may not make for the user
+SUPPORT_BLOCKED_PATHS = (
+    "/api/v1/auth/mfa",
+    "/api/v1/auth/sessions",
+    "/api/v1/auth/logout-all",
+    "/api/v1/auth/deactivate",
+    "/api/v1/profile/me",
+    "/api/v1/profile/sessions",
+    "/api/v1/profile/data-export",
+    "/api/v1/profile/delete-request",
+    "/api/v1/users/me",  # also the password and the API keys
+)
+
+
+def _block_account_changes(request: Request) -> None:
+    """Support access can look and help, but not change the user's sign-in or account."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+    path = request.url.path.rstrip("/")
+    if any(path == p or path.startswith(p + "/") for p in SUPPORT_BLOCKED_PATHS):
+        raise ForbiddenException(
+            "This is not possible while support has access to the account.",
+        )
+
+
 async def authenticate_token(db: AsyncSession, token: str) -> tuple[User, UserSession | None]:
     """The user of an access token, and the device session it belongs to."""
-    user, device_session, _ = await _load_identity(db, token)
+    user, device_session, _, _ = await _load_identity(db, token)
     return user, device_session
 
 
-async def _load_identity(db: AsyncSession, token: str) -> tuple[User, UserSession | None, Row]:
-    """The user, the device session and where the organization's content is.
+async def _load_identity(
+    db: AsyncSession, token: str,
+) -> tuple[User, UserSession | None, Row, str | None]:
+    """The user, the device session, where the organization's content is, and
+    the platform owner using the account for support (if any).
 
     This runs on every request, so everything is read with one query.
 
@@ -100,6 +132,9 @@ async def _load_identity(db: AsyncSession, token: str) -> tuple[User, UserSessio
             raise UnauthorizedException("Invalid token type for API access.")
         user_uuid = uuid.UUID(user_id)
         session_id = uuid.UUID(payload["sid"]) if payload.get("sid") else None
+        actor_id: str | None = payload.get("act")
+        if actor_id and not session_id:
+            raise UnauthorizedException("Invalid support token.")
     except (JWTError, ValueError):
         raise UnauthorizedException("Token is invalid or has expired.")
 
@@ -143,7 +178,7 @@ async def _load_identity(db: AsyncSession, token: str) -> tuple[User, UserSessio
     revoked = not existing_session.is_active if existing_session else bool(session_id)
     if revoked:
         raise UnauthorizedException("Session was signed out. Please log in again.")
-    return user, existing_session, row
+    return user, existing_session, row, actor_id
 
 
 def _use_route(request: Request, route: TenantRoute | None) -> None:
@@ -174,8 +209,11 @@ async def get_current_user(
         raise UnauthorizedException("No authentication token provided.")
 
     token = authorization.removeprefix("Bearer ").strip()
-    user, existing_session, row = await _load_identity(db, token)
+    user, existing_session, row, actor_id = await _load_identity(db, token)
     request.state.session_id = existing_session.id if existing_session else None
+    request.state.actor_id = actor_id
+    if actor_id:
+        _block_account_changes(request)
 
     # Record or touch real active user session
     try:

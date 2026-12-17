@@ -8,7 +8,7 @@ const AnalystChartsShell = dynamic(() => import('@/components/organisms/AnalystC
 
 export default function AnalystChartsPage() {
   return (
-    <div className="flex flex-col h-[calc(100vh-64px)] w-full bg-slate-50 dark:bg-slate-950 overflow-hidden">
+    <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-slate-950 overflow-hidden">
       <AnalystChartsShell />
     </div>
   )

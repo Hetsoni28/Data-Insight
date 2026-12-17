@@ -1,9 +1,12 @@
+"use client"
+
 import { useRouter, usePathname } from "next/navigation"
-import { Search, Bell, Upload, Loader2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { useWorkspaceStore } from "@/store/workspaceStore"
+import { Loader2, Search, Upload } from "lucide-react"
 import { toast } from "sonner"
-import { ThemeToggle } from "@/components/molecules/ThemeToggle"
+import { Button } from "@/components/ui/button"
+import { NotificationsMenu } from "@/components/molecules/NotificationsMenu"
+import { ThemeMenu } from "@/components/molecules/ThemeMenu"
+import { useWorkspaceStore } from "@/store/workspaceStore"
 
 interface NavbarActionsProps {
   onSearchClick: () => void
@@ -15,62 +18,64 @@ export function NavbarActions({ onSearchClick, onUploadClick, showUploadButton =
   const router = useRouter()
   const pathname = usePathname()
   const { activeWs, loadingWs } = useWorkspaceStore()
-  
+
   const roleMatch = pathname?.match(/^\/(owner|organization-admin|manager|analyst|viewer)/)
-  const basePath = roleMatch ? roleMatch[0] : '/analyst'
+  const basePath = roleMatch ? roleMatch[0] : "/analyst"
+  const isOwner = basePath === "/owner"
 
   const handleUploadClick = () => {
     if (loadingWs) {
       toast.info("Loading workspace, please try again in a moment.")
       return
     }
-    if (!activeWs) {
+    // The platform owner uploads without a workspace of their own
+    if (!activeWs && !isOwner) {
       toast.error("No workspace found. Redirecting to setup...")
       router.push("/onboarding")
       return
     }
-    if (onUploadClick) {
-      onUploadClick()
-    } else {
-      router.push(`${basePath}/dashboard/datasets`)
-    }
+    if (onUploadClick) onUploadClick()
+    else router.push(`${basePath}/dashboard/upload-dataset`)
   }
 
   return (
-    <div className="flex items-center gap-4">
-      {/* Command Palette Search Trigger */}
-      <button onClick={onSearchClick} className="relative hidden md:flex items-center w-64 h-9 pl-3 pr-2 bg-slate-100/50 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 border border-slate-200/60 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20 rounded-xl transition-all group">
-        <Search className="h-4 w-4 text-slate-400 group-hover:text-slate-500 dark:group-hover:text-slate-300 transition-colors mr-2" />
-        <span className="text-[13px] text-slate-400 group-hover:text-slate-500 dark:group-hover:text-slate-300 font-medium">Search...</span>
-        <div className="ml-auto flex items-center gap-1">
-          <kbd className="px-1.5 py-0.5 bg-white dark:bg-white/10 border border-slate-200 dark:border-white/20 rounded text-[10px] font-mono text-slate-500 dark:text-slate-400 shadow-sm">⌘</kbd>
-          <kbd className="px-1.5 py-0.5 bg-white dark:bg-white/10 border border-slate-200 dark:border-white/20 rounded text-[10px] font-mono text-slate-500 dark:text-slate-400 shadow-sm">K</kbd>
-        </div>
+    <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+      {/* Search: a field on larger screens, an icon on phones */}
+      <button
+        type="button"
+        onClick={onSearchClick}
+        className="hidden h-9 w-60 items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 text-left text-[13px] text-slate-500 transition-colors hover:border-slate-300 hover:bg-white focus-visible:ring-2 focus-visible:ring-emerald-500/40 outline-none lg:flex dark:border-white/10 dark:bg-white/5 dark:text-slate-400 dark:hover:border-white/20"
+      >
+        <Search className="h-4 w-4 shrink-0" />
+        <span className="flex-1">Search…</span>
+        <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-sans text-[10.5px] font-medium text-slate-500 dark:border-white/15 dark:bg-white/10 dark:text-slate-400">
+          Ctrl K
+        </kbd>
+      </button>
+      <button
+        type="button"
+        onClick={onSearchClick}
+        aria-label="Search"
+        className="rounded-md p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:hidden dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+      >
+        <Search className="h-[18px] w-[18px]" />
       </button>
 
-      {/* Theme Toggle */}
-      <ThemeToggle />
+      <ThemeMenu />
+      <NotificationsMenu allHref={isOwner ? "/owner/dashboard/notifications" : undefined} />
 
-      {/* Notifications */}
-      <button suppressHydrationWarning onClick={() => router.push(`${basePath}/dashboard/notifications`)} className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 border border-transparent hover:border-slate-200 dark:hover:border-white/20 text-slate-400 dark:text-slate-300 hover:text-slate-600 dark:hover:text-white transition-all relative group">
-        <Bell className="h-4 w-4 group-hover:animate-pulse" />
-        <span className="absolute top-2 right-2 w-1.5 h-1.5 bg-rose-500 rounded-full ring-2 ring-white dark:ring-background" />
-      </button>
-
-      {/* Quick Create / Upload */}
       {showUploadButton && (
-        <div className="relative group">
-          <div className="absolute -inset-0.5 bg-gradient-to-r from-emerald-400 to-emerald-600 rounded-xl blur opacity-20 group-hover:opacity-40 transition duration-500" />
+        <>
+          <span className="mx-1 hidden h-5 w-px bg-slate-200 sm:block dark:bg-white/10" aria-hidden />
           <Button
-            suppressHydrationWarning
             onClick={handleUploadClick}
             disabled={loadingWs}
-            className="relative h-9 px-4 bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm border-t border-emerald-400 rounded-xl font-medium text-[13px] gap-2 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+            className="h-9 gap-2 rounded-md bg-emerald-600 px-3 text-[13px] font-medium text-white shadow-sm hover:bg-emerald-700 sm:px-3.5"
           >
-            {loadingWs ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-            Upload Dataset
+            {loadingWs ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+            <span className="hidden sm:inline">Upload dataset</span>
           </Button>
-        </div>
+        </>
       )}
     </div>
   )

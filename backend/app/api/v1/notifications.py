@@ -15,7 +15,7 @@ class NotificationPreferences(BaseModel):
 
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import desc, func, or_, select, update
+from sqlalchemy import and_, desc, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db
@@ -28,6 +28,33 @@ from app.schemas.notification import (
 )
 
 router = APIRouter()
+
+
+def _is_owner(user: User) -> bool:
+    return bool(
+        getattr(user, "is_owner", False)
+        or getattr(user, "is_superuser", False)
+        or getattr(user, "role", "") == "owner"
+    )
+
+
+def _visible_to(user: User):
+    """Members see their own notifications and their organization's announcements
+    (no user), never a colleague's. The platform owner sees all of them."""
+    if _is_owner(user):
+        return None
+    if user.tenant_id:
+        return or_(
+            Notification.user_id == user.id,
+            and_(Notification.tenant_id == user.tenant_id, Notification.user_id.is_(None)),
+        )
+    return Notification.user_id == user.id
+
+
+def _may_change(user: User, notification: Notification) -> bool:
+    if _is_owner(user) or notification.user_id == user.id:
+        return True
+    return notification.user_id is None and notification.tenant_id == user.tenant_id
 
 
 @router.get("", response_model=list[NotificationResponse])
@@ -47,31 +74,9 @@ async def list_notifications(
     # Build query — owner/superuser sees everything platform-wide
     conditions = []
 
-    is_owner = (
-        getattr(current_user, "is_owner", False)
-        or getattr(current_user, "is_superuser", False)
-        or getattr(current_user, "role", "") == "owner"
-    )
-
-    if is_owner:
-        # Owner sees: their own, any tenant's, AND platform-wide (tenant_id=None, user_id=None)
-        conditions.append(
-            or_(
-                Notification.user_id == current_user.id,
-                Notification.tenant_id is not None,
-                Notification.tenant_id is None,
-            ),
-        )
-    elif current_user.tenant_id:
-        # Org users see their own + their tenant-wide notifications
-        conditions.append(
-            or_(
-                Notification.user_id == current_user.id,
-                Notification.tenant_id == current_user.tenant_id,
-            ),
-        )
-    else:
-        conditions.append(Notification.user_id == current_user.id)
+    visible = _visible_to(current_user)
+    if visible is not None:
+        conditions.append(visible)
 
     stmt = select(Notification).where(*conditions)
 
@@ -106,29 +111,9 @@ async def get_notification_stats(
     """Get aggregated statistics for notifications."""
     conditions = []
 
-    is_owner = (
-        getattr(current_user, "is_owner", False)
-        or getattr(current_user, "is_superuser", False)
-        or getattr(current_user, "role", "") == "owner"
-    )
-
-    if is_owner:
-        conditions.append(
-            or_(
-                Notification.user_id == current_user.id,
-                Notification.tenant_id is not None,
-                Notification.tenant_id is None,
-            ),
-        )
-    elif current_user.tenant_id:
-        conditions.append(
-            or_(
-                Notification.user_id == current_user.id,
-                Notification.tenant_id == current_user.tenant_id,
-            ),
-        )
-    else:
-        conditions.append(Notification.user_id == current_user.id)
+    visible = _visible_to(current_user)
+    if visible is not None:
+        conditions.append(visible)
 
     # We only care about unarchived for most stats
     base_where = *conditions, Notification.is_archived == False
@@ -242,11 +227,7 @@ async def update_notification(
     if not notification:
         raise HTTPException(status_code=404, detail="Notification not found")
 
-    # Simple auth check
-    if (
-        notification.user_id != current_user.id
-        and notification.tenant_id != current_user.tenant_id
-    ):
+    if not _may_change(current_user, notification):
         raise HTTPException(status_code=403, detail="Not authorized")
 
     update_dict = update_data.model_dump(exclude_unset=True)
@@ -270,16 +251,16 @@ async def bulk_action_notifications(
     current_user: User = Depends(get_current_user),
 ):
     """Perform bulk actions on notifications."""
-    conditions = []
+    # Only your own notifications and your organization's announcements
     if current_user.tenant_id:
-        conditions.append(
+        conditions = [
             or_(
                 Notification.user_id == current_user.id,
-                Notification.tenant_id == current_user.tenant_id,
+                and_(Notification.tenant_id == current_user.tenant_id, Notification.user_id.is_(None)),
             ),
-        )
+        ]
     else:
-        conditions.append(Notification.user_id == current_user.id)
+        conditions = [Notification.user_id == current_user.id]
 
     if action == "mark_read":
         stmt = (
