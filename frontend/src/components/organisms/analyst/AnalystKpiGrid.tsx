@@ -64,8 +64,8 @@ export function AnalystKpiGrid({ kpis, isLoading }: AnalystKpiGridProps) {
         : '0 MB',
       subText: 'Across authorized datasets',
       icon: Activity,
-      gradient: 'from-purple-500 to-indigo-600',
-      shadow: 'shadow-purple-500/20',
+      gradient: 'from-emerald-500 to-emerald-600',
+      shadow: 'shadow-emerald-500/20',
     },
     {
       title: 'Data Quality',

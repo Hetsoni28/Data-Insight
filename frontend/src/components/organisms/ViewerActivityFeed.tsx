@@ -3,8 +3,13 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import {
-  Activity, FileText, LayoutDashboard, Download, Bookmark,
-  Brain, Eye, ChevronRight, Clock
+  Activity,
+  LayoutDashboard,
+  Download,
+  Bookmark,
+  Brain,
+  Eye,
+  Clock,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -26,12 +31,12 @@ interface ViewerActivityFeedProps {
 }
 
 const ACTION_META: Record<string, { icon: React.ReactNode; label: string; color: string }> = {
-  "report.view":        { icon: <Eye className="w-4 h-4" />,       label: "Viewed Report",        color: "text-blue-500 bg-blue-50 dark:bg-blue-500/10" },
-  "report.download":    { icon: <Download className="w-4 h-4" />,    label: "Downloaded Report",    color: "text-violet-500 bg-violet-50 dark:bg-violet-500/10" },
+  "report.view":        { icon: <Eye className="w-4 h-4" />,       label: "Viewed Report",        color: "text-teal-500 bg-teal-50 dark:bg-teal-500/10" },
+  "report.download":    { icon: <Download className="w-4 h-4" />,    label: "Downloaded Report",    color: "text-emerald-500 bg-emerald-50 dark:bg-emerald-500/10" },
   "report.bookmark":    { icon: <Bookmark className="w-4 h-4" />,    label: "Bookmarked Report",    color: "text-amber-500 bg-amber-50 dark:bg-amber-500/10" },
   "report.unbookmark":  { icon: <Bookmark className="w-4 h-4" />,    label: "Removed Bookmark",     color: "text-slate-400 bg-slate-50 dark:bg-white/5" },
-  "ai.chat":            { icon: <Brain className="w-4 h-4" />,       label: "AI Conversation",      color: "text-purple-500 bg-purple-50 dark:bg-purple-500/10" },
-  "dataset.view":       { icon: <Activity className="w-4 h-4" />,    label: "Viewed Dataset",       color: "text-cyan-500 bg-cyan-50 dark:bg-cyan-500/10" },
+  "ai.chat":            { icon: <Brain className="w-4 h-4" />,       label: "AI Conversation",      color: "text-emerald-500 bg-emerald-50 dark:bg-emerald-500/10" },
+  "dataset.view":       { icon: <Activity className="w-4 h-4" />,    label: "Viewed Dataset",       color: "text-teal-500 bg-teal-50 dark:bg-teal-500/10" },
   "viewer.dashboard.view": { icon: <LayoutDashboard className="w-4 h-4" />, label: "Dashboard Visit",  color: "text-emerald-500 bg-emerald-50 dark:bg-emerald-500/10" },
 };
 

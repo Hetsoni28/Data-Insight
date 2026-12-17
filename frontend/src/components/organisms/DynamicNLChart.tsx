@@ -1,12 +1,13 @@
 "use client"
 
 import { ResponsiveContainer, BarChart, Bar, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts"
+import { BRAND_CHART_COLORS } from "@/lib/chartColors"
 
 interface DynamicNLChartProps {
   data: any
 }
 
-const COLORS = ["#10b981", "#3b82f6", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4"]
+const COLORS = BRAND_CHART_COLORS
 
 export function DynamicNLChart({ data }: DynamicNLChartProps) {
   if (!data || data.type === "empty") {
@@ -52,7 +53,7 @@ export function DynamicNLChart({ data }: DynamicNLChartProps) {
             <XAxis dataKey={x_key} stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
             <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
             <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-            <Area type="monotone" dataKey={y_key} stroke="#3b82f6" fill="#3b82f6" fillOpacity={0.3} />
+            <Area type="monotone" dataKey={y_key} stroke="#14b8a6" fill="#14b8a6" fillOpacity={0.3} />
           </AreaChart>
         )
       case "pie":
@@ -74,7 +75,7 @@ export function DynamicNLChart({ data }: DynamicNLChartProps) {
             <XAxis dataKey={x_key} stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
             <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
             <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} cursor={{ fill: 'rgba(0,0,0,0.05)' }} />
-            <Bar dataKey={y_key} fill="#8b5cf6" radius={[4, 4, 0, 0]} />
+            <Bar dataKey={y_key} fill="#34d399" radius={[4, 4, 0, 0]} />
           </BarChart>
         )
     }

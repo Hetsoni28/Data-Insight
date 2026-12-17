@@ -37,9 +37,9 @@ export function PaymentHistoryTable({
       case "payment_succeeded":
         return <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold">Payment Settled</Badge>
       case "checkout_started":
-        return <Badge className="bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-bold">Checkout</Badge>
+        return <Badge className="bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20 font-bold">Checkout</Badge>
       case "resource_request_submitted":
-        return <Badge className="bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 font-bold">Capacity Request</Badge>
+        return <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold">Capacity Request</Badge>
       case "portal_opened":
         return <Badge variant="secondary" className="font-bold">Portal Access</Badge>
       default:

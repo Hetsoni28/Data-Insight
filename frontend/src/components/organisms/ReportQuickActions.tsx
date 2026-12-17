@@ -29,17 +29,17 @@ export function ReportQuickActions({ onAction }: ReportQuickActionsProps) {
       id: "dashboard",
       title: "BI Dashboard",
       desc: "Visual charts & graphs",
-      icon: <Database className="w-5 h-5 text-indigo-600 dark:text-indigo-400 group-hover:text-indigo-700 dark:group-hover:text-indigo-300 transition-colors" />,
-      bg: "bg-indigo-50 dark:bg-indigo-500/10",
-      border: "hover:border-indigo-500/50 dark:hover:border-indigo-500/50 hover:shadow-indigo-500/10"
+      icon: <Database className="w-5 h-5 text-emerald-600 dark:text-emerald-400 group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors" />,
+      bg: "bg-emerald-50 dark:bg-emerald-500/10",
+      border: "hover:border-emerald-500/50 dark:hover:border-emerald-500/50 hover:shadow-emerald-500/10"
     },
     {
       id: "forecast",
       title: "Trend Forecast",
       desc: "Predictive modeling",
-      icon: <TrendingUp className="w-5 h-5 text-blue-600 dark:text-blue-400 group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors" />,
-      bg: "bg-blue-50 dark:bg-blue-500/10",
-      border: "hover:border-blue-500/50 dark:hover:border-blue-500/50 hover:shadow-blue-500/10"
+      icon: <TrendingUp className="w-5 h-5 text-teal-600 dark:text-teal-400 group-hover:text-teal-700 dark:group-hover:text-teal-300 transition-colors" />,
+      bg: "bg-teal-50 dark:bg-teal-500/10",
+      border: "hover:border-teal-500/50 dark:hover:border-teal-500/50 hover:shadow-teal-500/10"
     },
     {
       id: "schedule",

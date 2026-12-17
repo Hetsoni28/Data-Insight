@@ -8,8 +8,14 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
-  Building2, Calendar, CreditCard, Shield, HardDrive,
-  Users, Zap, Database, ExternalLink
+  Building2,
+  Calendar,
+  CreditCard,
+  HardDrive,
+  Users,
+  Zap,
+  Database,
+  ExternalLink,
 } from "lucide-react"
 import { toast } from "sonner"
 import api from "@/lib/api"
@@ -135,13 +141,13 @@ export function SubscriptionDetailsDrawer({ isOpen, onClose, tenant }: { isOpen:
               </div>
 
               <div className="p-4 rounded-xl border border-slate-100 dark:border-white/10 bg-white dark:bg-white/5">
-                <HardDrive className="w-5 h-5 text-sky-500 mb-2" />
+                <HardDrive className="w-5 h-5 text-teal-500 mb-2" />
                 <div className="text-2xl font-bold text-slate-900 dark:text-white">
                   {storagUsedGb.toFixed(2)}<span className="text-sm font-normal text-slate-500"> / {storageLimitGb} GB</span>
                 </div>
                 <div className="text-xs text-slate-500 font-medium mt-1">Storage Used</div>
                 <div className="w-full bg-slate-100 dark:bg-white/10 rounded-full h-1.5 mt-3">
-                  <div className="bg-sky-500 h-1.5 rounded-full transition-all" style={{ width: `${storagePercent}%` }} />
+                  <div className="bg-teal-500 h-1.5 rounded-full transition-all" style={{ width: `${storagePercent}%` }} />
                 </div>
               </div>
 

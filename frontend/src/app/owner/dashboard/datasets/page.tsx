@@ -100,10 +100,10 @@ export default function OwnerDatasetsPage() {
   const highQuality = datasets.filter((d) => (d.data_quality_score || 0) >= 80).length;
 
   const statCards = [
-    { label: "Total Datasets", value: datasets.length, icon: Database, color: "emerald", bg: "from-emerald-500/10 to-teal-500/10", border: "border-emerald-500/20" },
-    { label: "Total Rows", value: totalRows.toLocaleString(), icon: FileSpreadsheet, color: "sky", bg: "from-sky-500/10 to-blue-500/10", border: "border-sky-500/20" },
-    { label: "Avg. Quality", value: `${avgQuality}%`, icon: ShieldCheck, color: "violet", bg: "from-violet-500/10 to-purple-500/10", border: "border-violet-500/20" },
-    { label: "High Quality", value: highQuality, icon: BarChart2, color: "amber", bg: "from-amber-500/10 to-orange-500/10", border: "border-amber-500/20" },
+    { label: "Total Datasets", value: datasets.length, icon: Database, tint: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400", bg: "from-emerald-500/10 to-teal-500/10", border: "border-emerald-500/20" },
+    { label: "Total Rows", value: totalRows.toLocaleString(), icon: FileSpreadsheet, tint: "bg-teal-500/10 text-teal-600 dark:text-teal-400", bg: "from-teal-500/10 to-emerald-500/5", border: "border-teal-500/20" },
+    { label: "Avg. Quality", value: `${avgQuality}%`, icon: ShieldCheck, tint: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400", bg: "from-emerald-500/10 to-teal-500/5", border: "border-emerald-500/20" },
+    { label: "High Quality", value: highQuality, icon: BarChart2, tint: "bg-amber-500/10 text-amber-600 dark:text-amber-400", bg: "from-amber-500/10 to-orange-500/10", border: "border-amber-500/20" },
   ];
 
   return (
@@ -157,7 +157,7 @@ export default function OwnerDatasetsPage() {
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 {card.label}
               </span>
-              <div className={`p-2 rounded-xl bg-${card.color}-500/10 text-${card.color}-600 dark:text-${card.color}-400`}>
+              <div className={`p-2 rounded-xl ${card.tint}`}>
                 <card.icon className="w-4 h-4" />
               </div>
             </div>
@@ -313,7 +313,7 @@ export default function OwnerDatasetsPage() {
                         {/* Status */}
                         <td className="px-4 py-4">
                           {isProcessing ? (
-                            <Badge className="gap-1.5 font-semibold bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400 border border-sky-200 dark:border-sky-500/20">
+                            <Badge className="gap-1.5 font-semibold bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-400 border border-teal-200 dark:border-teal-500/20">
                               <Loader2 className="w-3 h-3 animate-spin" /> Processing
                             </Badge>
                           ) : quality >= 80 ? (
@@ -364,16 +364,16 @@ export default function OwnerDatasetsPage() {
                         {/* Actions */}
                         <td className="pr-6 py-4 text-right">
                           <div className="flex items-center justify-end gap-2">
-                            <Link href={`/owner/dashboard/datasets/${ds.id}`}>
-                              <Button
+                            <Button asChild
                                 size="sm"
                                 className="h-9 px-4 gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold shadow-sm shadow-emerald-500/20 hover:shadow-md transition-all hover:scale-105 active:scale-95"
                               >
+                              <Link href={`/owner/dashboard/datasets/${ds.id}`}>
                                 <Eye className="w-3.5 h-3.5" />
                                 Manage
                                 <ChevronRight className="w-3.5 h-3.5" />
-                              </Button>
-                            </Link>
+                              </Link>
+                            </Button>
 
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>

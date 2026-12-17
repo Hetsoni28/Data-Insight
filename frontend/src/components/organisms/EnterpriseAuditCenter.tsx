@@ -61,12 +61,12 @@ export function EnterpriseAuditCenter({ events, timeline, overview, isLoading, s
                                 type="text" 
                                 placeholder="Search action, IP, ID..." 
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full pl-9 pr-4 py-2 bg-white dark:bg-white/5 border border-slate-200/60 dark:border-white/10 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500 text-slate-900 dark:text-white placeholder:text-slate-400" 
+                                className="w-full pl-9 pr-4 py-2 bg-white dark:bg-white/5 border border-slate-200/60 dark:border-white/10 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 text-slate-900 dark:text-white placeholder:text-slate-400" 
                             />
                         </div>
                         <select 
                             onChange={(e) => setFilterModule(e.target.value)}
-                            className="bg-white dark:bg-card border border-slate-200/60 dark:border-white/10 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-cyan-500 text-slate-700 dark:text-slate-300"
+                            className="bg-white dark:bg-card border border-slate-200/60 dark:border-white/10 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500 text-slate-700 dark:text-slate-300"
                         >
                             <option value="all">All Modules</option>
                             <option value="authentication">Authentication</option>
@@ -78,7 +78,7 @@ export function EnterpriseAuditCenter({ events, timeline, overview, isLoading, s
                         </select>
                         <select 
                             onChange={(e) => setFilterSeverity(e.target.value)}
-                            className="bg-white dark:bg-card border border-slate-200/60 dark:border-white/10 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-cyan-500 text-slate-700 dark:text-slate-300"
+                            className="bg-white dark:bg-card border border-slate-200/60 dark:border-white/10 text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500 text-slate-700 dark:text-slate-300"
                         >
                             <option value="all">All Severities</option>
                             <option value="info">Info</option>
@@ -181,7 +181,7 @@ function AuditDataGrid({ events, isLoading }: { events?: AuditEvent[], isLoading
                             </td>
                             <td className="p-4">
                                 <div className="flex items-center gap-2">
-                                    {e.status === 'success' ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <AlertTriangle className="w-4 h-4 text-red-500" />}
+                                    {e.status === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <AlertTriangle className="w-4 h-4 text-red-500" />}
                                     <span className="font-mono text-slate-900 dark:text-slate-100">{e.action}</span>
                                 </div>
                             </td>
@@ -206,9 +206,7 @@ function AuditDataGrid({ events, isLoading }: { events?: AuditEvent[], isLoading
                                 {e.correlation_id ? e.correlation_id.substring(0, 8) + '...' : '-'}
                             </td>
                             <td className="p-4 text-right">
-                                <button className="text-slate-400 group-hover:text-cyan-500 transition-colors">
-                                    <ChevronRight className={`w-5 h-5 inline-block transition-transform ${selectedEvent === e.id ? 'rotate-90' : ''}`} />
-                                </button>
+                                <ChevronRight aria-hidden className={`w-5 h-5 inline-block text-slate-400 group-hover:text-emerald-500 transition-all ${selectedEvent === e.id ? 'rotate-90' : ''}`} />
                             </td>
                         </tr>
                         {selectedEvent === e.id && (
@@ -254,11 +252,11 @@ function AuditTimelineView({ timeline, isLoading }: { timeline?: AuditTimelineEv
     return (
         <div className="flex flex-col h-full justify-between p-8">
             <div className="max-w-3xl mx-auto border-l-2 border-slate-200/60 dark:border-white/10 ml-4 md:ml-auto mb-6 w-full">
-                {paginatedTimeline.map((t, idx) => (
+                {paginatedTimeline.map((t) => (
                     <div key={t.id} className="relative pl-8 pb-8">
                         {/* Timeline Node */}
                         <div className={`absolute -left-[11px] top-1 h-5 w-5 rounded-full border-4 border-white dark:border-[#0B0F17] 
-                            ${t.severity === 'critical' ? 'bg-red-500' : t.severity === 'warning' ? 'bg-orange-500' : 'bg-cyan-500'}
+                            ${t.severity === 'critical' ? 'bg-red-500' : t.severity === 'warning' ? 'bg-orange-500' : 'bg-teal-500'}
                         `} />
                         
                         <div className="bg-slate-50 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 rounded-xl p-4 shadow-sm hover:shadow-md transition-shadow">
@@ -278,7 +276,7 @@ function AuditTimelineView({ timeline, isLoading }: { timeline?: AuditTimelineEv
                                 </span>
                             </div>
                             <p className="text-sm text-slate-600 dark:text-slate-400">
-                                An event occurred requiring tracking. Status: <span className={t.status === 'success' ? 'text-green-500' : 'text-red-500'}>{t.status}</span>.
+                                An event occurred requiring tracking. Status: <span className={t.status === 'success' ? 'text-emerald-500' : 'text-red-500'}>{t.status}</span>.
                             </p>
                         </div>
                     </div>

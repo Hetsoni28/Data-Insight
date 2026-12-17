@@ -4,8 +4,9 @@ import { motion } from "framer-motion"
 import { BarChart3, PieChart } from "lucide-react"
 import { PieChart as RechartsPieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts"
 import { ChartTooltip } from "@/components/molecules/ChartTooltip"
+import { BRAND_CHART_COLORS } from "@/lib/chartColors"
 
-const COLORS = ['#10B981', '#3B82F6', '#F59E0B', '#8B5CF6', '#06B6D4', '#F43F5E']
+const COLORS = BRAND_CHART_COLORS
 
 export function TeamAnalytics({ members, departments }: { members: any[], departments: any[] }) {
   // Aggregate data for roles
@@ -49,7 +50,7 @@ export function TeamAnalytics({ members, departments }: { members: any[], depart
           className="bg-white/70 dark:bg-slate-900/60 backdrop-blur-xl border border-slate-200/80 dark:border-white/10 rounded-2xl p-6 shadow-sm flex flex-col justify-between"
         >
           <div className="flex items-center gap-2 mb-6">
-            <div className="p-2 rounded-xl bg-violet-50 dark:bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-100 dark:border-violet-500/20">
+            <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-500/20">
               <PieChart className="w-4 h-4" />
             </div>
             <h4 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">

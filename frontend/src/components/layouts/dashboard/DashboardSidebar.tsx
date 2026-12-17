@@ -4,7 +4,7 @@ import type { User as UserType } from "@/types"
 import { SidebarNav } from "@/components/molecules/SidebarNav"
 import { WorkspacePicker } from "@/components/molecules/WorkspacePicker"
 import { SidebarUserMenu } from "@/components/molecules/SidebarUserMenu"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react"
 
 export interface NavItem { icon: React.ElementType; label: string; href: string }
@@ -21,6 +21,15 @@ interface DashboardSidebarProps {
 
 export default function Sidebar({ user, workspaces = [], activeWs = null, loadingWs = false, navGroups = [], handleLogout }: DashboardSidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false)
+
+  // On phones and small tablets the menu starts as icons only, so pages keep their room
+  useEffect(() => {
+    const small = window.matchMedia("(max-width: 767px)")
+    const apply = () => { if (small.matches) setIsCollapsed(true) }
+    apply()
+    small.addEventListener("change", apply)
+    return () => small.removeEventListener("change", apply)
+  }, [])
 
   return (
     <aside 

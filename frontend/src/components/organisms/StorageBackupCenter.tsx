@@ -35,7 +35,7 @@ const STATUS = {
   completed: { icon: ShieldCheck, iconClass: "text-emerald-500", badge: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400" },
   failed: { icon: AlertCircle, iconClass: "text-red-500", badge: "bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-400" },
   in_progress: { icon: PlayCircle, iconClass: "text-emerald-500 animate-pulse", badge: "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400" },
-  restoring: { icon: RotateCcw, iconClass: "text-sky-500 animate-pulse", badge: "bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-400" },
+  restoring: { icon: RotateCcw, iconClass: "text-teal-500 animate-pulse", badge: "bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-400" },
 }
 const WAITING = { icon: Clock, iconClass: "text-amber-500", badge: "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-400" }
 
@@ -159,7 +159,7 @@ export function StorageBackupCenter({ backups = [], retentionDays }: StorageBack
                 </p>
               )}
               {backup.details?.last_restored_at && (
-                <p className="text-xs text-sky-600 dark:text-sky-400">
+                <p className="text-xs text-teal-600 dark:text-teal-400">
                   Restored on {new Date(backup.details.last_restored_at).toLocaleString()}
                 </p>
               )}

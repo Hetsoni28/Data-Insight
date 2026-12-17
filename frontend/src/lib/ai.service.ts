@@ -27,31 +27,27 @@ export interface ChatSessionItem {
   };
 }
 
-/** The typed artifact payload returned by the visual SQL agent. */
+/** A key figure in an answer, already formatted by the server. */
+export interface KpiMetric {
+  label: string;
+  value: string | number;
+  raw_value?: number;
+  subtitle?: string;
+}
+
+/** The chart or key figures that come with an answer (app/services/ai/visual_sql_agent.py). */
 export interface ArtifactData {
   type: "chart" | "kpi" | "summary";
-  chart_config?: ChartConfig;
-  kpi_data?: KpiData;
-  metadata?: Record<string, unknown>;
-}
-
-/** Recharts-compatible chart config returned inside an artifact. */
-export interface ChartConfig {
-  chart_type: "bar" | "line" | "area" | "pie" | "scatter";
   title?: string;
+  chart_type?: "bar" | "line" | "area" | "pie" | "scatter";
   x_key?: string;
-  y_keys?: string[];
-  data: Record<string, unknown>[];
-  colors?: string[];
-}
-
-/** KPI card data returned inside an artifact. */
-export interface KpiData {
-  label: string;
-  value: number | string;
-  unit?: string;
-  change?: number;
-  trend?: "up" | "down" | "flat";
+  y_key?: string;
+  data?: Record<string, unknown>[];
+  columns?: string[];
+  total_rows?: number;
+  kpi_metrics?: KpiMetric[];
+  /** The query that calculated the answer */
+  sql?: string;
 }
 
 export interface ChatMessageItem {

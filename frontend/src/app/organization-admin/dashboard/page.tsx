@@ -1,6 +1,6 @@
 "use client"
 import dynamic from "next/dynamic"
-import { useEffect } from "react"
+
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "@/hooks/useAuth"
 import api from "@/lib/api"
@@ -80,7 +80,7 @@ export default function OrganizationAdminDashboard() {
       <div className="absolute top-0 left-0 w-full h-[500px] overflow-hidden pointer-events-none -z-10">
         <div className="absolute -top-32 left-1/4 w-[500px] h-[500px] bg-emerald-500/10 dark:bg-emerald-500/15 rounded-full blur-[120px] opacity-60" />
         <div className="absolute top-48 right-10 w-[400px] h-[400px] bg-teal-500/10 dark:bg-teal-500/10 rounded-full blur-[100px] opacity-50" />
-        <div className="absolute top-96 left-10 w-[350px] h-[350px] bg-violet-500/5 dark:bg-violet-500/10 rounded-full blur-[100px] opacity-40" />
+        <div className="absolute top-96 left-10 w-[350px] h-[350px] bg-emerald-500/5 dark:bg-emerald-500/10 rounded-full blur-[100px] opacity-40" />
       </div>
 
       <motion.div 

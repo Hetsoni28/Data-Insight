@@ -69,7 +69,7 @@ export function TopOrganizationsTable() {
                   </td>
                   <td className="px-6 py-4">
                     <Badge variant="outline" className={`
-                      ${org.plan.toLowerCase() === 'enterprise' ? 'border-purple-200 text-purple-700 bg-purple-50 dark:border-purple-500/20 dark:text-purple-400 dark:bg-purple-500/10' : ''}
+                      ${org.plan.toLowerCase() === 'enterprise' ? 'border-emerald-200 text-emerald-700 bg-emerald-50 dark:border-emerald-500/20 dark:text-emerald-400 dark:bg-emerald-500/10' : ''}
                       ${org.plan.toLowerCase() === 'professional' || org.plan.toLowerCase() === 'pro' ? 'border-emerald-200 text-emerald-700 bg-emerald-50 dark:border-emerald-500/20 dark:text-emerald-400 dark:bg-emerald-500/10' : ''}
                       ${org.plan.toLowerCase() === 'starter' || org.plan.toLowerCase() === 'free' ? 'border-slate-200 text-slate-700 bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:bg-white/5' : ''}
                     `}>

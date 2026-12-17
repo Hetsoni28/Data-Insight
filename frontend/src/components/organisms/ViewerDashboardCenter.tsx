@@ -3,19 +3,34 @@
 import { useState, useMemo } from "react";
 import { motion } from "framer-motion";
 import {
-  LayoutDashboard, Maximize2, Download, Filter,
-  TrendingUp, BarChart2, PieChart, Activity
+  LayoutDashboard,
+  Maximize2,
+  TrendingUp,
+  BarChart2,
+  PieChart,
+  Activity,
 } from "lucide-react";
 import {
-  BarChart, Bar, LineChart, Line, PieChart as RechartsPie, Pie, Cell,
-  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
+  BarChart,
+  Bar,
+  LineChart,
+  Line,
+  PieChart as RechartsPie,
+  Pie,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
 } from "recharts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import type { ViewerDashboard, DashboardChartWidget } from "@/lib/tenant-dashboard.service";
-import { cn } from "@/lib/utils";
 
-const CHART_COLORS = ["#10B981", "#059669", "#34D399", "#6EE7B7", "#A7F3D0", "#6366F1", "#8B5CF6", "#F59E0B"];
+import { BRAND_CHART_COLORS } from "@/lib/chartColors";
+
+const CHART_COLORS = BRAND_CHART_COLORS;
 
 function KpiWidget({ widget }: { widget: DashboardChartWidget }) {
   const metrics = widget.metrics || {};

@@ -49,7 +49,7 @@ export const ViewerAnalyticsAnomalies = React.memo(function ViewerAnalyticsAnoma
           {/* Animated Glow Backdrop */}
           <div className={`absolute -inset-0.5 rounded-3xl blur opacity-30 group-hover:opacity-60 transition duration-1000 group-hover:duration-200 ${
             anomaly.severity === 'high' ? 'bg-rose-400' : 
-            anomaly.severity === 'medium' ? 'bg-amber-400' : 'bg-blue-400'
+            anomaly.severity === 'medium' ? 'bg-amber-400' : 'bg-teal-400'
           }`} />
 
           <div className="relative bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-3xl p-5 shadow-xl">
@@ -57,12 +57,12 @@ export const ViewerAnalyticsAnomalies = React.memo(function ViewerAnalyticsAnoma
               <div className="relative shrink-0">
                 <div className={`absolute inset-0 rounded-full animate-ping opacity-20 ${
                   anomaly.severity === 'high' ? 'bg-rose-500' : 
-                  anomaly.severity === 'medium' ? 'bg-amber-500' : 'bg-blue-500'
+                  anomaly.severity === 'medium' ? 'bg-amber-500' : 'bg-teal-500'
                 }`} />
                 <div className={`relative p-3 rounded-2xl flex items-center justify-center ${
                   anomaly.severity === 'high' ? 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400' : 
                   anomaly.severity === 'medium' ? 'bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-400' : 
-                  'bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400'
+                  'bg-teal-100 text-teal-600 dark:bg-teal-500/20 dark:text-teal-400'
                 }`}>
                   <AlertTriangle className="w-6 h-6" />
                 </div>

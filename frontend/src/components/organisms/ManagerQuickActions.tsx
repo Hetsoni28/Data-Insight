@@ -10,10 +10,10 @@ export function ManagerQuickActions() {
       title: "Upload Dataset",
       description: "Add new data to your tenant",
       icon: Upload,
-      color: "text-blue-500",
-      bg: "bg-blue-500/10",
-      borderHover: "hover:border-blue-500/50",
-      glow: "group-hover:bg-blue-500/20",
+      color: "text-teal-500",
+      bg: "bg-teal-500/10",
+      borderHover: "hover:border-teal-500/50",
+      glow: "group-hover:bg-teal-500/20",
       action: () => router.push("/manager/dashboard/datasets")
     },
     {
@@ -30,10 +30,10 @@ export function ManagerQuickActions() {
       title: "AI Analysis",
       description: "Ask questions about your data",
       icon: Sparkles,
-      color: "text-purple-500",
-      bg: "bg-purple-500/10",
-      borderHover: "hover:border-purple-500/50",
-      glow: "group-hover:bg-purple-500/20",
+      color: "text-emerald-500",
+      bg: "bg-emerald-500/10",
+      borderHover: "hover:border-emerald-500/50",
+      glow: "group-hover:bg-emerald-500/20",
       action: () => router.push("/manager/dashboard/ai")
     },
     {

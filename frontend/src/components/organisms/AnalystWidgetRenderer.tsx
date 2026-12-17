@@ -11,6 +11,7 @@ import {
 import { Loader2, AlertCircle, X, Settings2, GripHorizontal, TrendingUp } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { BRAND_CHART_COLORS } from '@/lib/chartColors'
 
 interface AnalystWidgetRendererProps {
   widget: DashboardWidget
@@ -19,7 +20,7 @@ interface AnalystWidgetRendererProps {
   isSelected?: boolean
 }
 
-const COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#6366f1', '#ec4899', '#8b5cf6']
+const COLORS = BRAND_CHART_COLORS
 
 /** Smart number formatter — avoids floating-point ugliness */
 function formatNumber(value: number): string {
@@ -212,7 +213,7 @@ export function AnalystWidgetRenderer({ widget, isPreviewMode, onRemove, isSelec
                 tickFormatter={formatNumber}
                 width={60}
               />
-              <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(99,102,241,0.06)' }} />
+              <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(5, 150, 105,0.06)' }} />
               <Bar dataKey="value" fill={widget.config?.color || COLORS[0]} radius={[6, 6, 0, 0]} maxBarSize={56} />
             </BarChart>
           </ResponsiveContainer>

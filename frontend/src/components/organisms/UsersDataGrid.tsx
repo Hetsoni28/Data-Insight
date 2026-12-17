@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo } from "react"
 import { motion } from "framer-motion"
 import {
   User, Building2, MoreHorizontal, CheckCircle2, XCircle, Search, Filter,
-  Settings2, Power, Eye, Shield, Key, Clock, Check
+  Settings2, Power, Eye, Key, Clock, Check
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -88,15 +88,6 @@ export function UsersDataGrid() {
     onError: () => toast.error("Failed to update user status."),
   })
 
-  const impersonateMutation = useMutation({
-    mutationFn: async ({ tenantId, userId, reason }: { tenantId: string; userId: string; reason: string }) => {
-      const res = await api.post(`/admin/tenants/${tenantId}/impersonate/${userId}`, { reason })
-      return res.data
-    },
-    onSuccess: () => toast.success("Impersonation mode initiated. Redirecting..."),
-    onError: () => toast.error("Failed to impersonate user."),
-  })
-
   const resetPasswordMutation = useMutation({
     mutationFn: async (email: string) => {
       const res = await api.post("/auth/forgot-password", { email })
@@ -149,16 +140,6 @@ export function UsersDataGrid() {
 
   const handleViewDetails = (user: any) => { setSelectedUser(user); setIsSheetOpen(true) }
 
-  const handleImpersonate = (user: any) => {
-    if (!user.tenant_id || !user.id) { toast.error("User or Tenant ID missing."); return }
-    const reason = window.prompt(
-      `Please provide a reason for impersonating ${user.email} (e.g. ticket #, debugging, customer request):`
-    )
-    if (!reason?.trim()) { toast.info("Impersonation cancelled (reason is required for audit logs)."); return }
-    toast.info(`Initiating impersonation for ${user.email}...`)
-    impersonateMutation.mutate({ tenantId: user.tenant_id, userId: user.id, reason: reason.trim() })
-  }
-
   const handleResetPassword = (user: any) => {
     if (!user.email) return
     resetPasswordMutation.mutate(user.email)
@@ -202,7 +183,7 @@ export function UsersDataGrid() {
       case "manager":
         return <span className="px-2.5 py-1 rounded-md bg-teal-50 text-teal-700 border border-teal-200 dark:bg-teal-500/10 dark:text-teal-400 dark:border-teal-500/20 text-xs font-semibold uppercase tracking-wider">Manager</span>
       case "analyst":
-        return <span className="px-2.5 py-1 rounded-md bg-cyan-50 text-cyan-700 border border-cyan-200 dark:bg-cyan-500/10 dark:text-cyan-400 dark:border-cyan-500/20 text-xs font-semibold uppercase tracking-wider">Analyst</span>
+        return <span className="px-2.5 py-1 rounded-md bg-teal-50 text-teal-700 border border-teal-200 dark:bg-teal-500/10 dark:text-teal-400 dark:border-teal-500/20 text-xs font-semibold uppercase tracking-wider">Analyst</span>
       default:
         return <span className="px-2.5 py-1 rounded-md bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10 text-xs font-semibold uppercase tracking-wider">Viewer</span>
     }
@@ -432,9 +413,6 @@ export function UsersDataGrid() {
                           <DropdownMenuItem onClick={() => handleViewDetails(user)}>
                             <Eye className="h-4 w-4 mr-2.5 text-emerald-500" /> View Details
                           </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handleImpersonate(user)}>
-                            <Shield className="h-4 w-4 mr-2.5 text-violet-500" /> Impersonate User
-                          </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handleResetPassword(user)}>
                             <Key className="h-4 w-4 mr-2.5 text-amber-500" /> Reset Password
                           </DropdownMenuItem>
@@ -531,10 +509,6 @@ export function UsersDataGrid() {
 
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-3 uppercase tracking-wider">Security</h3>
-                  <Button variant="outline" onClick={() => handleImpersonate(selectedUser)} className="w-full justify-start h-10 mb-2">
-                    <Shield className="h-4 w-4 mr-2 text-emerald-600 dark:text-emerald-400" />
-                    Impersonate Session
-                  </Button>
                   <Button variant="outline" onClick={() => handleResetPassword(selectedUser)} className="w-full justify-start h-10 mb-2">
                     <Key className="h-4 w-4 mr-2 text-emerald-600 dark:text-emerald-400" />
                     Send Password Reset

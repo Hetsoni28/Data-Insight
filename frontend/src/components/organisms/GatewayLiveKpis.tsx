@@ -1,6 +1,7 @@
 "use client"
 import { motion } from "framer-motion"
 import { Activity, Clock, Server, AlertTriangle, Key, Layers, Globe } from "lucide-react"
+import { TINTS, type Tint } from "@/lib/tints"
 
 interface GatewayLiveKpisProps {
   overview: any;
@@ -35,7 +36,7 @@ export function GatewayLiveKpis({ overview }: GatewayLiveKpisProps) {
       trend: fmtPct(overview.today_requests_growth_pct),
       trendUp: (overview.today_requests_growth_pct ?? 0) >= 0,
       icon: Globe,
-      color: "blue"
+      color: "teal"
     },
     {
       title: "Avg Latency",
@@ -46,7 +47,7 @@ export function GatewayLiveKpis({ overview }: GatewayLiveKpisProps) {
         : "—",
       trendUp: (overview.latency_delta_ms ?? 0) <= 0,
       icon: Clock,
-      color: "indigo"
+      color: "slate"
     },
     {
       title: "API Availability",
@@ -74,7 +75,7 @@ export function GatewayLiveKpis({ overview }: GatewayLiveKpisProps) {
         : "—",
       trendUp: (overview.developer_apps_delta ?? 0) >= 0,
       icon: Layers,
-      color: "purple"
+      color: "teal"
     },
     {
       title: "Failed Requests",
@@ -82,7 +83,7 @@ export function GatewayLiveKpis({ overview }: GatewayLiveKpisProps) {
       trend: `${overview.error_rate.toFixed(2)}% rate`,
       trendUp: false,
       icon: AlertTriangle,
-      color: "red"
+      color: "rose"
     }
   ]
 
@@ -97,7 +98,7 @@ export function GatewayLiveKpis({ overview }: GatewayLiveKpisProps) {
           className="bg-white dark:bg-white/5 border border-slate-200/60 dark:border-white/10 rounded-none p-5 hover:border-emerald-500/30 transition-colors group relative overflow-hidden"
         >
           {/* subtle background glow on hover */}
-          <div className={`absolute -inset-1 bg-gradient-to-r from-${kpi.color}-500/0 to-${kpi.color}-500/0 group-hover:from-${kpi.color}-500/5 group-hover:to-transparent blur-xl transition-all duration-500`} />
+          <div className={`absolute -inset-1 bg-gradient-to-r from-transparent to-transparent ${TINTS[kpi.color as Tint].glow} group-hover:to-transparent blur-xl transition-all duration-500`} />
           
           <div className="flex items-start justify-between relative z-10">
             <div>
@@ -107,7 +108,7 @@ export function GatewayLiveKpis({ overview }: GatewayLiveKpisProps) {
                 {kpi.trend}
               </p>
             </div>
-            <div className={`w-10 h-10 rounded-xl bg-${kpi.color}-50 dark:bg-${kpi.color}-500/10 flex items-center justify-center text-${kpi.color}-600 dark:text-${kpi.color}-400`}>
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${TINTS[kpi.color as Tint].icon}`}>
               <kpi.icon className="w-5 h-5" />
             </div>
           </div>

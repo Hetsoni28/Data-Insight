@@ -1,20 +1,20 @@
 "use client"
 
-import React, { useMemo } from "react"
+import React from "react"
 import { useQuery } from "@tanstack/react-query"
-import { DatasetService } from "@/lib/dataset.service"
+
 import { DashboardQueryService } from "@/lib/services/dashboard-query.service"
 import { ChartBase } from "@/lib/services/chart.service"
 import { BarChart, Bar, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from "recharts"
-import { AlertCircle, Loader2, BarChart2 } from "lucide-react"
+import { AlertCircle, BarChart2 } from "lucide-react"
 import { useDebounce } from "use-debounce"
+import { BRAND_CHART_COLORS } from "@/lib/chartColors"
 
 interface AnalystChartPreviewProps {
   config: Partial<ChartBase>
 }
 
 // Emerald palette
-const COLORS = ['#10b981', '#34d399', '#059669', '#6ee7b7', '#047857', '#a7f3d0']
 
 export function AnalystChartPreview({ config }: AnalystChartPreviewProps) {
   // Debounce the entire config to prevent spamming queries
@@ -88,7 +88,7 @@ export function AnalystChartPreview({ config }: AnalystChartPreviewProps) {
   }, [chartData, metric])
 
   // Vibrant modern palette for charts
-  const COLORS = ['#10b981', '#0ea5e9', '#6366f1', '#8b5cf6', '#ec4899', '#f59e0b', '#14b8a6', '#3b82f6']
+  const COLORS = BRAND_CHART_COLORS
 
   // Smart Currency / Number Formatter
   const formatMetricValue = (val: any, metricName: string = '') => {

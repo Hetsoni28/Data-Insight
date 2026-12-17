@@ -58,19 +58,19 @@ export const ViewerAnalyticsForecast = React.memo(function ViewerAnalyticsForeca
             className="bg-white/70 dark:bg-slate-900/50 backdrop-blur-md border border-slate-200/80 dark:border-white/10 rounded-3xl p-6 shadow-sm relative overflow-hidden group"
           >
             {/* Animated AI Glow */}
-            <div className="absolute top-0 right-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-[100px] -translate-y-1/2 translate-x-1/4 pointer-events-none group-hover:bg-indigo-500/20 transition-colors duration-1000" />
+            <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-[100px] -translate-y-1/2 translate-x-1/4 pointer-events-none group-hover:bg-emerald-500/20 transition-colors duration-1000" />
             
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 relative z-10">
               <div className="flex items-start gap-4">
-                <div className="p-3 bg-indigo-50 dark:bg-indigo-500/10 rounded-2xl border border-indigo-100 dark:border-indigo-500/20 flex-shrink-0">
-                  <Zap className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
+                <div className="p-3 bg-emerald-50 dark:bg-emerald-500/10 rounded-2xl border border-emerald-100 dark:border-emerald-500/20 flex-shrink-0">
+                  <Zap className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
                 </div>
                 <div>
                   <h3 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">{forecast.title ?? forecast.metric}</h3>
-                  <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mt-0.5">Fit to past data: <span className="text-indigo-600 dark:text-indigo-400 font-bold">{forecast.model_accuracy == null ? "not enough data" : `${forecast.model_accuracy}%`}</span></p>
+                  <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mt-0.5">Fit to past data: <span className="text-emerald-600 dark:text-emerald-400 font-bold">{forecast.model_accuracy == null ? "not enough data" : `${forecast.model_accuracy}%`}</span></p>
                 </div>
               </div>
-              <div className="text-xs px-3 py-1.5 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 rounded-full border border-indigo-200 dark:border-indigo-500/20 font-bold tracking-wide uppercase shadow-sm">
+              <div className="text-xs px-3 py-1.5 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 rounded-full border border-emerald-200 dark:border-emerald-500/20 font-bold tracking-wide uppercase shadow-sm">
                 Linear trend
               </div>
             </div>
@@ -99,14 +99,14 @@ export const ViewerAnalyticsForecast = React.memo(function ViewerAnalyticsForeca
                   <Legend wrapperStyle={{ fontSize: '12px', fontWeight: 600, color: '#64748b', paddingTop: '15px' }} />
                   
                   {/* Confidence Interval Area */}
-                  <Area type="monotone" dataKey="upper" stroke="none" fill="rgba(99, 102, 241, 0.1)" />
+                  <Area type="monotone" dataKey="upper" stroke="none" fill="rgba(5, 150, 105, 0.1)" />
                   <Area type="monotone" dataKey="lower" stroke="none" fill="rgba(255, 255, 255, 0.5)" className="dark:fill-slate-900/50" />
                   
                   {/* Actual Data Line */}
                   <Line type="monotone" dataKey="actual" name="Historical" stroke="#10b981" strokeWidth={3.5} dot={{r:4, fill: '#ffffff', stroke: '#10b981', strokeWidth:2}} />
                   
                   {/* Predicted Data Line */}
-                  <Line type="monotone" dataKey="predicted" name="Forecast" stroke="#6366f1" strokeWidth={3.5} strokeDasharray="6 6" dot={{r:4, fill: '#ffffff', stroke: '#6366f1', strokeWidth:2}} />
+                  <Line type="monotone" dataKey="predicted" name="Forecast" stroke="#059669" strokeWidth={3.5} strokeDasharray="6 6" dot={{r:4, fill: '#ffffff', stroke: '#059669', strokeWidth:2}} />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>

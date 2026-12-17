@@ -110,8 +110,8 @@ export function ViewerReportPreview({ report, onClose }: ViewerReportPreviewProp
                     {details?.category || report.category}
                   </Badge>
                   {details?.ai_generated && (
-                    <Badge className="bg-purple-500/20 text-purple-200 border border-purple-500/30 backdrop-blur-md shadow-sm font-semibold tracking-wide hover:bg-purple-500/30">
-                      <Sparkles className="w-3 h-3 mr-1.5 text-purple-300" /> AI Generated
+                    <Badge className="bg-emerald-500/20 text-emerald-200 border border-emerald-500/30 backdrop-blur-md shadow-sm font-semibold tracking-wide hover:bg-emerald-500/30">
+                      <Sparkles className="w-3 h-3 mr-1.5 text-emerald-300" /> AI Generated
                     </Badge>
                   )}
                 </div>
@@ -226,14 +226,14 @@ export function ViewerReportPreview({ report, onClose }: ViewerReportPreviewProp
                 {/* INSIGHTS TAB */}
                 {activeTab === "insights" && (
                   <div className="space-y-6">
-                    <div className="p-6 rounded-2xl bg-gradient-to-br from-purple-500/10 to-indigo-500/10 dark:from-purple-900/20 dark:to-indigo-900/20 border border-purple-200 dark:border-purple-500/20 relative overflow-hidden backdrop-blur-md">
-                      <div className="absolute -top-10 -right-10 text-purple-500/10 pointer-events-none">
+                    <div className="p-6 rounded-2xl bg-gradient-to-br from-emerald-500/10 to-emerald-500/10 dark:from-emerald-900/20 dark:to-emerald-900/20 border border-emerald-200 dark:border-emerald-500/20 relative overflow-hidden backdrop-blur-md">
+                      <div className="absolute -top-10 -right-10 text-emerald-500/10 pointer-events-none">
                         <Sparkles className="w-40 h-40" />
                       </div>
-                      <h3 className="text-lg font-bold text-purple-900 dark:text-purple-300 mb-3 flex items-center gap-2 relative z-10">
-                        <Sparkles className="w-6 h-6 text-purple-500" /> Executive Summary
+                      <h3 className="text-lg font-bold text-emerald-900 dark:text-emerald-300 mb-3 flex items-center gap-2 relative z-10">
+                        <Sparkles className="w-6 h-6 text-emerald-500" /> Executive Summary
                       </h3>
-                      <p className="text-purple-900/80 dark:text-purple-200/80 leading-relaxed text-[15px] relative z-10 font-medium">
+                      <p className="text-emerald-900/80 dark:text-emerald-200/80 leading-relaxed text-[15px] relative z-10 font-medium">
                         {insights?.executive_summary || "No insights generated yet."}
                       </p>
                     </div>

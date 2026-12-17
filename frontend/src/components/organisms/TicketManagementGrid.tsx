@@ -260,7 +260,7 @@ export function TicketManagementGrid({ tickets }: TicketManagementGridProps) {
                       <CheckCircle2 className="h-4 w-4 mr-2.5 text-emerald-500" /> Mark as Resolved
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleReassign(ticket); }}>
-                      <UserPlus className="h-4 w-4 mr-2.5 text-violet-500" /> Reassign Ticket
+                      <UserPlus className="h-4 w-4 mr-2.5 text-emerald-500" /> Reassign Ticket
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
@@ -319,7 +319,7 @@ export function TicketManagementGrid({ tickets }: TicketManagementGridProps) {
                                 onKeyDown={e => e.key === 'Enter' && submitReassign(ticket.id)}
                                 autoFocus
                               />
-                              <Button size="sm" className="h-8 bg-violet-600 hover:bg-violet-700 text-white shrink-0"
+                              <Button size="sm" className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
                                 onClick={() => submitReassign(ticket.id)}
                                 disabled={updateTicketMutation.isPending}
                               >
@@ -332,7 +332,7 @@ export function TicketManagementGrid({ tickets }: TicketManagementGridProps) {
                           </div>
                         ) : (
                           <Button size="sm" variant="outline" className="w-full justify-start gap-2 h-8" onClick={() => handleReassign(ticket)}>
-                            <UserPlus className="w-3.5 h-3.5 text-violet-500" /> Reassign Ticket
+                            <UserPlus className="w-3.5 h-3.5 text-emerald-500" /> Reassign Ticket
                           </Button>
                         )}
 
@@ -350,7 +350,7 @@ export function TicketManagementGrid({ tickets }: TicketManagementGridProps) {
                               onClick={() => updateTicketMutation.mutate({ id: ticket.id, data: { status: 'in_progress' } })}
                               disabled={updateTicketMutation.isPending}
                             >
-                              <Clock className="w-3.5 h-3.5 text-blue-500" /> Move to In Progress
+                              <Clock className="w-3.5 h-3.5 text-teal-500" /> Move to In Progress
                             </Button>
                           )}
                         </div>

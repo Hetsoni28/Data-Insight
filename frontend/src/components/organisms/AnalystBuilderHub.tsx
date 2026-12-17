@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react"
 import { useRouter, usePathname } from "next/navigation"
-import { LayoutDashboard, Plus, Sparkles, Filter, MoreHorizontal, ArrowRight, Activity, Database, BarChart3, Clock, AlertTriangle, Search } from "lucide-react"
+import { LayoutDashboard, Plus, Sparkles, MoreHorizontal, ArrowRight, BarChart3, Clock, AlertTriangle, Search } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { DashboardService } from "@/lib/services/dashboard.service"
@@ -179,7 +179,7 @@ export function AnalystBuilderHub() {
               className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-sm hover:shadow-2xl hover:border-emerald-500/50 transition-all duration-300 cursor-pointer group flex flex-col overflow-hidden relative"
             >
               {/* Card Header Pattern */}
-              <div className="h-2.5 w-full bg-gradient-to-r from-emerald-500/20 via-teal-500/30 to-indigo-500/20 border-b border-slate-100 dark:border-slate-800/80" />
+              <div className="h-2.5 w-full bg-gradient-to-r from-emerald-500/20 via-teal-500/30 to-emerald-500/20 border-b border-slate-100 dark:border-slate-800/80" />
               
               <div className="p-6 flex-1 flex flex-col">
                 <div className="flex justify-between items-start mb-4">

@@ -28,8 +28,8 @@ export function StorageAnalyticsCharts({ trends = [], overview }: StorageAnalyti
   const pieData = useMemo(() => {
     const data = [
       { name: 'Datasets', value: categories.dataset, color: '#10b981' },
-      { name: 'Reports', value: categories.report, color: '#3b82f6' },
-      { name: 'AI Gen', value: categories.ai_generated, color: '#8b5cf6' },
+      { name: 'Reports', value: categories.report, color: '#14b8a6' },
+      { name: 'AI Gen', value: categories.ai_generated, color: '#34d399' },
       { name: 'Images', value: categories.image, color: '#f59e0b' }
     ].filter(d => d.value > 0)
 

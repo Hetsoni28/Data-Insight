@@ -1,4 +1,5 @@
 ﻿import { HardDrive, Files, DollarSign, DatabaseZap } from "lucide-react"
+import { TINTS, type Tint } from "@/lib/tints"
 
 interface StorageLiveKpisProps {
   overview?: {
@@ -43,19 +44,19 @@ export function StorageLiveKpis({ overview }: StorageLiveKpisProps) {
       title: "Active Files",
       value: kpis.total_files.toLocaleString(),
       icon: Files,
-      color: "blue"
+      color: "teal"
     },
     {
       title: "Active Buckets",
       value: kpis.active_buckets.toLocaleString(),
       icon: DatabaseZap,
-      color: "purple"
+      color: "slate"
     },
     {
       title: "Est. Monthly Cost",
       value: `$${kpis.storage_cost_usd.toFixed(2)}`,
       icon: DollarSign,
-      color: "rose"
+      color: "amber"
     }
   ]
 
@@ -73,13 +74,13 @@ export function StorageLiveKpis({ overview }: StorageLiveKpisProps) {
                 {card.value}
               </p>
             </div>
-            <div className={`p-3 rounded-xl bg-${card.color}-50 dark:bg-${card.color}-500/10 text-${card.color}-600 dark:text-${card.color}-400 group-hover:scale-110 transition-transform duration-300`}>
+            <div className={`p-3 rounded-xl ${TINTS[card.color as Tint].icon} group-hover:scale-110 transition-transform duration-300`}>
               <card.icon className="h-5 w-5" />
             </div>
           </div>
 
           {/* Sparkline background effect */}
-          <div className={`absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-${card.color}-500 to-${card.color}-300 opacity-0 group-hover:opacity-100 transition-opacity`}></div>
+          <div className={`absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r ${TINTS[card.color as Tint].bar} opacity-0 group-hover:opacity-100 transition-opacity`}></div>
         </div>
       ))}
     </div>

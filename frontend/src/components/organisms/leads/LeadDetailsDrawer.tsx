@@ -49,13 +49,13 @@ export interface Lead {
 }
 
 export const STATUS_CONFIG: Record<LeadStatus, { label: string; color: string; bg: string; border: string }> = {
-  new:          { label: "New",          color: "text-blue-700 dark:text-blue-400",    bg: "bg-blue-50 dark:bg-blue-500/10",   border: "border-blue-200 dark:border-blue-500/20" },
-  contacted:    { label: "Contacted",    color: "text-violet-700 dark:text-violet-400",  bg: "bg-violet-50 dark:bg-violet-500/10", border: "border-violet-200 dark:border-violet-500/20" },
+  new:          { label: "New",          color: "text-teal-700 dark:text-teal-400",    bg: "bg-teal-50 dark:bg-teal-500/10",   border: "border-teal-200 dark:border-teal-500/20" },
+  contacted:    { label: "Contacted",    color: "text-emerald-700 dark:text-emerald-400",  bg: "bg-emerald-50 dark:bg-emerald-500/10", border: "border-emerald-200 dark:border-emerald-500/20" },
   demo:         { label: "Demo",         color: "text-amber-700 dark:text-amber-400",   bg: "bg-amber-50 dark:bg-amber-500/10",  border: "border-amber-200 dark:border-amber-500/20" },
   negotiation:  { label: "Negotiation",  color: "text-orange-700 dark:text-orange-400",  bg: "bg-orange-50 dark:bg-orange-500/10", border: "border-orange-200 dark:border-orange-500/20" },
   approved:     { label: "Approved",     color: "text-emerald-700 dark:text-emerald-400", bg: "bg-emerald-50 dark:bg-emerald-500/10",border: "border-emerald-200 dark:border-emerald-500/20" },
   provisioning: { label: "Provisioning", color: "text-teal-700 dark:text-teal-400",    bg: "bg-teal-50 dark:bg-teal-500/10",   border: "border-teal-200 dark:border-teal-500/20" },
-  active:       { label: "Active",       color: "text-green-700 dark:text-green-400",   bg: "bg-green-50 dark:bg-green-500/10",  border: "border-green-200 dark:border-green-500/20" },
+  active:       { label: "Active",       color: "text-emerald-700 dark:text-emerald-400",   bg: "bg-emerald-50 dark:bg-emerald-500/10",  border: "border-emerald-200 dark:border-emerald-500/20" },
   rejected:     { label: "Rejected",     color: "text-rose-700 dark:text-rose-400",    bg: "bg-rose-50 dark:bg-rose-500/10",   border: "border-rose-200 dark:border-rose-500/20" },
 }
 

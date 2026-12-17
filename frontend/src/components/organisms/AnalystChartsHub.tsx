@@ -3,7 +3,7 @@
 import React, { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { ChartService } from "@/lib/services/chart.service"
-import { BarChart2, Search, Plus, Loader2, Sparkles, MoreHorizontal, Trash2, Edit2, Copy, BarChart } from "lucide-react"
+import { BarChart2, Search, Plus, Loader2, Sparkles, Trash2, Edit2, BarChart } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 import { toast } from "sonner"
 
@@ -74,7 +74,7 @@ export function AnalystChartsHub({ onCreateNew, onEditChart }: AnalystChartsHubP
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 shadow-sm flex items-center gap-4">
-          <div className="w-11 h-11 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500 shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-teal-500 shrink-0">
             <BarChart className="w-5 h-5" />
           </div>
           <div>
@@ -86,7 +86,7 @@ export function AnalystChartsHub({ onCreateNew, onEditChart }: AnalystChartsHubP
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 shadow-sm flex items-center gap-4">
-          <div className="w-11 h-11 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-500 shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 shrink-0">
             <Sparkles className="w-5 h-5" />
           </div>
           <div>
@@ -184,7 +184,7 @@ export function AnalystChartsHub({ onCreateNew, onEditChart }: AnalystChartsHubP
                       {chart.chart_type}
                     </span>
                     {chart.visibility === 'workspace' && (
-                      <span className="text-[10px] font-black px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 uppercase tracking-wider border border-blue-500/20">
+                      <span className="text-[10px] font-black px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 uppercase tracking-wider border border-teal-500/20">
                         Workspace
                       </span>
                     )}

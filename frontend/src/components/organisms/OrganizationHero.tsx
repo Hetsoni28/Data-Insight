@@ -23,8 +23,8 @@ interface HeroProps {
 export function OrganizationHero({ overview, kpis, lastRefreshed, refreshing, onRefresh }: HeroProps) {
   const quickActions = [
     { label: "Upload Dataset", icon: UploadCloud, href: "/organization-admin/dashboard/datasets", color: "bg-emerald-500 hover:bg-emerald-400 text-white shadow-emerald-500/20" },
-    { label: "New Report", icon: Plus, href: "/organization-admin/dashboard/reports", color: "bg-violet-600 hover:bg-violet-500 text-white shadow-violet-500/20" },
-    { label: "AI Builder", icon: Sparkles, href: "/organization-admin/dashboard/builder", color: "bg-blue-600 hover:bg-blue-500 text-white shadow-blue-500/20" },
+    { label: "New Report", icon: Plus, href: "/organization-admin/dashboard/reports", color: "bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-500/20" },
+    { label: "AI Builder", icon: Sparkles, href: "/organization-admin/dashboard/builder", color: "bg-teal-600 hover:bg-teal-500 text-white shadow-teal-500/20" },
     { label: "Settings", icon: Star, href: "/organization-admin/dashboard/settings", color: "bg-slate-800/90 hover:bg-slate-700 text-white border border-white/10 shadow-slate-900/40" },
   ]
 
@@ -61,9 +61,9 @@ export function OrganizationHero({ overview, kpis, lastRefreshed, refreshing, on
               <div className="flex flex-wrap gap-2.5 pt-2">
                 {[
                   { label: "Members", val: kpis.active_users, icon: Users, color: "text-emerald-400" },
-                  { label: "Datasets", val: kpis.datasets?.total, icon: Database, color: "text-blue-400" },
-                  { label: "Reports", val: kpis.reports?.total, icon: FileText, color: "text-violet-400" },
-                  { label: "AI Calls", val: kpis.ai_requests?.total, icon: Cpu, color: "text-cyan-400" },
+                  { label: "Datasets", val: kpis.datasets?.total, icon: Database, color: "text-teal-400" },
+                  { label: "Reports", val: kpis.reports?.total, icon: FileText, color: "text-emerald-400" },
+                  { label: "AI Calls", val: kpis.ai_requests?.total, icon: Cpu, color: "text-teal-400" },
                 ].map(s => (
                   <motion.div 
                     key={s.label}

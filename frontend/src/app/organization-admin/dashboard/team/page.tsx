@@ -4,7 +4,7 @@ import dynamic from "next/dynamic"
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { toast } from "sonner"
-import { Users, Settings, ShieldAlert, BarChart3, Mail, Download, Plus, Sparkles } from "lucide-react"
+import { Users, Settings, ShieldAlert, BarChart3, Mail, Download, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import api from "@/lib/api"
 import { useAuth } from "@/hooks/useAuth"
@@ -79,6 +79,21 @@ export default function TeamManagementPage() {
     )
   }
 
+  if (error) {
+    return (
+      <div className="flex-1 p-8 min-h-screen bg-slate-50 dark:bg-[#09090b] flex items-center justify-center">
+        <div className="max-w-md text-center rounded-2xl border border-rose-200 dark:border-rose-500/20 bg-white dark:bg-white/5 p-8">
+          <ShieldAlert className="h-8 w-8 mx-auto text-rose-500 mb-3" />
+          <p className="font-semibold text-slate-900 dark:text-white">{error}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Check your connection and try again.</p>
+          <Button onClick={() => window.location.reload()} className="mt-5 bg-emerald-600 hover:bg-emerald-700 text-white">
+            Try again
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
   const containerVariants = {
     hidden: { opacity: 0 },
     show: {
@@ -99,7 +114,7 @@ export default function TeamManagementPage() {
       <div className="absolute top-0 left-0 w-full h-[500px] overflow-hidden pointer-events-none -z-10">
         <div className="absolute -top-32 left-1/3 w-[500px] h-[500px] bg-emerald-500/10 dark:bg-emerald-500/15 rounded-full blur-[120px] opacity-60" />
         <div className="absolute top-40 right-10 w-[400px] h-[400px] bg-teal-500/10 dark:bg-teal-500/10 rounded-full blur-[100px] opacity-50" />
-        <div className="absolute top-96 left-10 w-[350px] h-[350px] bg-violet-500/5 dark:bg-violet-500/10 rounded-full blur-[100px] opacity-40" />
+        <div className="absolute top-96 left-10 w-[350px] h-[350px] bg-emerald-500/5 dark:bg-emerald-500/10 rounded-full blur-[100px] opacity-40" />
       </div>
 
       <motion.div 
@@ -142,8 +157,8 @@ export default function TeamManagementPage() {
               <Download className="h-4 w-4" />
               Export
             </Button>
-            <motion.div onClick={() => setActiveTab("invitations")} whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} className="flex-1 md:flex-none">
-              <Button className="w-full gap-2 bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-500/20">
+            <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} className="flex-1 md:flex-none">
+              <Button onClick={() => setActiveTab("invitations")} className="w-full gap-2 bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-500/20">
                 <Plus className="h-4 w-4" />
                 Invite Member
               </Button>

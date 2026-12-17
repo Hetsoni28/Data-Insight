@@ -2,15 +2,15 @@
 
 import React from "react"
 import { useDraggable } from "@dnd-kit/core"
-import { BarChart3, LineChart, PieChart, Table, Type, LayoutDashboard, BrainCircuit, GripVertical, Sparkles, ScatterChart } from "lucide-react"
+import { BarChart3, LineChart, PieChart, Table, Type, LayoutDashboard, BrainCircuit, GripVertical, Sparkles } from "lucide-react"
 
 const WIDGET_TEMPLATES = [
   { type: 'kpi', title: 'KPI Scorecard', category: 'Metrics', desc: 'Single aggregated metric with trend', icon: <LayoutDashboard className="w-5 h-5 text-emerald-500" />, badge: 'Metric' },
-  { type: 'chart_bar', title: 'Bar Chart', category: 'Charts', desc: 'Category breakdown & comparisons', icon: <BarChart3 className="w-5 h-5 text-sky-500" />, badge: 'Chart' },
-  { type: 'chart_line', title: 'Line Chart', category: 'Charts', desc: 'Time series & trend tracking', icon: <LineChart className="w-5 h-5 text-indigo-500" />, badge: 'Chart' },
+  { type: 'chart_bar', title: 'Bar Chart', category: 'Charts', desc: 'Category breakdown & comparisons', icon: <BarChart3 className="w-5 h-5 text-teal-500" />, badge: 'Chart' },
+  { type: 'chart_line', title: 'Line Chart', category: 'Charts', desc: 'Time series & trend tracking', icon: <LineChart className="w-5 h-5 text-emerald-500" />, badge: 'Chart' },
   { type: 'chart_pie', title: 'Pie Chart', category: 'Charts', desc: 'Proportional slice analysis', icon: <PieChart className="w-5 h-5 text-amber-500" />, badge: 'Chart' },
   { type: 'data_table', title: 'Data Table', category: 'Tables', desc: 'Structured aggregated data list', icon: <Table className="w-5 h-5 text-emerald-400" />, badge: 'Table' },
-  { type: 'ai_insight', title: 'AI Insight', category: 'AI & Content', desc: 'LLM generated markdown commentary', icon: <BrainCircuit className="w-5 h-5 text-purple-400" />, badge: 'AI' },
+  { type: 'ai_insight', title: 'AI Insight', category: 'AI & Content', desc: 'LLM generated markdown commentary', icon: <BrainCircuit className="w-5 h-5 text-emerald-400" />, badge: 'AI' },
   { type: 'markdown', title: 'Text Block', category: 'AI & Content', desc: 'Custom formatted markdown text', icon: <Type className="w-5 h-5 text-slate-400" />, badge: 'Text' },
 ]
 

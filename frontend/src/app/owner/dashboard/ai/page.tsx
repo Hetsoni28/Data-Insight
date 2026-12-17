@@ -6,6 +6,7 @@ import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Plus, MessageSquare } from "lucide-react"
 import { useAuth } from "@/hooks/useAuth"
+import { Logo } from "@/components/atoms/Logo"
 import api from "@/lib/api"
 
 
@@ -38,7 +39,7 @@ export default function AICommandCenterPage() {
       {/* Top Navigation Bar */}
       <div className="flex-shrink-0 flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-white/5 backdrop-blur-md">
         <div className="flex items-center gap-4">
-          <Image src="/logo.svg" width={128} height={28} alt="Data Insight" className="h-7 w-32 shrink-0 dark:brightness-0 dark:invert" />
+          <Logo size={28} href={null} className="shrink-0" />
           <div className="pl-4 border-l border-slate-200 dark:border-slate-700 flex flex-col justify-center">
             <h1 className="text-sm font-bold text-slate-800 dark:text-slate-200 tracking-tight">AI Workspace</h1>
             <p className="text-[10px] uppercase tracking-wider font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">Powered by Gemini</p>

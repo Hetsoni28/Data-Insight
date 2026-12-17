@@ -12,10 +12,7 @@ import {
   Cpu,
   CheckCircle2,
   XCircle,
-  ChevronUp,
-  ChevronDown,
   ArrowRight,
-  Layers,
   GitBranch,
 } from "lucide-react";
 import {
@@ -30,7 +27,7 @@ import {
 // ─── PROVIDER STATUS ICON ──────────────────────────────────────────────────
 function StatusIcon({ status }: { status: AIProvider["status"] }) {
   if (status === "online")
-    return <Wifi size={14} className="text-emerald-600 dark:text-green-400" />;
+    return <Wifi size={14} className="text-emerald-600 dark:text-emerald-400" />;
   if (status === "degraded")
     return <AlertTriangle size={14} className="text-amber-600 dark:text-amber-400" />;
   return <WifiOff size={14} className="text-red-600 dark:text-red-400" />;
@@ -38,7 +35,7 @@ function StatusIcon({ status }: { status: AIProvider["status"] }) {
 
 function StatusBadge({ status }: { status: AIProvider["status"] }) {
   const map = {
-    online: "bg-emerald-50 dark:bg-green-500/10 text-emerald-700 dark:text-green-400 border-emerald-200 dark:border-green-500/20",
+    online: "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20",
     degraded: "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/20",
     offline: "bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-400 border-red-200 dark:border-red-500/20",
     maintenance: "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20",
@@ -58,7 +55,7 @@ function StatusBadge({ status }: { status: AIProvider["status"] }) {
 function HealthBar({ score }: { score: number }) {
   const color =
     score >= 90
-      ? "bg-emerald-500 dark:bg-green-400"
+      ? "bg-emerald-500 dark:bg-emerald-400"
       : score >= 70
       ? "bg-amber-500 dark:bg-amber-400"
       : "bg-red-500 dark:bg-red-400";
@@ -257,7 +254,7 @@ function ModelsTable({ models }: { models: AIModel[] }) {
               </td>
               <td className="py-3 px-4">
                 {m.is_active ? (
-                  <CheckCircle2 size={16} className="text-emerald-500 dark:text-green-400" />
+                  <CheckCircle2 size={16} className="text-emerald-500 dark:text-emerald-400" />
                 ) : (
                   <XCircle size={16} className="text-red-500 dark:text-red-400" />
                 )}
@@ -337,7 +334,7 @@ function RoutingTable({ rules }: { rules: AIRoutingRule[] }) {
             <span
               className={
                 r.is_active
-                  ? "text-emerald-600 dark:text-green-400"
+                  ? "text-emerald-600 dark:text-emerald-400"
                   : "text-red-600 dark:text-red-400"
               }
             >

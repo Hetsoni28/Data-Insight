@@ -1,11 +1,11 @@
 "use client"
 import Link from "next/link"
 import { motion } from "framer-motion"
-import { HardDrive, Star, Target, ArrowRight, ShieldCheck } from "lucide-react"
+import { HardDrive, Star, Target, ArrowRight } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { ScoreRing } from "@/components/molecules/ScoreRing"
-import { StatusBadge } from "@/components/molecules/StatusBadge"
-import { TrendBadge } from "@/components/molecules/TrendBadge"
+
+
 
 interface KPIs {
   datasets: { total: number }
@@ -43,7 +43,7 @@ export function OrganizationScoreCards({ kpis, overview }: { kpis: KPIs | null; 
         </div>
         <div className="flex justify-around items-center py-2">
           <ScoreRing score={kpis.productivity_score ?? 0} label="Productivity" color="#10B981" />
-          <ScoreRing score={kpis.data_quality_score ?? 0} label="Data Quality" color="#3B82F6" />
+          <ScoreRing score={kpis.data_quality_score ?? 0} label="Data Quality" color="#14B8A6" />
         </div>
       </motion.div>
 
@@ -93,7 +93,7 @@ export function OrganizationScoreCards({ kpis, overview }: { kpis: KPIs | null; 
         className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/70 dark:bg-slate-900/60 backdrop-blur-xl p-6 shadow-sm flex flex-col justify-between"
       >
         <div className="flex items-center gap-2 mb-4">
-          <div className="p-2 rounded-xl bg-violet-50 dark:bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-100 dark:border-violet-500/20">
+          <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-500/20">
             <Star className="h-4 w-4" />
           </div>
           <h3 className="font-extrabold text-slate-900 dark:text-white text-sm tracking-tight">Subscription</h3>
@@ -101,7 +101,7 @@ export function OrganizationScoreCards({ kpis, overview }: { kpis: KPIs | null; 
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-500 dark:text-slate-400 font-medium">Plan</span>
-            <Badge className="bg-violet-100 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-500/30 capitalize text-[10px] font-bold px-2 py-0.5">
+            <Badge className="bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30 capitalize text-[10px] font-bold px-2 py-0.5">
               {overview?.subscription_plan ? overview.subscription_plan.charAt(0).toUpperCase() + overview.subscription_plan.slice(1) : "Enterprise"}
             </Badge>
           </div>
@@ -130,7 +130,7 @@ export function OrganizationScoreCards({ kpis, overview }: { kpis: KPIs | null; 
             <motion.button 
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              className="w-full mt-2 flex items-center justify-center gap-2 bg-violet-50 dark:bg-violet-500/10 hover:bg-violet-100 dark:hover:bg-violet-500/20 border border-violet-200 dark:border-violet-500/30 text-violet-700 dark:text-violet-300 rounded-xl py-2 text-xs font-bold transition-all shadow-xs"
+              className="w-full mt-2 flex items-center justify-center gap-2 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 rounded-xl py-2 text-xs font-bold transition-all shadow-xs"
             >
               View Full Billing <ArrowRight className="h-3.5 w-3.5" />
             </motion.button>

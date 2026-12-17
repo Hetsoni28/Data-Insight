@@ -158,15 +158,15 @@ export function AnalystDatasetsTable({
                         {formatDistanceToNow(new Date(ds.created_at), { addSuffix: true })}
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <Link href={`${basePath}/dashboard/analytics?dataset=${ds.id}`}>
-                          <Button
+                        <Button asChild
                             variant="ghost"
                             size="sm"
                             className="h-8 px-3 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-xl gap-1 transition-all"
                           >
+                          <Link href={`${basePath}/dashboard/analytics?dataset=${ds.id}`}>
                             Analyze <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                          </Button>
-                        </Link>
+                          </Link>
+                        </Button>
                       </td>
                     </tr>
                   ))}

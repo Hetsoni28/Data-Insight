@@ -2,9 +2,16 @@
 
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { 
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  AreaChart, Area, Legend
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  AreaChart,
+  Area,
 } from "recharts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -88,7 +95,7 @@ export function AiProviderAnalytics() {
                   }}
                   formatter={(value: any) => [new Intl.NumberFormat().format(Number(value || 0)), "Tokens"]} 
                 />
-                <Bar dataKey="tokens" fill="#3b82f6" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="tokens" fill="#14b8a6" radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </TabsContent>

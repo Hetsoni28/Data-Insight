@@ -96,10 +96,10 @@ export function MetricCard({
 
   const colorConfig = {
     emerald: { bg: "bg-emerald-50 dark:bg-emerald-500/10", text: "text-emerald-600 dark:text-emerald-400", stroke: "#10b981" },
-    blue:    { bg: "bg-blue-50 dark:bg-blue-500/10",       text: "text-blue-600 dark:text-blue-400",       stroke: "#3b82f6" },
+    blue:    { bg: "bg-teal-50 dark:bg-teal-500/10",       text: "text-teal-600 dark:text-teal-400",       stroke: "#14b8a6" },
     rose:    { bg: "bg-rose-50 dark:bg-rose-500/10",       text: "text-rose-600 dark:text-rose-400",       stroke: "#f43f5e" },
     amber:   { bg: "bg-amber-50 dark:bg-amber-500/10",     text: "text-amber-600 dark:text-amber-400",     stroke: "#f59e0b" },
-    violet:  { bg: "bg-violet-50 dark:bg-violet-500/10",   text: "text-violet-600 dark:text-violet-400",   stroke: "#8b5cf6" },
+    violet:  { bg: "bg-emerald-50 dark:bg-emerald-500/10",   text: "text-emerald-600 dark:text-emerald-400",   stroke: "#34d399" },
   };
 
   const theme = colorConfig[color];

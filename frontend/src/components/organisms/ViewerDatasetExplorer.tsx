@@ -87,7 +87,7 @@ export function ViewerDatasetExplorer() {
     {
       title: "Recent Downloads",
       value: isLoading ? "-" : (overview?.kpis?.downloads_count || 0).toString(),
-      icon: <Download className="w-5 h-5 text-purple-500" />,
+      icon: <Download className="w-5 h-5 text-emerald-500" />,
     }
   ]
 

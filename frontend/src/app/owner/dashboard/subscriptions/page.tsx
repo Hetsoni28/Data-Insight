@@ -121,8 +121,8 @@ export default function SubscriptionsPage() {
   const heroMetrics = [
     { label: "MRR", value: isKpisLoading ? "—" : fmtUsd(mrr), icon: TrendingUp, color: "text-emerald-400" },
     { label: "ARR", value: isKpisLoading ? "—" : fmtUsd(arr), icon: Activity, color: "text-teal-400" },
-    { label: "Total Collected", value: isKpisLoading ? "—" : fmtUsd(totalRevenue), icon: CreditCard, color: "text-sky-400" },
-    { label: "Net Profit", value: isKpisLoading ? "—" : fmtUsd(netProfit), icon: Zap, color: "text-violet-400" },
+    { label: "Total Collected", value: isKpisLoading ? "—" : fmtUsd(totalRevenue), icon: CreditCard, color: "text-teal-400" },
+    { label: "Net Profit", value: isKpisLoading ? "—" : fmtUsd(netProfit), icon: Zap, color: "text-emerald-400" },
   ]
 
   const secondaryMetrics = [

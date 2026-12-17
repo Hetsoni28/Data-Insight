@@ -220,7 +220,7 @@ export default function ShareDatasetModal({ open, onClose, datasetId, datasetNam
                   <span>{link.view_count} views</span>
                   {link.expires_at && <span>Expires {new Date(link.expires_at).toLocaleDateString()}</span>}
                   <span>Created {new Date(link.created_at).toLocaleDateString()}</span>
-                  {link.allow_excel_download && <span className="text-indigo-500">Excel ✓</span>}
+                  {link.allow_excel_download && <span className="text-emerald-500">Excel ✓</span>}
                   {link.allow_clean_download && <span className="text-emerald-500">Clean ✓</span>}
                 </div>
               </div>

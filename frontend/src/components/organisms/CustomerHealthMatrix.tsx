@@ -2,8 +2,16 @@
 
 import { useEffect, useState } from "react";
 import {
-  HeartPulse, ArrowUpRight, ArrowDownRight, Minus, MoreHorizontal,
-  Mail, ShieldAlert, UserX, ExternalLink, Users, TrendingUp,
+  HeartPulse,
+  ArrowUpRight,
+  ArrowDownRight,
+  Minus,
+  MoreHorizontal,
+  Mail,
+  ShieldAlert,
+  UserX,
+  ExternalLink,
+  Users,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
@@ -111,7 +119,7 @@ export function CustomerHealthMatrix() {
 
   const getPlanBadge = (plan: string) => {
     const base = "inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold";
-    if (plan.toLowerCase() === "enterprise")    return <span className={`${base} bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400`}>{plan}</span>;
+    if (plan.toLowerCase() === "enterprise")    return <span className={`${base} bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400`}>{plan}</span>;
     if (plan.toLowerCase() === "professional")  return <span className={`${base} bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400`}>{plan}</span>;
     return <span className={`${base} bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300`}>{plan}</span>;
   };

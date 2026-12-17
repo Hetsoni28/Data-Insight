@@ -81,7 +81,7 @@ export function PlatformGrowthChart() {
               yAxisId="left"
               dataKey="active_users"
               name="Active Users"
-              fill="#0ea5e9"
+              fill="#14b8a6"
               radius={[4, 4, 0, 0]}
             />
             <Bar

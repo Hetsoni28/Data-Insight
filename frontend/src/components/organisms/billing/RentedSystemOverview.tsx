@@ -89,10 +89,10 @@ export function RentedSystemOverview({ resources, onRequestExpansion }: RentedSy
 
         {/* AI processing */}
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
-          <Card className="rounded-3xl border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl shadow-xl shadow-slate-900/5 hover:border-violet-500/30 transition-all">
+          <Card className="rounded-3xl border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl shadow-xl shadow-slate-900/5 hover:border-emerald-500/30 transition-all">
             <CardHeader className="pb-3 flex flex-row items-start justify-between space-y-0">
               <div className="flex items-center gap-3.5">
-                <div className="p-3 rounded-2xl bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
+                <div className="p-3 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                   <Cpu className="h-5 w-5" />
                 </div>
                 <div>
@@ -137,7 +137,7 @@ export function RentedSystemOverview({ resources, onRequestExpansion }: RentedSy
                   variant="ghost"
                   size="sm"
                   onClick={() => onRequestExpansion("ai_tokens")}
-                  className="text-xs text-violet-600 dark:text-violet-400 hover:text-violet-700 hover:bg-violet-500/10 font-bold p-2 rounded-xl h-auto transition-all"
+                  className="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 hover:bg-emerald-500/10 font-bold p-2 rounded-xl h-auto transition-all"
                 >
                   Increase Token Quota <ArrowUpRight className="h-3.5 w-3.5 ml-1" />
                 </Button>

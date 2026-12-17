@@ -24,18 +24,29 @@ export function Logo({
   whiteMode = false,
 }: LogoProps) {
   
-  const icon = (
+  // The full wordmark, or only the square symbol, e.g. for avatars
+  const icon = showText ? (
     <Image
       src="/logo.svg"
-      alt="Data Insight Logo"
-      width={size * 4} // Wide aspect ratio for the full logo
+      alt="Data Insight"
+      width={Math.round(size * 2.57)} // the wordmark is 2299 x 895
       height={size}
       className={cn(
-        "object-contain", 
+        "object-contain",
         !whiteMode && "drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)]", // Subtle shadow to make white text readable on light backgrounds
-        className
+        textClassName,
       )}
+      style={{ height: size, width: "auto" }}
       priority
+    />
+  ) : (
+    <Image
+      src="/icon.svg"
+      alt="Data Insight"
+      width={size}
+      height={size}
+      className="object-contain"
+      style={{ height: size, width: "auto" }}
     />
   )
 

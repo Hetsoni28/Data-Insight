@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Search, Filter, Download, Share2, MoreVertical, FileText, CheckCircle2, Clock, XCircle, FileSpreadsheet, Eye, Copy, Archive, Edit2, Trash2 } from "lucide-react"
+import { Search, Download, Share2, FileText, CheckCircle2, Clock, XCircle, FileSpreadsheet, Eye, Copy, Archive, Edit2, Trash2 } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 import { PaginationControls } from "@/components/molecules/PaginationControls"
 import { useAuth } from "@/hooks/useAuth"
@@ -166,7 +166,7 @@ export function ReportExplorerTable({ reports, isLoading, onAction, searchQuery,
                       {report.report_type === 'excel' ? (
                         <div className="p-2 bg-emerald-50 dark:bg-emerald-500/10 rounded-xl text-emerald-600 border border-emerald-100 dark:border-emerald-500/20 shadow-sm"><FileSpreadsheet className="w-4 h-4" /></div>
                       ) : (
-                        <div className="p-2 bg-indigo-50 dark:bg-indigo-500/10 rounded-xl text-indigo-600 border border-indigo-100 dark:border-indigo-500/20 shadow-sm"><FileText className="w-4 h-4" /></div>
+                        <div className="p-2 bg-emerald-50 dark:bg-emerald-500/10 rounded-xl text-emerald-600 border border-emerald-100 dark:border-emerald-500/20 shadow-sm"><FileText className="w-4 h-4" /></div>
                       )}
                       {report.title}
                     </td>
@@ -176,7 +176,7 @@ export function ReportExplorerTable({ reports, isLoading, onAction, searchQuery,
                     <td className="px-6 py-4 text-slate-500 dark:text-slate-400">{new Date(report.created_at).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex justify-end gap-1.5 opacity-0 group-hover:opacity-100 transition-all transform translate-x-2 group-hover:translate-x-0">
-                        <button onClick={() => onAction('preview', report.id)} className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 rounded-lg transition-colors" title="Preview">
+                        <button onClick={() => onAction('preview', report.id)} className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded-lg transition-colors" title="Preview">
                           <Eye className="w-4 h-4" />
                         </button>
                         <button onClick={() => onAction('download', report.id)} className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded-lg transition-colors" title="Download">
@@ -185,7 +185,7 @@ export function ReportExplorerTable({ reports, isLoading, onAction, searchQuery,
                         
                         {currentUser && currentUser.role !== 'viewer' && (
                           <>
-                            <button onClick={() => onAction('share', report.id)} className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-colors" title="Share">
+                            <button onClick={() => onAction('share', report.id)} className="p-2 text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-500/10 rounded-lg transition-colors" title="Share">
                               <Share2 className="w-4 h-4" />
                             </button>
                             <button onClick={() => onAction('duplicate', report.id)} className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-500/10 rounded-lg transition-colors" title="Duplicate">

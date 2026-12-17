@@ -1,7 +1,7 @@
 "use client"
 
 import { motion } from "framer-motion"
-import { CheckCircle2, LayoutGrid, Rows, ShieldCheck, Sparkles, BarChart2, Plus, ArrowRight, Database } from "lucide-react"
+import { CheckCircle2, LayoutGrid, Rows, ShieldCheck, Sparkles, Plus, ArrowRight, Database } from "lucide-react"
 
 interface DatasetReadySummaryProps {
   datasetName: string
@@ -63,7 +63,7 @@ export function DatasetReadySummary({
       {/* Metrics Cards Grid */}
       <div className="grid grid-cols-3 gap-4 max-w-xl mx-auto relative z-10">
         <div className="bg-slate-50/80 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 rounded-2xl p-4 flex flex-col items-center justify-center shadow-sm hover:scale-[1.02] transition-transform">
-          <div className="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-2">
+          <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-2">
             <Rows className="w-5 h-5" />
           </div>
           <p className="text-2xl font-black text-slate-900 dark:text-white font-mono">{rowCount.toLocaleString()}</p>

@@ -177,7 +177,7 @@ function ReportCard({ report, onRefresh, onPreview }: {
                   {report.category}
                 </Badge>
                 {report.department && (
-                  <Badge variant="secondary" className="text-[10px] h-[22px] px-2 bg-blue-50/80 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300 border border-blue-100 dark:border-blue-500/20 shadow-sm">
+                  <Badge variant="secondary" className="text-[10px] h-[22px] px-2 bg-teal-50/80 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300 border border-teal-100 dark:border-teal-500/20 shadow-sm">
                     {report.department}
                   </Badge>
                 )}
@@ -208,7 +208,7 @@ function ReportCard({ report, onRefresh, onPreview }: {
             <span>Updated {report.updated_at ? new Date(report.updated_at).toLocaleDateString() : (report.created_at ? new Date(report.created_at).toLocaleDateString() : 'Just now')}</span>
           </div>
           {report.category === "AI" && (
-            <div className="flex items-center gap-1.5 text-purple-600 dark:text-purple-400">
+            <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
               <Activity className="w-3.5 h-3.5" />
               <span>AI Generated</span>
             </div>
@@ -221,7 +221,7 @@ function ReportCard({ report, onRefresh, onPreview }: {
               size="sm"
               variant="ghost"
               disabled={downloading}
-              className="h-8 px-2.5 text-xs font-semibold text-slate-600 hover:text-blue-700 dark:text-slate-300 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/10 z-10 rounded-lg"
+              className="h-8 px-2.5 text-xs font-semibold text-slate-600 hover:text-teal-700 dark:text-slate-300 dark:hover:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-500/10 z-10 rounded-lg"
               onClick={handleDownload}
             >
               {downloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-4 h-4" />}

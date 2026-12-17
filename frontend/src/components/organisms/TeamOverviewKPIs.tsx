@@ -18,9 +18,9 @@ export function TeamOverviewKPIs({ stats }: { stats: any }) {
       title: "Online Now",
       value: stats.online_now,
       icon: UserCheck,
-      color: "#06B6D4",
-      bg: "bg-cyan-50 dark:bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-100 dark:border-cyan-500/20",
-      border: "border-cyan-200/80 dark:border-cyan-500/20 hover:border-cyan-500/50 hover:shadow-cyan-500/10",
+      color: "#14B8A6",
+      bg: "bg-teal-50 dark:bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-100 dark:border-teal-500/20",
+      border: "border-teal-200/80 dark:border-teal-500/20 hover:border-teal-500/50 hover:shadow-teal-500/10",
       isOnline: true
     },
     {
@@ -79,8 +79,8 @@ export function TeamOverviewKPIs({ stats }: { stats: any }) {
                   </h3>
                   {metric.isOnline && (
                     <span className="flex h-2.5 w-2.5 relative">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-500" />
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-teal-500" />
                     </span>
                   )}
                 </div>

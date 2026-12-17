@@ -1,11 +1,11 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { motion } from "framer-motion"
+
 import api from "@/lib/api"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
-import { ShieldCheck, Table as TableIcon, FileDigit, AlertTriangle, ArrowRightLeft } from "lucide-react"
+import { ShieldCheck, Table as TableIcon, FileDigit, ArrowRightLeft } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
 
 interface DatasetComparisonViewProps {
@@ -188,7 +188,7 @@ export function DatasetComparisonView({ baseDatasetId }: DatasetComparisonViewPr
       {/* Schema Comparison */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-8 shadow-sm">
         <h3 className="text-xl font-bold mb-6 flex items-center">
-          <ArrowRightLeft className="w-5 h-5 mr-3 text-indigo-500" />
+          <ArrowRightLeft className="w-5 h-5 mr-3 text-emerald-500" />
           Schema Overlap
         </h3>
         
@@ -201,11 +201,11 @@ export function DatasetComparisonView({ baseDatasetId }: DatasetComparisonViewPr
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-indigo-50 dark:bg-indigo-900/10 border border-indigo-100 dark:border-indigo-800/50">
-            <div className="text-sm font-semibold text-indigo-600 dark:text-indigo-400 mb-4">Shared Columns ({sharedCols.length})</div>
+          <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-900/10 border border-emerald-100 dark:border-emerald-800/50">
+            <div className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 mb-4">Shared Columns ({sharedCols.length})</div>
             <div className="flex flex-wrap gap-2">
-              {sharedCols.length === 0 ? <span className="text-sm text-indigo-400">No overlapping columns</span> : 
-               sharedCols.map((col: any) => <Badge key={col} className="bg-indigo-100 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-900 dark:text-indigo-300">{col}</Badge>)}
+              {sharedCols.length === 0 ? <span className="text-sm text-emerald-400">No overlapping columns</span> : 
+               sharedCols.map((col: any) => <Badge key={col} className="bg-emerald-100 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900 dark:text-emerald-300">{col}</Badge>)}
             </div>
           </div>
 

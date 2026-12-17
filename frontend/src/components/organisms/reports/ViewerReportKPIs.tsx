@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { FileText, Bookmark, Clock, Eye, Sparkles } from "lucide-react";
+import { FileText, Bookmark, Eye, Sparkles } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ViewerKpis } from "@/lib/tenant-dashboard.service";
 
@@ -27,7 +27,7 @@ export function ViewerReportKPIs({ kpis, isLoading, onFilterChange }: ViewerRepo
       <KpiCard
         title="Reports Available"
         value={kpis?.reports_shared ?? 0}
-        icon={<FileText className="w-5 h-5 text-blue-500" />}
+        icon={<FileText className="w-5 h-5 text-teal-500" />}
         onClick={() => {
           onFilterChange("status", "");
           onFilterChange("is_bookmarked", undefined);
@@ -48,7 +48,7 @@ export function ViewerReportKPIs({ kpis, isLoading, onFilterChange }: ViewerRepo
       <KpiCard
         title="AI Insights"
         value={kpis?.datasets_available ?? 0}
-        icon={<Sparkles className="w-5 h-5 text-purple-500" />}
+        icon={<Sparkles className="w-5 h-5 text-emerald-500" />}
         subtitle="Available to analyze"
       />
     </div>

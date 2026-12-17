@@ -111,11 +111,11 @@ export function ForecastingChart() {
               type="monotone"
               dataKey="mrr_forecast"
               name="Forecasted MRR"
-              stroke="#0ea5e9"
+              stroke="#14b8a6"
               strokeWidth={3}
               strokeDasharray="5 5"
               dot={false}
-              activeDot={{ r: 6, strokeWidth: 0, fill: "#0ea5e9" }}
+              activeDot={{ r: 6, strokeWidth: 0, fill: "#14b8a6" }}
             />
           </ComposedChart>
         </ResponsiveContainer>

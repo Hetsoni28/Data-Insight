@@ -109,11 +109,6 @@ export function OrganizationDataGrid() {
     setIsDrawerOpen(true)
   }
 
-  const handleImpersonate = (tenant: any, e: React.MouseEvent) => {
-    e.stopPropagation()
-    toast.info(`Impersonation mode initiated for ${tenant.name}.`)
-  }
-
   // ─── Derived state ───────────────────────────────────────────────────────────
   const filteredTenants = useMemo(() => {
     const list = Array.isArray(tenants) ? tenants : []
@@ -373,14 +368,6 @@ export function OrganizationDataGrid() {
                     )}
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Button
-                          onClick={e => handleImpersonate(tenant, e)}
-                          variant="ghost" size="icon"
-                          className="h-8 w-8 text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded-md"
-                          title="Impersonate User"
-                        >
-                          <Shield className="h-4 w-4" />
-                        </Button>
                         <Button
                           onClick={e => handleToggleStatus(tenant.id, tenant.is_active, e)}
                           variant="ghost" size="icon"

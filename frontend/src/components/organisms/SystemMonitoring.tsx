@@ -165,7 +165,7 @@ export function SystemMonitoring() {
                 <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} dy={10} />
                 <YAxis domain={[0, 100]} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(val) => `${val}%`} />
                 <Tooltip content={<CustomTooltip suffix="%" />} />
-                <Line type="monotone" isAnimationActive={false} dataKey="cpu" name="CPU" stroke="#3b82f6" strokeWidth={2} dot={false} />
+                <Line type="monotone" isAnimationActive={false} dataKey="cpu" name="CPU" stroke="#14b8a6" strokeWidth={2} dot={false} />
                 <Line type="monotone" isAnimationActive={false} dataKey="memory" name="Memory" stroke="#10b981" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>

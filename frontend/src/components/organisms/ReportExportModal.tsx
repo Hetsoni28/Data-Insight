@@ -38,7 +38,7 @@ export function ReportExportModal({ isOpen, onClose, onExport }: { isOpen: boole
             <button onClick={() => setFormat('csv')} className={`p-4 rounded-xl border flex flex-col items-center gap-2 transition-all ${format === 'csv' ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
               <FileText className="w-6 h-6" /> <span className="text-xs font-semibold">CSV</span>
             </button>
-            <button onClick={() => setFormat('json')} className={`p-4 rounded-xl border flex flex-col items-center gap-2 transition-all ${format === 'json' ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
+            <button onClick={() => setFormat('json')} className={`p-4 rounded-xl border flex flex-col items-center gap-2 transition-all ${format === 'json' ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
               <FileJson className="w-6 h-6" /> <span className="text-xs font-semibold">JSON</span>
             </button>
             <button onClick={() => setFormat('pdf')} className={`p-4 rounded-xl border flex flex-col items-center gap-2 transition-all ${format === 'pdf' ? 'border-rose-500 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:bg-slate-50 dark:hover:bg-white/5'}`}>

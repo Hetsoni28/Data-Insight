@@ -16,7 +16,7 @@ export function InvoiceStatusBadge({ status }: InvoiceStatusBadgeProps) {
       )
     case "open":
       return (
-        <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-800 flex w-fit items-center gap-1">
+        <Badge variant="outline" className="bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950 dark:text-teal-300 dark:border-teal-800 flex w-fit items-center gap-1">
           <Circle className="h-3 w-3" />
           Open
         </Badge>

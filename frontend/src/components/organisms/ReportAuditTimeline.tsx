@@ -20,7 +20,7 @@ export function ReportAuditTimeline({ logs, isLoading }: ReportAuditTimelineProp
   const getActionIcon = (action: string) => {
     if (action.includes('generated') || action.includes('started')) return <FileText className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
     if (action.includes('download')) return <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-    if (action.includes('share')) return <Share2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+    if (action.includes('share')) return <Share2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
     if (action.includes('ready')) return <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
     if (action.includes('failed') || action.includes('error')) return <AlertCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
     return <Clock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
@@ -29,7 +29,7 @@ export function ReportAuditTimeline({ logs, isLoading }: ReportAuditTimelineProp
   const getActionColor = (action: string) => {
     if (action.includes('generated') || action.includes('started')) return "bg-emerald-50 border-emerald-200 dark:bg-emerald-500/10 dark:border-emerald-500/30 ring-4 ring-emerald-50 dark:ring-emerald-500/5"
     if (action.includes('download')) return "bg-emerald-50 border-emerald-200 dark:bg-emerald-500/10 dark:border-emerald-500/30 ring-4 ring-emerald-50 dark:ring-emerald-500/5"
-    if (action.includes('share')) return "bg-blue-50 border-blue-200 dark:bg-blue-500/10 dark:border-blue-500/30 ring-4 ring-blue-50 dark:ring-blue-500/5"
+    if (action.includes('share')) return "bg-teal-50 border-teal-200 dark:bg-teal-500/10 dark:border-teal-500/30 ring-4 ring-teal-50 dark:ring-teal-500/5"
     if (action.includes('ready')) return "bg-teal-50 border-teal-200 dark:bg-teal-500/10 dark:border-teal-500/30 ring-4 ring-teal-50 dark:ring-teal-500/5"
     if (action.includes('failed') || action.includes('error')) return "bg-rose-50 border-rose-200 dark:bg-rose-500/10 dark:border-rose-500/30 ring-4 ring-rose-50 dark:ring-rose-500/5"
     return "bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700 ring-4 ring-slate-50 dark:ring-slate-800/50"

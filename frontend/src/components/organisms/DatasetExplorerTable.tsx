@@ -1,5 +1,5 @@
 import React from "react"
-import { FileSpreadsheet, FileJson, FileText, Database, Eye, Trash2, ShieldCheck, AlertTriangle, Sparkles, Loader2, Edit2 } from "lucide-react"
+import { FileSpreadsheet, FileJson, FileText, Database, Eye, Trash2, Sparkles, Loader2, Edit2 } from "lucide-react"
 import { PaginationControls } from "@/components/molecules/PaginationControls"
 
 function formatBytes(bytes: number | null | undefined) {
@@ -30,7 +30,7 @@ export function DatasetExplorerTable({
     const t = (type || '').toLowerCase()
     if (t.includes('csv') || t.includes('xlsx')) return <FileSpreadsheet className="w-4 h-4 text-emerald-500" />
     if (t.includes('json')) return <FileJson className="w-4 h-4 text-amber-500" />
-    return <FileText className="w-4 h-4 text-indigo-500" />
+    return <FileText className="w-4 h-4 text-emerald-500" />
   }
 
   const getStatusBadge = (status: string) => {
@@ -206,7 +206,7 @@ export function DatasetExplorerTable({
                           </button>
                           <button 
                             onClick={() => onAction('dashboard', dataset.id)} 
-                            className="p-1.5 text-slate-400 hover:text-indigo-500 hover:bg-indigo-500/10 rounded-lg transition-colors" 
+                            className="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-500/10 rounded-lg transition-colors" 
                             title="Create Dashboard"
                           >
                             <Database className="w-4 h-4" />
@@ -217,7 +217,7 @@ export function DatasetExplorerTable({
                       
                       <button 
                         onClick={() => onAction('navigate', dataset.id)} 
-                        className="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-500/10 rounded-lg transition-colors" 
+                        className="p-1.5 text-slate-400 hover:text-teal-500 hover:bg-teal-500/10 rounded-lg transition-colors" 
                         title="Open Dataset Detail (Download PDF/Excel, Compare, Schedule)"
                       >
                         <Eye className="w-4 h-4" />

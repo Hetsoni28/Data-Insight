@@ -32,7 +32,7 @@ export function ReportBuilder({ onRun }: { onRun: (config: any) => Promise<Repor
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-sm overflow-hidden">
       <div className="p-5 border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 flex items-center gap-3">
-        <div className="p-2 bg-indigo-50 dark:bg-indigo-500/10 rounded-xl border border-indigo-100 dark:border-indigo-500/20"><LayoutTemplate className="w-5 h-5 text-indigo-500" /></div>
+        <div className="p-2 bg-emerald-50 dark:bg-emerald-500/10 rounded-xl border border-emerald-100 dark:border-emerald-500/20"><LayoutTemplate className="w-5 h-5 text-emerald-500" /></div>
         <div>
           <h2 className="font-semibold text-slate-900 dark:text-white">Custom Report Builder</h2>
           <p className="text-xs text-slate-500">Configure dimensions and metrics visually without SQL</p>
@@ -48,7 +48,7 @@ export function ReportBuilder({ onRun }: { onRun: (config: any) => Promise<Repor
               value={datasetId} 
               onChange={e => setDatasetId(e.target.value)} 
               placeholder="UUID of the dataset..." 
-              className="w-full text-sm bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-white/10 rounded-lg pl-10 pr-3 py-2 focus:ring-2 focus:ring-indigo-500/50 outline-none transition-all" 
+              className="w-full text-sm bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-white/10 rounded-lg pl-10 pr-3 py-2 focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all" 
             />
           </div>
         </div>
@@ -56,7 +56,7 @@ export function ReportBuilder({ onRun }: { onRun: (config: any) => Promise<Repor
         <div className="pt-2">
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-3 flex items-center justify-between">
             Dimensions
-            <button onClick={() => setDimensions([...dimensions, ""])} className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors"><Plus className="w-3 h-3" /> Add Dimension</button>
+            <button onClick={() => setDimensions([...dimensions, ""])} className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"><Plus className="w-3 h-3" /> Add Dimension</button>
           </label>
           <div className="space-y-3">
             {dimensions.map((dim, i) => (
@@ -65,7 +65,7 @@ export function ReportBuilder({ onRun }: { onRun: (config: any) => Promise<Repor
                   value={dim} 
                   onChange={e => { const n = [...dimensions]; n[i] = e.target.value; setDimensions(n) }} 
                   placeholder="e.g. region" 
-                  className="flex-1 text-sm bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500/50 outline-none transition-all" 
+                  className="flex-1 text-sm bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all" 
                 />
                 <button onClick={() => setDimensions(dimensions.filter((_, idx) => idx !== i))} className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-lg transition-colors opacity-0 group-hover:opacity-100"><Trash2 className="w-4 h-4" /></button>
               </div>
@@ -76,7 +76,7 @@ export function ReportBuilder({ onRun }: { onRun: (config: any) => Promise<Repor
         <div className="pt-2">
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-3 flex items-center justify-between">
             Metrics
-            <button onClick={() => setMetrics([...metrics, { field: "", aggregation: "sum" }])} className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors"><Plus className="w-3 h-3" /> Add Metric</button>
+            <button onClick={() => setMetrics([...metrics, { field: "", aggregation: "sum" }])} className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"><Plus className="w-3 h-3" /> Add Metric</button>
           </label>
           <div className="space-y-3">
             {metrics.map((met, i) => (
@@ -85,12 +85,12 @@ export function ReportBuilder({ onRun }: { onRun: (config: any) => Promise<Repor
                   value={met.field} 
                   onChange={e => { const n = [...metrics]; n[i].field = e.target.value; setMetrics(n) }} 
                   placeholder="e.g. revenue" 
-                  className="flex-1 text-sm bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500/50 outline-none transition-all" 
+                  className="flex-1 text-sm bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all" 
                 />
                 <select 
                   value={met.aggregation} 
                   onChange={e => { const n = [...metrics]; n[i].aggregation = e.target.value; setMetrics(n) }} 
-                  className="w-32 text-sm bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500/50 outline-none transition-all"
+                  className="w-32 text-sm bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 focus:ring-2 focus:ring-emerald-500/50 outline-none transition-all"
                 >
                   <option value="sum">Sum</option>
                   <option value="avg">Average</option>
@@ -105,7 +105,7 @@ export function ReportBuilder({ onRun }: { onRun: (config: any) => Promise<Repor
         </div>
         
         <div className="pt-6 border-t border-slate-200 dark:border-white/10 flex justify-end">
-          <button onClick={handleRun} disabled={loading || !datasetId} className="px-5 py-2.5 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl flex items-center gap-2 transition-all shadow-sm shadow-indigo-500/20 disabled:opacity-50 disabled:cursor-not-allowed">
+          <button onClick={handleRun} disabled={loading || !datasetId} className="px-5 py-2.5 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl flex items-center gap-2 transition-all shadow-sm shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed">
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} Build Report Query
           </button>
         </div>

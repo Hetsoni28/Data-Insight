@@ -2,9 +2,9 @@
 
 import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { FeatureFlag, FeatureRollout, FeatureExperiment, FeatureOverview, featureOpsService } from '@/lib/featureOpsService';
-import { ToggleRight, Activity, PercentCircle, TestTubes, Search, Power, Zap, AlertTriangle, Users, GitMerge, X } from 'lucide-react';
+import { useMutation } from '@tanstack/react-query';
+import { FeatureFlag, FeatureRollout, FeatureExperiment, featureOpsService } from '@/lib/featureOpsService';
+import { ToggleRight, PercentCircle, TestTubes, Search, Zap, Users, GitMerge, X } from 'lucide-react';
 import { PaginationControls } from '@/components/molecules/PaginationControls';
 import { toast } from 'sonner';
 
@@ -58,7 +58,7 @@ export function EnterpriseFeatureCenter({ features, rollouts, experiments, isLoa
                 description: `Successfully updated global state for ${key}.`
             });
             refetchFeatures();
-        } catch (error) {
+        } catch {
             toast.error("Failed to toggle feature");
         }
     };
@@ -285,8 +285,8 @@ function FlagsGrid({ features, isLoading, onToggle }: { features?: FeatureFlag[]
                                 </span>
                             </td>
                             <td className="p-4 text-right">
-                                <span className={`inline-flex items-center gap-1.5 ${f.is_enabled ? 'text-green-600 dark:text-green-400' : 'text-slate-400 dark:text-slate-500'}`}>
-                                    <span className={`h-2 w-2 rounded-full ${f.is_enabled ? 'bg-green-500 animate-pulse' : 'bg-slate-400 dark:bg-slate-600'}`} />
+                                <span className={`inline-flex items-center gap-1.5 ${f.is_enabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}`}>
+                                    <span className={`h-2 w-2 rounded-full ${f.is_enabled ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400 dark:bg-slate-600'}`} />
                                     {f.is_enabled ? 'Serving' : 'Disabled'}
                                 </span>
                             </td>
@@ -337,13 +337,13 @@ function RolloutsGrid({ rollouts, isLoading }: { rollouts?: FeatureRollout[], is
         <div className="flex flex-col h-full justify-between">
             <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {paginatedRollouts.map(r => (
-                <div key={r.id} className="border border-slate-200/60 dark:border-white/10 rounded-xl p-5 bg-slate-50 dark:bg-white/5 hover:border-indigo-500/50 transition-colors">
+                <div key={r.id} className="border border-slate-200/60 dark:border-white/10 rounded-xl p-5 bg-slate-50 dark:bg-white/5 hover:border-emerald-500/50 transition-colors">
                     <div className="flex justify-between items-start mb-4">
                         <div>
                             <h3 className="font-semibold text-slate-900 dark:text-white">{r.flag_name}</h3>
                             <p className="font-mono text-xs text-slate-500 mt-1">{r.flag_key}</p>
                         </div>
-                        <PercentCircle className="w-5 h-5 text-cyan-500" />
+                        <PercentCircle className="w-5 h-5 text-teal-500" />
                     </div>
                     
                     <div className="mb-4">
@@ -352,7 +352,7 @@ function RolloutsGrid({ rollouts, isLoading }: { rollouts?: FeatureRollout[], is
                             <span className="font-bold text-slate-900 dark:text-white">{r.percentage}%</span>
                         </div>
                         <div className="w-full bg-slate-200 dark:bg-white/10 rounded-full h-2">
-                            <div className="bg-cyan-500 h-2 rounded-full transition-all duration-1000" style={{ width: `${r.percentage}%` }}></div>
+                            <div className="bg-teal-500 h-2 rounded-full transition-all duration-1000" style={{ width: `${r.percentage}%` }}></div>
                         </div>
                     </div>
                     
@@ -413,7 +413,7 @@ function ExperimentsGrid({ experiments, isLoading }: { experiments?: FeatureExpe
                     )}
 
                     <div className="flex items-start gap-4 mb-6">
-                        <div className="p-3 bg-purple-100 dark:bg-purple-900/30 rounded-lg text-purple-600 dark:text-purple-400">
+                        <div className="p-3 bg-emerald-100 dark:bg-emerald-900/30 rounded-lg text-emerald-600 dark:text-emerald-400">
                             <TestTubes className="w-6 h-6" />
                         </div>
                         <div>
@@ -425,25 +425,25 @@ function ExperimentsGrid({ experiments, isLoading }: { experiments?: FeatureExpe
                     </div>
                     
                     <div className="grid grid-cols-2 gap-4 mb-4">
-                        <div className={`p-4 rounded-lg border ${exp.winner === 'variation_a' ? 'border-green-500 bg-green-50 dark:bg-green-500/10' : 'border-slate-200/60 dark:border-white/10 bg-white dark:bg-white/5'}`}>
+                        <div className={`p-4 rounded-lg border ${exp.winner === 'variation_a' ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/10' : 'border-slate-200/60 dark:border-white/10 bg-white dark:bg-white/5'}`}>
                             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">VARIATION A (Control)</p>
                             <p className="text-2xl font-bold text-slate-900 dark:text-white">
                                 {exp.traffic_allocation}% Traffic
                             </p>
-                            {exp.winner === 'variation_a' && <span className="text-xs font-bold text-green-600 mt-2 block flex items-center gap-1"><Zap className="w-3 h-3"/> WINNER</span>}
+                            {exp.winner === 'variation_a' && <span className="text-xs font-bold text-emerald-600 mt-2 block flex items-center gap-1"><Zap className="w-3 h-3"/> WINNER</span>}
                         </div>
-                        <div className={`p-4 rounded-lg border ${exp.winner === 'variation_b' ? 'border-green-500 bg-green-50 dark:bg-green-500/10' : 'border-slate-200/60 dark:border-white/10 bg-white dark:bg-white/5'}`}>
+                        <div className={`p-4 rounded-lg border ${exp.winner === 'variation_b' ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/10' : 'border-slate-200/60 dark:border-white/10 bg-white dark:bg-white/5'}`}>
                             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">VARIATION B (Treatment)</p>
                             <p className="text-2xl font-bold text-slate-900 dark:text-white">
                                 {100 - exp.traffic_allocation}% Traffic
                             </p>
-                            {exp.winner === 'variation_b' && <span className="text-xs font-bold text-green-600 mt-2 block flex items-center gap-1"><Zap className="w-3 h-3"/> WINNER</span>}
+                            {exp.winner === 'variation_b' && <span className="text-xs font-bold text-emerald-600 mt-2 block flex items-center gap-1"><Zap className="w-3 h-3"/> WINNER</span>}
                         </div>
                     </div>
                     
                     <div className="flex justify-between items-center text-sm border-t border-slate-200/60 dark:border-white/10 pt-3">
                         <span className="text-slate-600 dark:text-slate-400">Statistical Confidence</span>
-                        <span className={`font-bold ${exp.confidence_score >= 95 ? 'text-green-600 dark:text-green-400' : 'text-orange-500'}`}>
+                        <span className={`font-bold ${exp.confidence_score >= 95 ? 'text-emerald-600 dark:text-emerald-400' : 'text-orange-500'}`}>
                             {exp.confidence_score}%
                         </span>
                     </div>

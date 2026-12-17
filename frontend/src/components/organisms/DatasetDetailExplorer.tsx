@@ -126,8 +126,8 @@ export function DatasetDetailExplorer({
   }
 
   const detailMetrics: DatasetMetric[] = [
-    { title: "Total Rows", value: dataset.row_count?.toLocaleString() || "0", icon: <TableIcon className="w-4 h-4 text-blue-500" />, colorClass: "bg-blue-500/5 group-hover:bg-blue-500/10" },
-    { title: "Columns", value: dataset.column_count?.toString() || "0", icon: <FileDigit className="w-4 h-4 text-purple-500" />, colorClass: "bg-purple-500/5 group-hover:bg-purple-500/10" },
+    { title: "Total Rows", value: dataset.row_count?.toLocaleString() || "0", icon: <TableIcon className="w-4 h-4 text-teal-500" />, colorClass: "bg-teal-500/5 group-hover:bg-teal-500/10" },
+    { title: "Columns", value: dataset.column_count?.toString() || "0", icon: <FileDigit className="w-4 h-4 text-emerald-500" />, colorClass: "bg-emerald-500/5 group-hover:bg-emerald-500/10" },
     { title: "Department", value: dataset.department || "Business Analytics", icon: <Info className="w-4 h-4 text-amber-500" />, colorClass: "bg-amber-500/5 group-hover:bg-amber-500/10" },
     { title: "Last Updated", value: new Date(dataset.updated_at).toLocaleDateString(), icon: <Calendar className="w-4 h-4 text-emerald-500" />, colorClass: "bg-emerald-500/5 group-hover:bg-emerald-500/10" }
   ]
@@ -181,8 +181,8 @@ export function DatasetDetailExplorer({
                 <Button
                   onClick={() => setIsShareModalOpen(true)}
                   variant="outline"
-                  className="bg-transparent border-blue-400/40 text-white hover:bg-blue-500/20 hover:text-white backdrop-blur-md h-12 px-6 rounded-xl font-bold transition-all hover:scale-105 active:scale-95">
-                  <Share2 className="w-5 h-5 mr-2.5 text-blue-300" />
+                  className="bg-transparent border-teal-400/40 text-white hover:bg-teal-500/20 hover:text-white backdrop-blur-md h-12 px-6 rounded-xl font-bold transition-all hover:scale-105 active:scale-95">
+                  <Share2 className="w-5 h-5 mr-2.5 text-teal-300" />
                   Share with Client
                 </Button>
               </>
@@ -233,7 +233,7 @@ export function DatasetDetailExplorer({
                   }
                 }}
                 title={dataset.pdf_url ? "Download AI PDF Report" : "Generate AI PDF from this dataset"}
-                className={`h-12 px-5 rounded-none font-bold transition-colors border-none ${dataset.pdf_url ? "bg-emerald-700 hover:bg-emerald-600 text-white" : "bg-violet-600 hover:bg-violet-500 text-white"}`}>
+                className={`h-12 px-5 rounded-none font-bold transition-colors border-none ${dataset.pdf_url ? "bg-emerald-700 hover:bg-emerald-600 text-white" : "bg-emerald-600 hover:bg-emerald-500 text-white"}`}>
                 {dataset.pdf_url ? "Download PDF" : "Generate PDF"}
               </Button>
             </div>

@@ -3,12 +3,13 @@ import { BarChart, Bar, LineChart, Line, PieChart, Pie, AreaChart, Area, Cell, X
 import { LayoutDashboard, FileSpreadsheet } from "lucide-react"
 import api from "@/lib/api"
 import { toast } from "sonner"
+import { BRAND_CHART_COLORS } from "@/lib/chartColors"
 
 interface BIDashboardViewerProps {
   report: any
 }
 
-const COLORS = ['#059669', '#0284c7', '#f59e0b', '#10b981', '#6366f1', '#ec4899', '#ef4444', '#8b5cf6']
+const COLORS = BRAND_CHART_COLORS
 
 export function BIDashboardViewer({ report }: BIDashboardViewerProps) {
   const data = report?.ai_blueprint
@@ -26,7 +27,7 @@ export function BIDashboardViewer({ report }: BIDashboardViewerProps) {
       link.click()
       link.remove()
       toast.success("Export complete!", { id: `dl-${report.id}` })
-    } catch (e) {
+    } catch {
       toast.error("Failed to export dashboard", { id: `dl-${report.id}` })
     }
   }

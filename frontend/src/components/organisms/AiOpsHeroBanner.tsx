@@ -81,7 +81,7 @@ export function AiOpsHeroBanner() {
       label: "Active Models",
       value: isLoading ? "—" : String(kpis?.available_models ?? 0),
       sub: "Across all providers",
-      color: "bg-purple-500",
+      color: "bg-emerald-500",
     },
     {
       icon: Activity,
@@ -95,7 +95,7 @@ export function AiOpsHeroBanner() {
       label: "Tokens Processed",
       value: isLoading ? "—" : formatNumber(kpis?.monthly_tokens ?? 0),
       sub: "Last 30 days",
-      color: "bg-pink-500",
+      color: "bg-amber-500",
     },
     {
       icon: DollarSign,
@@ -109,21 +109,21 @@ export function AiOpsHeroBanner() {
       label: "Avg Latency",
       value: isLoading ? "—" : `${kpis?.avg_latency_ms ?? 0}ms`,
       sub: "P50 response time",
-      color: "bg-cyan-500",
+      color: "bg-teal-500",
     },
     {
       icon: CheckCircle,
       label: "Success Rate",
       value: isLoading ? "—" : `${kpis?.success_rate ?? 0}%`,
       sub: "Uptime SLA",
-      color: "bg-green-500",
+      color: "bg-emerald-500",
     },
     {
       icon: Activity,
       label: "Health Score",
       value: isLoading ? "—" : `${kpis?.avg_health_score ?? 0}`,
       sub: "Platform avg / 100",
-      color: "bg-indigo-500",
+      color: "bg-emerald-500",
     },
   ];
 
@@ -145,7 +145,7 @@ export function AiOpsHeroBanner() {
               className="flex items-center gap-3 mb-2"
             >
               <div className="p-2.5 bg-white/10 rounded-xl border border-white/20">
-                <Brain size={22} className="text-purple-300" />
+                <Brain size={22} className="text-emerald-300" />
               </div>
               <h1 className="text-3xl font-bold text-white tracking-tight">
                 AI Infrastructure & Model Operations

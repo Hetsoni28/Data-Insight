@@ -13,10 +13,8 @@ import {
   X,
   AlertCircle,
   Building2,
-  Shield,
   Mail,
   CheckCircle2,
-  Lock,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -26,8 +24,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
-import type { AxiosError } from "axios"
-import type { ApiError } from "@/types"
+
+
 
 const PASSWORD_RULES = [
   { id: "length", text: "At least 8 characters", test: (v: string) => v.length >= 8 },
@@ -176,17 +174,17 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
 
           <div className="pt-2 space-y-3">
             {isAlreadyAccepted ? (
-              <Link href="/login" className="block">
-                <Button className="w-full h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm">
+              <Button asChild className="w-full h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm">
+                <Link href="/login">
                   Sign In to Your Account
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             ) : (
-              <Link href="/login" className="block">
-                <Button variant="outline" className="w-full h-11 border-slate-200 dark:border-white/10">
+              <Button asChild variant="outline" className="w-full h-11 border-slate-200 dark:border-white/10">
+                <Link href="/login">
                   Return to Sign In
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             )}
           </div>
         </motion.div>

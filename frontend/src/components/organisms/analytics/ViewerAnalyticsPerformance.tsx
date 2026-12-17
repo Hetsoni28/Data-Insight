@@ -14,9 +14,9 @@ interface ViewerAnalyticsPerformanceProps {
 
 const CARD_PALETTES = [
   { accent: "from-emerald-400 to-teal-500",    bar0: "#10b981", bar1: "#34d399", bar2: "#6ee7b7", tooltipBar: "bg-emerald-500", hoverBorder: "hover:border-emerald-400/40", cursor: "rgba(16,185,129,0.06)"  },
-  { accent: "from-violet-500 to-purple-600",   bar0: "#7c3aed", bar1: "#a78bfa", bar2: "#c4b5fd", tooltipBar: "bg-violet-500",  hoverBorder: "hover:border-violet-400/40",  cursor: "rgba(124,58,237,0.06)" },
+  { accent: "from-emerald-500 to-emerald-600",   bar0: "#047857", bar1: "#6ee7b7", bar2: "#c4b5fd", tooltipBar: "bg-emerald-500",  hoverBorder: "hover:border-emerald-400/40",  cursor: "rgba(124,58,237,0.06)" },
   { accent: "from-amber-400 to-orange-500",    bar0: "#f59e0b", bar1: "#fbbf24", bar2: "#fcd34d", tooltipBar: "bg-amber-500",   hoverBorder: "hover:border-amber-400/40",   cursor: "rgba(245,158,11,0.06)" },
-  { accent: "from-rose-400 to-pink-500",       bar0: "#f43f5e", bar1: "#fb7185", bar2: "#fda4af", tooltipBar: "bg-rose-500",    hoverBorder: "hover:border-rose-400/40",    cursor: "rgba(244,63,94,0.06)"  },
+  { accent: "from-rose-400 to-amber-500",       bar0: "#f43f5e", bar1: "#fb7185", bar2: "#fda4af", tooltipBar: "bg-rose-500",    hoverBorder: "hover:border-rose-400/40",    cursor: "rgba(244,63,94,0.06)"  },
 ];
 
 const makeTooltip = (palette: typeof CARD_PALETTES[0]) => {

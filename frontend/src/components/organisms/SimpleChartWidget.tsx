@@ -2,12 +2,13 @@
 
 import { ResponsiveContainer, BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import type { DashboardChartWidget } from "@/lib/tenant-dashboard.service";
+import { BRAND_CHART_COLORS } from "@/lib/chartColors";
 
 interface SimpleChartWidgetProps {
   widget: DashboardChartWidget;
 }
 
-const COLORS = ["#10b981", "#3b82f6", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4"];
+const COLORS = BRAND_CHART_COLORS;
 
 export function SimpleChartWidget({ widget }: SimpleChartWidgetProps) {
   if (widget.type === "kpi") {
@@ -51,7 +52,7 @@ export function SimpleChartWidget({ widget }: SimpleChartWidgetProps) {
               <XAxis dataKey={xAxisKey} tick={{ fontSize: 12, fill: "#64748b" }} tickLine={false} axisLine={false} />
               <YAxis tick={{ fontSize: 12, fill: "#64748b" }} tickLine={false} axisLine={false} />
               <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-              <Line type="monotone" dataKey={yAxisKey} stroke="#3b82f6" strokeWidth={3} dot={{ r: 4, fill: "#3b82f6", strokeWidth: 0 }} />
+              <Line type="monotone" dataKey={yAxisKey} stroke="#14b8a6" strokeWidth={3} dot={{ r: 4, fill: "#14b8a6", strokeWidth: 0 }} />
             </LineChart>
           ) : widget.type === "pie" ? (
             <PieChart>

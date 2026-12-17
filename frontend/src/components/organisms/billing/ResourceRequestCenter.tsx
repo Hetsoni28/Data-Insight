@@ -72,9 +72,9 @@ export function ResourceRequestCenter({
       case "completed":
         return <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold">Completed</Badge>
       case "approved":
-        return <Badge className="bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-bold">Approved</Badge>
+        return <Badge className="bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20 font-bold">Approved</Badge>
       case "provisioning":
-        return <Badge className="bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 font-bold animate-pulse">Provisioning</Badge>
+        return <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold animate-pulse">Provisioning</Badge>
       case "under_review":
         return <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold">Under Review</Badge>
       case "rejected":
@@ -88,9 +88,9 @@ export function ResourceRequestCenter({
     switch (type) {
       case "database": return <Database className="h-4 w-4 text-emerald-500" />
       case "storage": return <HardDrive className="h-4 w-4 text-teal-500" />
-      case "ai_tokens": return <Cpu className="h-4 w-4 text-violet-500" />
+      case "ai_tokens": return <Cpu className="h-4 w-4 text-emerald-500" />
       case "compute": return <Server className="h-4 w-4 text-amber-500" />
-      case "backup": return <ShieldCheck className="h-4 w-4 text-blue-500" />
+      case "backup": return <ShieldCheck className="h-4 w-4 text-teal-500" />
       default: return <Layers className="h-4 w-4 text-slate-500" />
     }
   }
@@ -111,7 +111,7 @@ export function ResourceRequestCenter({
         <CardHeader className="pb-4 border-b border-slate-100 dark:border-white/5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3.5">
-              <div className="p-3 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+              <div className="p-3 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                 <Layers className="h-5 w-5" />
               </div>
               <div>

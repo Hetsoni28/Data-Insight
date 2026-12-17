@@ -16,7 +16,7 @@ export const AiCopilotIllustration: React.FC = () => {
     <div className="relative w-64 h-64 flex items-center justify-center">
       {/* Glow */}
       <motion.div
-        className="absolute inset-0 bg-purple-500/10 dark:bg-purple-500/5 rounded-full blur-3xl"
+        className="absolute inset-0 bg-emerald-500/10 dark:bg-emerald-500/5 rounded-full blur-3xl"
         animate={{ scale: [1, 1.2, 1], opacity: [0.5, 0.8, 0.5] }}
         transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
       />
@@ -28,16 +28,16 @@ export const AiCopilotIllustration: React.FC = () => {
         animate={{ y: [-5, 5, -5] }}
         transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
       >
-        <div className="absolute inset-0 bg-gradient-to-tr from-purple-500/10 to-transparent opacity-50" />
+        <div className="absolute inset-0 bg-gradient-to-tr from-emerald-500/10 to-transparent opacity-50" />
         {/* Eyes / Visor */}
         <div className="w-16 h-8 bg-slate-900 dark:bg-black/60 rounded-full flex items-center justify-center gap-2 px-3 overflow-hidden border border-slate-700 dark:border-white/10">
           <motion.div
-            className="w-3 h-3 bg-purple-400 rounded-full shadow-[0_0_8px_rgba(168,85,247,0.8)]"
+            className="w-3 h-3 bg-emerald-400 rounded-full shadow-[0_0_8px_rgba(16, 185, 129,0.8)]"
             animate={{ scaleY: [1, 0.1, 1, 1, 1, 1], x: [0, 2, -2, 0, 0, 0] }}
             transition={{ duration: 3, repeat: Infinity, times: [0, 0.1, 0.2, 0.3, 0.4, 1] }}
           />
           <motion.div
-            className="w-3 h-3 bg-purple-400 rounded-full shadow-[0_0_8px_rgba(168,85,247,0.8)]"
+            className="w-3 h-3 bg-emerald-400 rounded-full shadow-[0_0_8px_rgba(16, 185, 129,0.8)]"
             animate={{ scaleY: [1, 0.1, 1, 1, 1, 1], x: [0, 2, -2, 0, 0, 0] }}
             transition={{ duration: 3, repeat: Infinity, times: [0, 0.1, 0.2, 0.3, 0.4, 1] }}
           />
@@ -51,9 +51,9 @@ export const AiCopilotIllustration: React.FC = () => {
         animate={{ opacity: 1, scale: 1 }}
         transition={{ delay: 0.5 }}
       >
-        <motion.div className="w-2 h-2 bg-purple-500 rounded-full" animate={{ y: [0, -3, 0] }} transition={{ duration: 0.6, repeat: Infinity, delay: 0 }} />
-        <motion.div className="w-2 h-2 bg-purple-500 rounded-full" animate={{ y: [0, -3, 0] }} transition={{ duration: 0.6, repeat: Infinity, delay: 0.2 }} />
-        <motion.div className="w-2 h-2 bg-purple-500 rounded-full" animate={{ y: [0, -3, 0] }} transition={{ duration: 0.6, repeat: Infinity, delay: 0.4 }} />
+        <motion.div className="w-2 h-2 bg-emerald-500 rounded-full" animate={{ y: [0, -3, 0] }} transition={{ duration: 0.6, repeat: Infinity, delay: 0 }} />
+        <motion.div className="w-2 h-2 bg-emerald-500 rounded-full" animate={{ y: [0, -3, 0] }} transition={{ duration: 0.6, repeat: Infinity, delay: 0.2 }} />
+        <motion.div className="w-2 h-2 bg-emerald-500 rounded-full" animate={{ y: [0, -3, 0] }} transition={{ duration: 0.6, repeat: Infinity, delay: 0.4 }} />
       </motion.div>
 
       {/* Waveform Bottom */}
@@ -61,7 +61,7 @@ export const AiCopilotIllustration: React.FC = () => {
         {bars.map((bar, i) => (
           <motion.div
             key={i}
-            className="w-1.5 bg-purple-500/40 dark:bg-purple-500/30 rounded-t-full"
+            className="w-1.5 bg-emerald-500/40 dark:bg-emerald-500/30 rounded-t-full"
             animate={{ height: [10, bar.heightEnd, 10] }}
             transition={{ duration: bar.duration, repeat: Infinity, ease: "easeInOut" }}
           />

@@ -51,32 +51,34 @@ export function AnalystAiCopilotCard() {
           </p>
 
           <div className="mt-auto space-y-3">
-            <Link href={`${basePath}/dashboard/ai`} className="block w-full">
-              <motion.div whileHover={{ x: 4 }} transition={{ duration: 0.2 }}>
-                <Button
-                  variant="secondary"
-                  className="w-full justify-between text-emerald-950 bg-white hover:bg-emerald-50 dark:bg-emerald-400 dark:text-emerald-950 dark:hover:bg-emerald-300 shadow-md border-0 h-auto py-3.5 px-4 font-bold rounded-2xl group/btn transition-all"
-                >
+            <motion.div whileHover={{ x: 4 }} transition={{ duration: 0.2 }}>
+              <Button
+                asChild
+                variant="secondary"
+                className="w-full justify-between text-emerald-950 bg-white hover:bg-emerald-50 dark:bg-emerald-400 dark:text-emerald-950 dark:hover:bg-emerald-300 shadow-md border-0 h-auto py-3.5 px-4 font-bold rounded-2xl group/btn transition-all"
+              >
+                <Link href={`${basePath}/dashboard/ai`}>
                   <span className="truncate flex items-center gap-2 text-xs">
                     <Zap className="w-4 h-4 text-emerald-600 dark:text-emerald-950 fill-emerald-600 dark:fill-emerald-950" />
                     Analyze my latest dataset...
                   </span>
                   <ArrowRight className="w-4 h-4 text-emerald-700 dark:text-emerald-950 group-hover/btn:translate-x-1 transition-transform shrink-0" />
-                </Button>
-              </motion.div>
-            </Link>
+                </Link>
+              </Button>
+            </motion.div>
 
-            <Link href={`${basePath}/dashboard/ai`} className="block w-full">
-              <motion.div whileHover={{ x: 4 }} transition={{ duration: 0.2 }}>
-                <Button
-                  variant="secondary"
-                  className="w-full justify-between text-white bg-white/15 hover:bg-white/25 dark:bg-slate-800/80 dark:text-slate-200 border border-white/20 dark:border-slate-700/60 h-auto py-3.5 px-4 font-semibold rounded-2xl backdrop-blur-md group/btn transition-all"
-                >
+            <motion.div whileHover={{ x: 4 }} transition={{ duration: 0.2 }}>
+              <Button
+                asChild
+                variant="secondary"
+                className="w-full justify-between text-white bg-white/15 hover:bg-white/25 dark:bg-slate-800/80 dark:text-slate-200 border border-white/20 dark:border-slate-700/60 h-auto py-3.5 px-4 font-semibold rounded-2xl backdrop-blur-md group/btn transition-all"
+              >
+                <Link href={`${basePath}/dashboard/ai`}>
                   <span className="truncate text-xs">Find anomalies in recent data...</span>
                   <ArrowRight className="w-4 h-4 text-emerald-200 dark:text-slate-400 group-hover/btn:translate-x-1 transition-transform shrink-0" />
-                </Button>
-              </motion.div>
-            </Link>
+                </Link>
+              </Button>
+            </motion.div>
           </div>
         </div>
       </div>

@@ -40,12 +40,12 @@ export function DatasetHeaderBanner({
       <div className="relative z-10 flex flex-col gap-6">
         <div className="space-y-5">
           {showBack && backLink && (
-            <Link href={backLink}>
-              <Button variant="ghost" size="sm" className="pl-0 text-emerald-200/60 hover:text-white hover:bg-transparent -ml-2 mb-2 transition-colors">
+            <Button asChild variant="ghost" size="sm" className="pl-0 text-emerald-200/60 hover:text-white hover:bg-transparent -ml-2 mb-2 transition-colors">
+              <Link href={backLink}>
                 <ArrowLeft className="w-4 h-4 mr-2" />
                 Back to Explorer
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           )}
 
           <div className="flex flex-col md:flex-row md:items-center gap-5">

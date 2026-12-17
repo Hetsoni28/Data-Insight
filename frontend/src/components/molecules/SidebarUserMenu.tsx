@@ -4,7 +4,7 @@ const ROLE_CONFIG: Record<string, { label: string; bg: string; icon: React.Eleme
   owner:     { label: "Platform Owner", bg: "bg-amber-500/20 text-amber-400 border-amber-500/30",   icon: Crown    },
   org_admin: { label: "Org Admin",      bg: "bg-emerald-500/20 text-emerald-400 border-emerald-500/30", icon: Shield  },
   manager:   { label: "Manager",        bg: "bg-teal-500/20 text-teal-300 border-teal-500/30",     icon: Users    },
-  analyst:   { label: "Analyst",        bg: "bg-cyan-500/20 text-cyan-300 border-cyan-500/30",     icon: BarChart2},
+  analyst:   { label: "Analyst",        bg: "bg-teal-500/20 text-teal-300 border-teal-500/30",     icon: BarChart2},
   viewer:    { label: "Viewer",         bg: "bg-white/10 text-white/70 border-white/20",          icon: Eye      },
 }
 

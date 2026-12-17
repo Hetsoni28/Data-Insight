@@ -19,7 +19,7 @@ function ProvisioningBadge({ status }: { status: string }) {
   const config: Record<string, { label: string; className: string; icon: any }> = {
     none:         { label: "Shared",  className: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",        icon: Database },
     pending:      { label: "Ready to move",           className: "bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",     icon: Database },
-    migrating:    { label: "Moving data...",   className: "bg-sky-100 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",            icon: Loader2 },
+    migrating:    { label: "Moving data...",   className: "bg-teal-100 text-teal-700 dark:bg-teal-500/10 dark:text-teal-400",            icon: Loader2 },
     ready:        { label: "Dedicated — Ready", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400", icon: CheckCircle2 },
     failed:       { label: "Failed",            className: "bg-rose-100 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400",         icon: AlertTriangle },
   }
@@ -193,7 +193,7 @@ export function TenantProvisioningModal({ tenantId, tenantName, isOpen, onClose 
           )}
 
           {isMoving && (
-            <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-500/5 border border-sky-200 dark:border-sky-500/20 space-y-2 text-xs text-sky-800 dark:text-sky-300">
+            <div className="p-3 rounded-xl bg-teal-50 dark:bg-teal-500/5 border border-teal-200 dark:border-teal-500/20 space-y-2 text-xs text-teal-800 dark:text-teal-300">
               <p>
                 The data is being copied. Members of {tenantName} see a &quot;please try again in a few
                 minutes&quot; message on their data pages until this is finished. You can close this window.

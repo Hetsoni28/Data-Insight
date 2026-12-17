@@ -1,10 +1,18 @@
 "use client"
 
 import { useState, useMemo } from "react"
-import { 
-  Search, Filter, ChevronDown, MoreHorizontal, ArrowUpDown, 
-  CheckCircle2, XCircle, AlertCircle, Eye, Edit, ShieldAlert,
-  Download, Server
+import {
+  Search,
+  Filter,
+  MoreHorizontal,
+  ArrowUpDown,
+  CheckCircle2,
+  AlertCircle,
+  Eye,
+  Edit,
+  ShieldAlert,
+  Download,
+  Server,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -203,7 +211,7 @@ export function SubscriptionDataGrid({ data, isLoading }: DataGridProps) {
                 </td>
                 <td className="px-6 py-4">
                   <Badge variant="outline" className={`
-                    ${tenant.plan.toLowerCase() === 'enterprise' ? 'border-purple-200 text-purple-700 bg-purple-50 dark:border-purple-500/20 dark:text-purple-400 dark:bg-purple-500/10' : ''}
+                    ${tenant.plan.toLowerCase() === 'enterprise' ? 'border-emerald-200 text-emerald-700 bg-emerald-50 dark:border-emerald-500/20 dark:text-emerald-400 dark:bg-emerald-500/10' : ''}
                     ${tenant.plan.toLowerCase() === 'professional' || tenant.plan.toLowerCase() === 'pro' ? 'border-emerald-200 text-emerald-700 bg-emerald-50 dark:border-emerald-500/20 dark:text-emerald-400 dark:bg-emerald-500/10' : ''}
                     ${tenant.plan.toLowerCase() === 'starter' || tenant.plan.toLowerCase() === 'free' ? 'border-slate-200 text-slate-700 bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:bg-white/5' : ''}
                   `}>

@@ -2,8 +2,14 @@
 
 import { motion } from "framer-motion";
 import {
-  FileText, LayoutDashboard, Database, Eye, Download, Bookmark,
-  Bell, Brain, TrendingUp, ArrowRight
+  FileText,
+  LayoutDashboard,
+  Database,
+  Eye,
+  Download,
+  Bookmark,
+  Bell,
+  Brain,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ViewerKpis } from "@/lib/tenant-dashboard.service";
@@ -83,12 +89,12 @@ const buildKpiCards = (kpis: ViewerKpis) => [
 const colorMap: Record<string, { bg: string; border: string; icon: string; glow: string }> = {
   emerald: { bg: "bg-emerald-50 dark:bg-emerald-500/10", border: "border-emerald-200 dark:border-emerald-500/30", icon: "text-emerald-600 dark:text-emerald-400", glow: "bg-emerald-500/10" },
   teal:    { bg: "bg-teal-50 dark:bg-teal-500/10",       border: "border-teal-200 dark:border-teal-500/30",       icon: "text-teal-600 dark:text-teal-400",       glow: "bg-teal-500/10" },
-  cyan:    { bg: "bg-cyan-50 dark:bg-cyan-500/10",        border: "border-cyan-200 dark:border-cyan-500/30",        icon: "text-cyan-600 dark:text-cyan-400",        glow: "bg-cyan-500/10" },
-  indigo:  { bg: "bg-indigo-50 dark:bg-indigo-500/10",    border: "border-indigo-200 dark:border-indigo-500/30",    icon: "text-indigo-600 dark:text-indigo-400",    glow: "bg-indigo-500/10" },
-  violet:  { bg: "bg-violet-50 dark:bg-violet-500/10",    border: "border-violet-200 dark:border-violet-500/30",    icon: "text-violet-600 dark:text-violet-400",    glow: "bg-violet-500/10" },
+  cyan:    { bg: "bg-teal-50 dark:bg-teal-500/10",        border: "border-teal-200 dark:border-teal-500/30",        icon: "text-teal-600 dark:text-teal-400",        glow: "bg-teal-500/10" },
+  indigo:  { bg: "bg-emerald-50 dark:bg-emerald-500/10",    border: "border-emerald-200 dark:border-emerald-500/30",    icon: "text-emerald-600 dark:text-emerald-400",    glow: "bg-emerald-500/10" },
+  violet:  { bg: "bg-emerald-50 dark:bg-emerald-500/10",    border: "border-emerald-200 dark:border-emerald-500/30",    icon: "text-emerald-600 dark:text-emerald-400",    glow: "bg-emerald-500/10" },
   amber:   { bg: "bg-amber-50 dark:bg-amber-500/10",      border: "border-amber-200 dark:border-amber-500/30",      icon: "text-amber-600 dark:text-amber-400",      glow: "bg-amber-500/10" },
   rose:    { bg: "bg-rose-50 dark:bg-rose-500/10",        border: "border-rose-200 dark:border-rose-500/30",        icon: "text-rose-600 dark:text-rose-400",        glow: "bg-rose-500/10" },
-  purple:  { bg: "bg-purple-50 dark:bg-purple-500/10",    border: "border-purple-200 dark:border-purple-500/30",    icon: "text-purple-600 dark:text-purple-400",    glow: "bg-purple-500/10" },
+  purple:  { bg: "bg-emerald-50 dark:bg-emerald-500/10",    border: "border-emerald-200 dark:border-emerald-500/30",    icon: "text-emerald-600 dark:text-emerald-400",    glow: "bg-emerald-500/10" },
 };
 
 export function ViewerKpiGrid({ kpis, isLoading }: ViewerKpiGridProps) {

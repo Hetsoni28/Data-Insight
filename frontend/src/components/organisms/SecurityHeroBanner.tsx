@@ -50,7 +50,7 @@ export function SecurityHeroBanner({ overview, isLoading }: SecurityHeroBannerPr
                         {isCritical ? (
                             <ShieldAlert className="h-6 w-6 text-red-400" />
                         ) : (
-                            <ShieldCheck className="h-6 w-6 text-green-400" />
+                            <ShieldCheck className="h-6 w-6 text-emerald-400" />
                         )}
                     </div>
                     <div>
@@ -59,7 +59,7 @@ export function SecurityHeroBanner({ overview, isLoading }: SecurityHeroBannerPr
                             {isLoading ? (
                                 <div className="h-8 w-16 bg-slate-800 rounded animate-pulse" />
                             ) : (
-                                <span className={`text-3xl font-bold ${isCritical ? 'text-red-400' : 'text-green-400'}`}>
+                                <span className={`text-3xl font-bold ${isCritical ? 'text-red-400' : 'text-emerald-400'}`}>
                                     {overview?.security_score?.toFixed(0)}/100
                                 </span>
                             )}
@@ -101,10 +101,10 @@ export function SecurityHeroBanner({ overview, isLoading }: SecurityHeroBannerPr
             
             <div className="absolute top-4 right-4 flex items-center gap-2">
                 <div className="flex h-3 w-3">
-                    <span className="animate-ping absolute inline-flex h-3 w-3 rounded-full bg-green-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+                    <span className="animate-ping absolute inline-flex h-3 w-3 rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
                 </div>
-                <span className="text-xs font-medium text-green-400 tracking-wider">LIVE TELEMETRY</span>
+                <span className="text-xs font-medium text-emerald-400 tracking-wider">LIVE TELEMETRY</span>
             </div>
         </div>
     );

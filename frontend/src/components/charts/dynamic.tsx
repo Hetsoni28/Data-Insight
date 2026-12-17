@@ -54,11 +54,6 @@ export const DynamicForecastingChart = dynamic(
   { ssr: false, loading: () => <ChartSkeleton /> }
 )
 
-export const DynamicRevenueAnalyticsCharts = dynamic(
-  () => import("@/components/organisms/RevenueAnalyticsCharts").then((m) => m.RevenueAnalyticsCharts),
-  { ssr: false, loading: () => <ChartSkeleton /> }
-)
-
 // --- Organization Admin Dashboard ---------------------------------------------
 
 export const DynamicOrganizationAnalytics = dynamic(
@@ -75,32 +70,5 @@ export const DynamicViewerAnalyticsCenter = dynamic(
 
 export const DynamicManagerAnalyticsCenter = dynamic(
   () => import("@/components/organisms/analytics/ManagerAnalyticsCenter").then((m) => m.ManagerAnalyticsCenter),
-  { ssr: false, loading: () => <ChartSkeleton /> }
-)
-
-// --- AI & Shared Charts -------------------------------------------------------
-
-export const DynamicAiAnalyticsCharts = dynamic(
-  () => import("@/components/organisms/AiAnalyticsCharts").then((m) => m.AiAnalyticsCharts),
-  { ssr: false, loading: () => <SmallChartSkeleton /> }
-)
-
-export const DynamicAiProviderAnalytics = dynamic(
-  () => import("@/components/organisms/AiProviderAnalytics").then((m) => m.AiProviderAnalytics),
-  { ssr: false, loading: () => <ChartSkeleton /> }
-)
-
-export const DynamicSystemMonitoring = dynamic(
-  () => import("@/components/organisms/SystemMonitoring").then((m) => m.SystemMonitoring),
-  { ssr: false, loading: () => <ChartSkeleton /> }
-)
-
-export const DynamicBIDashboardViewer = dynamic(
-  () => import("@/components/organisms/BIDashboardViewer").then((m) => m.BIDashboardViewer),
-  { ssr: false, loading: () => <ChartSkeleton /> }
-)
-
-export const DynamicCopilotChat = dynamic(
-  () => import("@/components/organisms/CopilotChat").then((m) => m.CopilotChat),
   { ssr: false, loading: () => <ChartSkeleton /> }
 )

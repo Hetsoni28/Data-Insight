@@ -32,7 +32,7 @@ function fmtBytes(b: number) {
 }
 const GRADES: Record<string, string> = {
   A: "text-emerald-600 bg-emerald-50 border-emerald-200",
-  B: "text-blue-600 bg-blue-50 border-blue-200",
+  B: "text-teal-600 bg-teal-50 border-teal-200",
   C: "text-amber-600 bg-amber-50 border-amber-200",
   D: "text-orange-600 bg-orange-50 border-orange-200",
   F: "text-red-600 bg-red-50 border-red-200",
@@ -135,8 +135,8 @@ export default function SharePage() {
         {/* Stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
-            { label: "Total Rows", value: fmt(data.row_count), color: "text-blue-600 bg-blue-50" },
-            { label: "Columns", value: fmt(data.column_count), color: "text-purple-600 bg-purple-50" },
+            { label: "Total Rows", value: fmt(data.row_count), color: "text-teal-600 bg-teal-50" },
+            { label: "Columns", value: fmt(data.column_count), color: "text-emerald-600 bg-emerald-50" },
             { label: "File Size", value: fmtBytes(data.file_size_bytes), color: "text-slate-600 bg-slate-50" },
             { label: "Quality Score", value: `${data.quality_score ?? "—"}/100`, color: "text-emerald-600 bg-emerald-50" },
           ].map(({ label, value, color }) => (
@@ -175,7 +175,7 @@ export default function SharePage() {
             <div className="flex flex-col sm:flex-row gap-3">
               {data.allow_excel_download && data.has_excel && (
                 <button onClick={() => download("excel")} disabled={dl === "excel"}
-                  className="flex-1 flex items-center justify-center gap-2 h-12 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white font-bold shadow-lg transition-all disabled:opacity-60">
+                  className="flex-1 flex items-center justify-center gap-2 h-12 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-bold shadow-lg transition-all disabled:opacity-60">
                   {dl === "excel" ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />Downloading...</> : <><Download className="w-4 h-4" />Download AI Excel</>}
                 </button>
               )}

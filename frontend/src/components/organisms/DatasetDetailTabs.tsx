@@ -78,7 +78,7 @@ export function DatasetDetailTabs({
             <PieChart className="w-4 h-4 mr-2 text-rose-500" /> Visualizations
           </TabsTrigger>
           {!isViewer && (
-            <TabsTrigger value="compare" className="rounded-xl py-3 font-bold text-slate-600 dark:text-slate-400 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-800 data-[state=active]:text-indigo-600 dark:data-[state=active]:text-indigo-400 data-[state=active]:shadow-sm transition-all">
+            <TabsTrigger value="compare" className="rounded-xl py-3 font-bold text-slate-600 dark:text-slate-400 data-[state=active]:bg-white dark:data-[state=active]:bg-slate-800 data-[state=active]:text-emerald-600 dark:data-[state=active]:text-emerald-400 data-[state=active]:shadow-sm transition-all">
               <ArrowRightLeft className="w-4 h-4 mr-2" /> Compare
             </TabsTrigger>
           )}
@@ -91,7 +91,7 @@ export function DatasetDetailTabs({
             )}
 
 
-            <TabsTrigger value="forecast" className="rounded-full px-6 py-2.5 data-[state=active]:bg-blue-500 data-[state=active]:text-white data-[state=active]:shadow-lg shadow-blue-500/30 transition-all">
+            <TabsTrigger value="forecast" className="rounded-full px-6 py-2.5 data-[state=active]:bg-teal-500 data-[state=active]:text-white data-[state=active]:shadow-lg shadow-teal-500/30 transition-all">
               <Sparkles className="w-4 h-4 mr-2" />
               AI Forecast
             </TabsTrigger>
@@ -200,7 +200,7 @@ export function DatasetDetailTabs({
                         <TableCell className="py-4">
                           <div className="flex gap-2">
                             {col.nullable && <Badge variant="secondary" className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-md">NULL</Badge>}
-                            {col.unique && <Badge variant="secondary" className="text-[10px] font-bold bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-md">UNIQUE</Badge>}
+                            {col.unique && <Badge variant="secondary" className="text-[10px] font-bold bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 rounded-md">UNIQUE</Badge>}
                             {!col.nullable && !col.unique && <span className="text-xs text-slate-300 dark:text-slate-600">-</span>}
                           </div>
                         </TableCell>
@@ -281,15 +281,15 @@ export function DatasetDetailTabs({
               </ul>
             </div>
             
-            <div className="bg-white/70 dark:bg-slate-900/60 backdrop-blur-xl border border-blue-500/20 rounded-3xl p-8 shadow-xl shadow-slate-200/50 dark:shadow-none md:col-span-2 lg:col-span-1 relative overflow-hidden group">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/5 rounded-full blur-3xl -mr-16 -mt-16 group-hover:bg-blue-500/10 transition-colors" />
+            <div className="bg-white/70 dark:bg-slate-900/60 backdrop-blur-xl border border-teal-500/20 rounded-3xl p-8 shadow-xl shadow-slate-200/50 dark:shadow-none md:col-span-2 lg:col-span-1 relative overflow-hidden group">
+              <div className="absolute top-0 right-0 w-32 h-32 bg-teal-500/5 rounded-full blur-3xl -mr-16 -mt-16 group-hover:bg-teal-500/10 transition-colors" />
               <h4 className="font-extrabold text-xl text-slate-900 dark:text-white flex items-center mb-6 relative z-10">
-                <Zap className="w-6 h-6 mr-3 text-blue-500" /> Opportunities
+                <Zap className="w-6 h-6 mr-3 text-teal-500" /> Opportunities
               </h4>
               <ul className="space-y-4 relative z-10">
                 {insights?.opportunities?.length > 0 ? insights.opportunities.map((opp: string, i: number) => (
                   <li key={i} className="flex items-start text-slate-700 dark:text-slate-300 font-medium">
-                    <span className="w-2 h-2 rounded-full bg-blue-500 mt-2 mr-4 flex-shrink-0 shadow-[0_0_8px_rgba(59,130,246,0.5)]" />
+                    <span className="w-2 h-2 rounded-full bg-teal-500 mt-2 mr-4 flex-shrink-0 shadow-[0_0_8px_rgba(20, 184, 166,0.5)]" />
                     {opp}
                   </li>
                 )) : (
@@ -339,7 +339,7 @@ export function DatasetDetailTabs({
                   
                   {chart.type === 'kpi' ? (
                      <div className="text-center z-10">
-                        <div className="text-6xl font-extrabold text-transparent bg-clip-text bg-gradient-to-br from-emerald-500 to-blue-600 drop-shadow-sm">{chart.metrics?.value?.toLocaleString() || 0}</div>
+                        <div className="text-6xl font-extrabold text-transparent bg-clip-text bg-gradient-to-br from-emerald-500 to-teal-600 drop-shadow-sm">{chart.metrics?.value?.toLocaleString() || 0}</div>
                         <div className="text-lg font-bold text-slate-500 mt-4 bg-slate-100 dark:bg-slate-800 px-4 py-1.5 rounded-full inline-block">Median: {chart.metrics?.median || 0}</div>
                      </div>
                   ) : (
@@ -366,7 +366,7 @@ export function DatasetDetailTabs({
                             <RechartsTooltip contentStyle={{borderRadius: '16px', border: '1px solid rgba(16, 185, 129, 0.2)', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', fontWeight: 'bold'}} />
                             <Pie data={chart.data} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={110} innerRadius={70} paddingAngle={5}>
                               {chart.data?.map((_: any, index: number) => (
-                                <Cell key={`cell-${index}`} fill={['#10b981', '#3b82f6', '#f43f5e', '#f59e0b', '#8b5cf6'][index % 5]} stroke="transparent" />
+                                <Cell key={`cell-${index}`} fill={['#10b981', '#14b8a6', '#f43f5e', '#f59e0b', '#34d399'][index % 5]} stroke="transparent" />
                               ))}
                             </Pie>
                           </RechartsPieChart>

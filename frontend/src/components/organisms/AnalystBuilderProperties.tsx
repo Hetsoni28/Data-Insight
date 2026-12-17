@@ -2,7 +2,7 @@
 
 import React from "react"
 import { useBuilderStore } from "@/store/useBuilderStore"
-import { Settings2, Database, Sliders, Type as TypeIcon, BarChart, Hash, Layers, CheckCircle2, ChevronRight } from "lucide-react"
+import { Settings2, Database, Sliders, Type as TypeIcon, BarChart, Hash, Layers } from "lucide-react"
 import { DatasetService } from "@/lib/dataset.service"
 import { useQuery } from "@tanstack/react-query"
 import { useWorkspaceStore } from "@/store/workspaceStore"
@@ -135,7 +135,7 @@ export function AnalystBuilderProperties() {
                   {selectedWidget.type !== 'kpi' && (
                     <div>
                       <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
-                        <Layers className="w-3.5 h-3.5 text-indigo-500" />
+                        <Layers className="w-3.5 h-3.5 text-emerald-500" />
                         Dimension (Category)
                       </label>
                       <select

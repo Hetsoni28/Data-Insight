@@ -161,7 +161,7 @@ export function OrganizationDetailsDrawer({ isOpen, onClose, tenant }: { isOpen:
               <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">Active Users</div>
             </div>
             <div className="p-4 rounded-xl border border-slate-100 dark:border-white/10 bg-white dark:bg-white/5">
-              <HardDrive className="w-5 h-5 text-sky-500 mb-2" />
+              <HardDrive className="w-5 h-5 text-teal-500 mb-2" />
               <div className="text-2xl font-bold text-slate-900 dark:text-white">{tenant?.storage_used}<span className="text-sm font-normal text-slate-500 dark:text-slate-400">GB</span></div>
               <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">Storage Used</div>
             </div>
@@ -279,14 +279,6 @@ export function OrganizationDetailsDrawer({ isOpen, onClose, tenant }: { isOpen:
           )}
 
           <div className="flex gap-3">
-            <Button
-              variant="outline"
-              disabled
-              title="Impersonation requires elevated backend access — coming soon"
-              className="opacity-50 cursor-not-allowed"
-            >
-              Impersonate
-            </Button>
             <Button
               className="bg-[#0A3A2A] hover:bg-[#06261c] text-white"
               onClick={isEditing ? handleSaveEdit : handleStartEdit}

@@ -62,7 +62,7 @@ export function ProfileHero({ user, profileData, avatarUrl, setIsAvatarModalOpen
                 {displayRole}
               </span>
               {user?.is_email_verified && (
-                <span className="px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 text-xs font-bold uppercase tracking-wider border border-blue-200/50 dark:border-blue-500/20 shadow-sm">
+                <span className="px-3 py-1 rounded-full bg-teal-50 dark:bg-teal-500/10 text-teal-700 dark:text-teal-400 text-xs font-bold uppercase tracking-wider border border-teal-200/50 dark:border-teal-500/20 shadow-sm">
                   Verified
                 </span>
               )}

@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PaginationControls } from "@/components/molecules/PaginationControls";
-import { Link, Cloud, Database, CreditCard, Mail, Cpu, BarChart2, CheckCircle2, XCircle, AlertTriangle, Wifi, WifiOff, Settings2, PlayCircle, GitBranch, ArrowRight, Webhook, Clock } from "lucide-react";
+import { Link, Cloud, Database, CreditCard, Mail, Cpu, BarChart2, CheckCircle2, AlertTriangle, Wifi, WifiOff, ArrowRight, Webhook, Clock } from "lucide-react";
 import { 
   getConnectedIntegrations, 
   getWebhooks, 
@@ -19,14 +19,14 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
 // ─── HELPERS ───────────────────────────────────────────────────────────────
 function StatusIcon({ status }: { status: IntegrationConnection["status"] }) {
-  if (status === "online") return <Wifi size={14} className="text-emerald-600 dark:text-green-400" />;
+  if (status === "online") return <Wifi size={14} className="text-emerald-600 dark:text-emerald-400" />;
   if (status === "degraded") return <AlertTriangle size={14} className="text-amber-600 dark:text-amber-400" />;
   return <WifiOff size={14} className="text-red-600 dark:text-red-400" />;
 }
 
 function StatusBadge({ status }: { status: IntegrationConnection["status"] }) {
   const map = {
-    online: "bg-emerald-50 dark:bg-green-500/10 text-emerald-700 dark:text-green-400 border-emerald-200 dark:border-green-500/20",
+    online: "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20",
     degraded: "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/20",
     offline: "bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-400 border-red-200 dark:border-red-500/20",
     maintenance: "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20",
@@ -40,7 +40,7 @@ function StatusBadge({ status }: { status: IntegrationConnection["status"] }) {
 }
 
 function HealthBar({ score }: { score: number }) {
-  const color = score >= 95 ? "bg-emerald-500 dark:bg-green-400" : score >= 80 ? "bg-amber-500 dark:bg-amber-400" : "bg-red-500 dark:bg-red-400";
+  const color = score >= 95 ? "bg-emerald-500 dark:bg-emerald-400" : score >= 80 ? "bg-amber-500 dark:bg-amber-400" : "bg-red-500 dark:bg-red-400";
   return (
     <div className="flex items-center gap-2 w-full">
       <div className="flex-1 h-1.5 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
@@ -168,7 +168,7 @@ function WebhooksTable({ webhooks }: { webhooks: WebhookEndpoint[] }) {
               </td>
               <td className="py-3 px-4"><span className="text-xs bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-white/50 px-2 py-0.5 rounded font-mono">{w.events.join(", ")}</span></td>
               <td className="py-3 px-4">
-                {w.is_active ? <span className="text-xs text-emerald-600 dark:text-green-400 bg-emerald-50 dark:bg-green-500/10 px-2 py-1 rounded-full">Active</span> : <span className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 px-2 py-1 rounded-full">Paused</span>}
+                {w.is_active ? <span className="text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 px-2 py-1 rounded-full">Active</span> : <span className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 px-2 py-1 rounded-full">Paused</span>}
               </td>
               <td className="py-3 px-4"><span className="text-sm text-slate-700 dark:text-white/70">{w.success_rate}%</span></td>
               <td className="py-3 px-4"><span className="text-sm text-slate-700 dark:text-white/70">{w.latency_ms}ms</span></td>
@@ -217,7 +217,7 @@ function WorkflowsGrid({ workflows }: { workflows: AutomationWorkflow[] }) {
         <motion.div key={w.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} className="p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 hover:border-slate-300 dark:hover:border-white/20 transition-all">
           <div className="flex items-center justify-between mb-3">
             <span className="text-xs bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-2 py-1 rounded-full uppercase tracking-wider font-semibold">{w.trigger_type}</span>
-            {w.status === "active" ? <CheckCircle2 size={16} className="text-emerald-500 dark:text-green-400" /> : <AlertTriangle size={16} className="text-amber-500 dark:text-amber-400" />}
+            {w.status === "active" ? <CheckCircle2 size={16} className="text-emerald-500 dark:text-emerald-400" /> : <AlertTriangle size={16} className="text-amber-500 dark:text-amber-400" />}
           </div>
           <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-1">{w.name}</h4>
           <p className="text-xs text-slate-500 dark:text-white/50 mb-4">{w.description}</p>
@@ -228,7 +228,7 @@ function WorkflowsGrid({ workflows }: { workflows: AutomationWorkflow[] }) {
           </div>
           <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-white/10 text-xs">
             <span className="text-slate-500 dark:text-white/50">{w.execution_count.toLocaleString()} runs</span>
-            <span className="text-emerald-600 dark:text-green-400 font-medium">{w.success_rate}% success</span>
+            <span className="text-emerald-600 dark:text-emerald-400 font-medium">{w.success_rate}% success</span>
           </div>
         </motion.div>
       ))}
@@ -265,7 +265,7 @@ function LogsTable({ logs }: { logs: IntegrationLog[] }) {
   );
 
   const getStatusColor = (code: number) => {
-    if (code < 300) return "text-emerald-600 dark:text-green-400 bg-emerald-50 dark:bg-green-500/10 border-emerald-200 dark:border-green-500/20";
+    if (code < 300) return "text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20";
     if (code < 500) return "text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20";
     return "text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/20";
   };
@@ -281,7 +281,7 @@ function LogsTable({ logs }: { logs: IntegrationLog[] }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-          {paginatedLogs.map((l, i) => (
+          {paginatedLogs.map((l) => (
             <tr key={l.id} className="group hover:bg-slate-50 dark:hover:bg-white/3 transition-colors">
               <td className="py-2.5 px-4 pl-0"><span className="text-xs text-slate-500 dark:text-white/50 font-mono">{new Date(l.timestamp).toLocaleString()}</span></td>
               <td className="py-2.5 px-4"><span className="text-sm text-slate-700 dark:text-white/70">{l.provider}</span></td>

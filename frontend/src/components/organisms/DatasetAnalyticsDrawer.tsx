@@ -9,7 +9,7 @@ import { CorrelationHeatmap } from "@/components/molecules/CorrelationHeatmap";
 import { DistributionChart } from "@/components/molecules/DistributionChart";
 import { BarChart2, MessageSquare, FileText, Loader2, Play, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import api from "@/lib/api";
+
 import { AIService } from "@/lib/ai.service";
 import { ReportService } from "@/lib/report.service";
 import { DatasetService } from "@/lib/dataset.service";
@@ -101,7 +101,7 @@ export function DatasetAnalyticsDrawer({ isOpen, onClose, datasetId, datasetName
             setIsGeneratingNarrative(false);
             toast.error("Failed to generate AI Narrative.");
           }
-        } catch (err) {
+        } catch {
           // continue polling
         }
       }, 3000);
@@ -146,7 +146,7 @@ export function DatasetAnalyticsDrawer({ isOpen, onClose, datasetId, datasetName
             setIsGeneratingForecast(false);
             toast.error("Failed to generate AI Forecast.");
           }
-        } catch (err) {
+        } catch {
           // continue polling
         }
       }, 3000);
@@ -231,7 +231,7 @@ export function DatasetAnalyticsDrawer({ isOpen, onClose, datasetId, datasetName
 
             <div className="flex-1 overflow-hidden flex flex-col min-h-0 relative bg-slate-50/30 dark:bg-white/5">
               <TabsContent value="copilot" className="h-full w-full m-0 data-[state=active]:flex flex-col overflow-hidden">
-                <CopilotChat datasetId={datasetId} />
+                <CopilotChat datasetId={datasetId} compact className="flex-1" />
               </TabsContent>
 
               <TabsContent value="visuals" className="h-full w-full m-0 p-6 overflow-y-auto">

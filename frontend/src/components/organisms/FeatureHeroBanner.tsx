@@ -80,21 +80,21 @@ export function FeatureHeroBanner({ overview, isLoading }: FeatureHeroBannerProp
                 <MetricCard 
                     title="Enabled in Prod" 
                     value={overview?.enabled_flags} 
-                    icon={<Activity className="h-5 w-5 text-green-400" />}
+                    icon={<Activity className="h-5 w-5 text-emerald-400" />}
                     isLoading={isLoading}
                     trend="Active for users"
                 />
                 <MetricCard 
                     title="Active Rollouts" 
                     value={overview?.active_rollouts} 
-                    icon={<PercentCircle className="h-5 w-5 text-cyan-400" />}
+                    icon={<PercentCircle className="h-5 w-5 text-teal-400" />}
                     isLoading={isLoading}
                     trend="Progressive delivery"
                 />
                 <MetricCard 
                     title="A/B Experiments" 
                     value={overview?.active_experiments} 
-                    icon={<TestTubes className="h-5 w-5 text-purple-400" />}
+                    icon={<TestTubes className="h-5 w-5 text-emerald-400" />}
                     isLoading={isLoading}
                     trend="Collecting data"
                 />

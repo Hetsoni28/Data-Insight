@@ -67,7 +67,7 @@ export function AuditHeroBanner({ overview, isLoading }: AuditHeroBannerProps) {
                 <MetricCard 
                     title="Today's Events" 
                     value={overview?.today_events} 
-                    icon={<Zap className="h-5 w-5 text-cyan-400" />}
+                    icon={<Zap className="h-5 w-5 text-teal-400" />}
                     isLoading={isLoading}
                     trend="In the last 24 hours"
                 />
@@ -89,10 +89,10 @@ export function AuditHeroBanner({ overview, isLoading }: AuditHeroBannerProps) {
             
             <div className="absolute top-4 right-4 flex items-center gap-2">
                 <div className="flex h-3 w-3">
-                    <span className="animate-ping absolute inline-flex h-3 w-3 rounded-full bg-green-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+                    <span className="animate-ping absolute inline-flex h-3 w-3 rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
                 </div>
-                <span className="text-xs font-medium text-green-400 tracking-wider">LIVE RECORDING</span>
+                <span className="text-xs font-medium text-emerald-400 tracking-wider">LIVE RECORDING</span>
             </div>
         </div>
     );

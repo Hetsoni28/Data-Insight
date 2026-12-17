@@ -76,7 +76,7 @@ export const ServerErrorIllustration: React.FC = () => {
       {sparks.map((s) => (
         <motion.div
           key={s.id}
-          className="absolute w-1 h-1 bg-yellow-400 rounded-full"
+          className="absolute w-1 h-1 bg-amber-400 rounded-full"
           style={{ left: '45%', top: '45%' }}
           animate={{ x: s.x, y: s.y, opacity: [0, 1, 0], scale: [0, 1.5, 0] }}
           transition={{ duration: s.duration, repeat: Infinity, delay: s.delay }}

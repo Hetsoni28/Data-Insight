@@ -86,11 +86,11 @@ export function ViewerProfileCenter() {
     <div className="flex flex-col min-h-full animate-in fade-in duration-500 space-y-6 pb-12">
       {/* Back Navigation */}
       <div className="flex items-center gap-2">
-        <Link href={`${basePath}/dashboard`}>
-          <Button variant="ghost" size="sm" className="h-7 px-2 text-slate-500 hover:text-slate-900 dark:hover:text-white -ml-2">
+        <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-slate-500 hover:text-slate-900 dark:hover:text-white -ml-2">
+          <Link href={`${basePath}/dashboard`}>
             <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Back to Dashboard
-          </Button>
-        </Link>
+          </Link>
+        </Button>
       </div>
 
       {/* Profile Header */}

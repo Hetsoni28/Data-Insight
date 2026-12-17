@@ -4,7 +4,7 @@ import { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SecurityEvent, ThreatIntelligence, UserSession, ComplianceReport } from '@/lib/securityOpsService';
-import { ShieldCheck, ShieldAlert, Globe, MonitorSmartphone, FileCheck2, AlertCircle, MapPin, Search, ArrowUpRight, Laptop, Smartphone, Monitor, Shield } from 'lucide-react';
+import { ShieldCheck, ShieldAlert, Globe, MonitorSmartphone, FileCheck2, AlertCircle, MapPin, Search, ArrowUpRight, Laptop, Smartphone, Monitor } from 'lucide-react';
 import { formatDistanceToNow, format } from 'date-fns';
 import { PaginationControls } from '@/components/molecules/PaginationControls';
 import api from '@/lib/api';
@@ -122,7 +122,7 @@ function EventsTable({ events, isLoading }: { events?: SecurityEvent[], isLoadin
                                 <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium border
                                     ${e.severity === 'critical' ? 'bg-red-100 text-red-700 border-red-200 dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/20' : 
                                       e.severity === 'high' ? 'bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-500/10 dark:text-orange-400 dark:border-orange-500/20' : 
-                                      'bg-yellow-100 text-yellow-700 border-yellow-200 dark:bg-yellow-500/10 dark:text-yellow-400 dark:border-yellow-500/20'}
+                                      'bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20'}
                                 `}>
                                     {e.severity.toUpperCase()}
                                 </span>
@@ -337,7 +337,7 @@ function SessionsTable({ sessions, isLoading }: { sessions?: UserSession[], isLo
                                             await api.delete('/owner/security/sessions/' + s.id);
                                             toast.success('Session revoked successfully');
                                             window.dispatchEvent(new Event('refresh-security'));
-                                        } catch (error) {
+                                        } catch {
                                             toast.error('Failed to revoke session');
                                         }
                                     }}

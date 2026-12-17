@@ -4,14 +4,21 @@ import { useState, useEffect } from "react"
 import { useQuery } from "@tanstack/react-query"
 import api from "@/lib/api"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { 
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, 
-  ResponsiveContainer, BarChart, Bar, Legend, PieChart, Pie, Cell 
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  Cell,
 } from "recharts"
-import { Cpu, TrendingUp, Sparkles } from "lucide-react"
+import { Cpu, TrendingUp } from "lucide-react"
 
-const COLORS = ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ef4444']
 
 const CustomTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
@@ -112,7 +119,7 @@ export function RevenueAnalyticsCharts() {
               <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#64748b'}} dy={10} />
               <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b'}} tickFormatter={(val) => `$${val}`} />
               <RechartsTooltip content={<CustomTooltip />} />
-              <Area type="monotone" dataKey="best_case" name="Best Case" stroke="#3b82f6" fillOpacity={0.1} fill="#3b82f6" strokeDasharray="5 5" />
+              <Area type="monotone" dataKey="best_case" name="Best Case" stroke="#14b8a6" fillOpacity={0.1} fill="#14b8a6" strokeDasharray="5 5" />
               <Area type="monotone" dataKey="expected" name="Expected" stroke="#10b981" strokeWidth={3} fillOpacity={0.2} fill="#10b981" />
               <Area type="monotone" dataKey="worst_case" name="Worst Case" stroke="#f59e0b" fillOpacity={0.1} fill="#f59e0b" strokeDasharray="5 5" />
             </AreaChart>

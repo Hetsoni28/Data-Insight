@@ -1,5 +1,5 @@
 import React from "react"
-import { History, Bot, UploadCloud, Trash2, ShieldCheck, Activity, Cpu, Sparkles } from "lucide-react"
+import { History, Bot, UploadCloud, Trash2, Activity, Cpu, Sparkles } from "lucide-react"
 import { PaginationControls } from "@/components/molecules/PaginationControls"
 
 export function DatasetAuditTimeline({ activities, loading }: { activities: any[], loading: boolean }) {
@@ -8,7 +8,7 @@ export function DatasetAuditTimeline({ activities, loading }: { activities: any[
     if (action.includes('upload')) return <UploadCloud className="w-4 h-4 text-emerald-400" />
     if (action.includes('delete')) return <Trash2 className="w-4 h-4 text-rose-400" />
     if (action.includes('security') || action.includes('analyze')) return <Sparkles className="w-4 h-4 text-amber-400" />
-    return <Activity className="w-4 h-4 text-indigo-400" />
+    return <Activity className="w-4 h-4 text-emerald-400" />
   }
 
   const [currentPage, setCurrentPage] = React.useState(1)

@@ -8,7 +8,7 @@ export const DashboardBuilderIllustration: React.FC = () => {
     <div className="relative w-64 h-64 flex items-center justify-center">
       {/* Glow */}
       <motion.div
-        className="absolute inset-0 bg-indigo-500/10 dark:bg-indigo-500/5 rounded-full blur-3xl"
+        className="absolute inset-0 bg-emerald-500/10 dark:bg-emerald-500/5 rounded-full blur-3xl"
         animate={{ scale: [1, 1.2, 1], opacity: [0.5, 0.8, 0.5] }}
         transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
       />
@@ -16,7 +16,7 @@ export const DashboardBuilderIllustration: React.FC = () => {
       {/* Main Canvas */}
       <div className="relative z-10 w-40 h-32 bg-white dark:bg-white/10 rounded-xl shadow-xl border border-slate-200/60 dark:border-white/10 p-2 grid grid-cols-3 grid-rows-3 gap-1 overflow-hidden">
         {/* Static blocks */}
-        <div className="bg-indigo-100 dark:bg-indigo-900/30 rounded col-span-2 row-span-1" />
+        <div className="bg-emerald-100 dark:bg-emerald-900/30 rounded col-span-2 row-span-1" />
         <div className="bg-slate-100 dark:bg-white/5 rounded col-span-1 row-span-2" />
         <div className="bg-slate-100 dark:bg-white/5 rounded col-span-1 row-span-1" />
         <div className="bg-emerald-100 dark:bg-emerald-900/30 rounded col-span-1 row-span-1" />
@@ -46,7 +46,7 @@ export const DashboardBuilderIllustration: React.FC = () => {
         }}
         transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
       >
-        <div className="w-1/2 h-1.5 bg-indigo-200 dark:bg-indigo-800/50 rounded-full" />
+        <div className="w-1/2 h-1.5 bg-emerald-200 dark:bg-emerald-800/50 rounded-full" />
       </motion.div>
 
       {/* Cursor */}

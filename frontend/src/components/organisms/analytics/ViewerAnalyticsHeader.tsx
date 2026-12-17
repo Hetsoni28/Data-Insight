@@ -58,11 +58,11 @@ export const ViewerAnalyticsHeader = React.memo(function ViewerAnalyticsHeader({
             transition={{ delay: 0.1 }}
             className="flex flex-wrap items-center gap-3"
           >
-            <Link href={`${basePath}/dashboard`}>
-              <Button variant="ghost" size="sm" className="h-8 px-3 rounded-full bg-white/10 hover:bg-white/20 text-emerald-50 backdrop-blur-md border border-white/20 shadow-sm transition-all">
+            <Button asChild variant="ghost" size="sm" className="h-8 px-3 rounded-full bg-white/10 hover:bg-white/20 text-emerald-50 backdrop-blur-md border border-white/20 shadow-sm transition-all">
+              <Link href={`${basePath}/dashboard`}>
                 <ArrowLeft className="w-4 h-4 mr-1.5" /> Back
-              </Button>
-            </Link>
+              </Link>
+            </Button>
             <div className="h-4 w-px bg-white/20" />
             <Badge variant="outline" className="text-xs bg-white/10 text-emerald-100 border-white/20 backdrop-blur-md px-3 py-1 font-semibold tracking-wide shadow-sm">
               {activeWs?.name || "Workspace"}

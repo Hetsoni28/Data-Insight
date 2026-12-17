@@ -2,9 +2,17 @@
 
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { 
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
-  BarChart, Bar, Legend, Cell
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  Cell,
 } from 'recharts'
 
 interface ChartsProps {
@@ -48,8 +56,8 @@ export function SubscriptionAnalyticsCharts({ data, isLoading }: ChartsProps) {
 
   // Colors for plan distribution
   const COLORS = {
-    'Starter': '#3b82f6', // blue-500
-    'Professional': '#8b5cf6', // violet-500
+    'Starter': '#14b8a6', // blue-500
+    'Professional': '#34d399', // violet-500
     'Enterprise': '#10b981', // emerald-500
     'Custom': '#f59e0b' // amber-500
   }

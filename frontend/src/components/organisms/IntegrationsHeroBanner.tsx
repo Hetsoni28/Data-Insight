@@ -71,7 +71,7 @@ export function IntegrationsHeroBanner() {
       label: "API Sync Volume",
       value: isLoading ? "?" : formatNumber(kpis?.total_syncs_30d ?? 0),
       sub: "Last 30 days",
-      color: "bg-indigo-500",
+      color: "bg-emerald-500",
     },
     {
       icon: ShieldCheck,

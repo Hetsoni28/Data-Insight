@@ -88,7 +88,7 @@ export function DataQualityReview({
               link.click()
               link.remove()
               window.URL.revokeObjectURL(url)
-            } catch (dlErr) {
+            } catch {
               toast.error("Download failed.")
             }
             setIsGeneratingExcel(false)
@@ -308,13 +308,13 @@ export function DataQualityReview({
         )}
         <div className="flex-1 relative group">
           {isGeneratingExcel ? (
-            <div className="w-full h-12 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white font-extrabold shadow-lg flex items-center justify-center gap-3 px-4">
+            <div className="w-full h-12 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-extrabold shadow-lg flex items-center justify-center gap-3 px-4">
               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
               <span className="text-sm truncate">{excelProgress}</span>
             </div>
           ) : (
             <>
-              <Button onClick={handleAIExcelGeneration} disabled={!canUseAI} className="w-full h-12 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold shadow-lg shadow-indigo-500/25 transition-all">
+              <Button onClick={handleAIExcelGeneration} disabled={!canUseAI} className="w-full h-12 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold shadow-lg shadow-emerald-500/25 transition-all">
                 {canUseAI ? (<><Sparkles className="w-4 h-4 mr-2" />Proceed to AI Analytics<ArrowRight className="w-4 h-4 ml-2" /></>) : (<><Lock className="w-4 h-4 mr-2 opacity-70" />AI Analytics (Admin Only)</>)}
               </Button>
               {!canUseAI && (

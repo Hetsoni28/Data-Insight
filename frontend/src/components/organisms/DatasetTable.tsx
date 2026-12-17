@@ -179,12 +179,12 @@ export function DatasetTable({
                       </div>
                     </TableCell>
                     <TableCell className="text-right pr-6">
-                      <Link href={`/viewer/dashboard/datasets/${ds.id}`}>
-                        <Button variant="default" size="sm" className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold h-9 px-4 rounded-xl shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 transition-all hover:scale-105 active:scale-95">
+                      <Button asChild variant="default" size="sm" className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold h-9 px-4 rounded-xl shadow-sm shadow-emerald-500/20 hover:shadow-md hover:shadow-emerald-500/30 transition-all hover:scale-105 active:scale-95">
+                        <Link href={`/viewer/dashboard/datasets/${ds.id}`}>
                           Explore
                           <ChevronRight className="w-4 h-4 ml-1.5" />
-                        </Button>
-                      </Link>
+                        </Link>
+                      </Button>
                     </TableCell>
                   </motion.tr>
                 ))}
