@@ -6,11 +6,14 @@ In development, OTPs are logged to console if credentials are empty.
 
 import asyncio
 import email.utils
+from datetime import datetime, timezone
+from html import escape
 import smtplib
 from email.header import Header
 from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from urllib.parse import quote
 
 import resend
 from loguru import logger
@@ -19,75 +22,113 @@ from app.core.config import settings
 
 
 # ── Brand Logo URL ──────────────────────────────────────────────────────────
-# Logo is served from the backend's /static/ endpoint.
-# Email clients BLOCK data: URIs — a real http:// URL is required.
-# In production: set API_URL to your deployed backend domain (e.g. https://api.yourapp.com)
-# The logo file lives at: backend/app/static/logo.svg
+# Mail apps block data: URIs and most of them (Gmail, Outlook) don't show SVG,
+# so emails load a PNG from the website: frontend/public/email-logo.png.
+# It shows in inboxes once FRONTEND_URL is your public website address.
 def _logo_url() -> str:
-    """Return the absolute URL to the logo hosted on the backend static server."""
-    api_base = getattr(settings, "API_URL", None) or "http://localhost:8000"
-    return f"{api_base}/static/logo.svg"
+    """Absolute URL of the email logo (dark text, for the light email background)."""
+    return f"{settings.FRONTEND_URL.rstrip('/')}/email-logo.png"
 
 
 # ── HTML Email Templates ──────────────────────────────────────────────────────
-def _base_html(content: str) -> str:
-    """Wrap content in a clean, high-end SaaS email shell with robust inline styling."""
+# Plain tables and inline styles, so the emails look the same in Gmail, Outlook
+# and Apple Mail. No CSS animation on purpose: a mail app that half-supports it
+# could leave the code or the button invisible.
+
+_GREEN = "#059669"
+_INK = "#0F172A"
+_TEXT = "#475569"
+_MUTED = "#94A3B8"
+_LINE = "#E2E8F0"
+
+_ROLE_NAMES = {
+    "org_admin": "Admin",
+    "tenant_admin": "Admin",
+    "manager": "Manager",
+    "analyst": "Analyst",
+    "viewer": "Viewer",
+}
+
+
+def _role_name(role: str | None) -> str | None:
+    if not role:
+        return None
+    return _ROLE_NAMES.get(role, role.replace("_", " ").title())
+
+
+def _button(url: str, label: str) -> str:
+    """A green button that also works in Outlook (table cell with a background)."""
     return f"""
-<!DOCTYPE html>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
+        <tr>
+          <td bgcolor="{_GREEN}" style="border-radius:8px;">
+            <a href="{escape(url, quote=True)}" class="di-btn"
+               style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:600;
+                      color:#FFFFFF;text-decoration:none;border-radius:8px;background:{_GREEN};">
+              {escape(label)}
+            </a>
+          </td>
+        </tr>
+      </table>"""
+
+
+def _heading(text: str) -> str:
+    return (
+        f'<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;font-weight:700;'
+        f'color:{_INK};letter-spacing:-0.3px;">{text}</h1>'
+    )
+
+
+def _paragraph(text: str, margin: str = "0 0 24px") -> str:
+    return f'<p style="margin:{margin};font-size:15px;line-height:1.65;color:{_TEXT};">{text}</p>'
+
+
+def _base_html(content: str, preheader: str = "") -> str:
+    """Wrap content in the Data Insight email frame: wordmark, white card, quiet footer."""
+    year = datetime.now(timezone.utc).year
+    return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="color-scheme" content="light only" />
   <title>Data Insight</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <style>
-    body, table, td, a {{ -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }}
-    table, td {{ mso-table-lspace: 0pt; mso-table-rspace: 0pt; }}
-    body {{ font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }}
+    body, table, td, a {{ -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }}
+    table, td {{ mso-table-lspace:0pt; mso-table-rspace:0pt; }}
+    a.di-btn:hover {{ background:#047857 !important; }}
+    @media (max-width:600px) {{
+      .di-pad {{ padding:28px 24px !important; }}
+      .di-code-text {{ font-size:30px !important; letter-spacing:8px !important; }}
+    }}
   </style>
 </head>
-<body style="margin:0;padding:0;background-color:#F8FAFC;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
-  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F8FAFC;padding:48px 16px;">
+<body style="margin:0;padding:0;background:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">{escape(preheader)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F8FAFC;padding:40px 16px;">
     <tr>
       <td align="center">
-        <!-- Card Container -->
-        <table width="100%" cellpadding="0" cellspacing="0" border="0"
-               style="max-width:560px;background:#FFFFFF;border-radius:16px;overflow:hidden;box-shadow:0 10px 25px -5px rgba(15,23,42,0.08), 0 8px 10px -6px rgba(15,23,42,0.04);border:1px solid #E2E8F0;">
-
-          <!-- Brand Header with High-End SaaS typography badge -->
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
           <tr>
-            <td style="padding:32px 40px 24px;text-align:center;border-bottom:1px solid #F1F5F9;background:#FFFFFF;">
-              <div style="display:inline-block;padding:8px 18px;background:#0F172A;border-radius:12px;">
-                <span style="font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;font-size:17px;font-weight:800;letter-spacing:1px;color:#FFFFFF;">
-                  DATA <span style="color:#10B981;">INSIGHT</span>
-                </span>
-              </div>
+            <td style="padding:0 4px 20px;">
+              <img src="{escape(_logo_url(), quote=True)}" width="150" height="56" alt="Data Insight"
+                   style="display:block;width:150px;height:56px;border:0;outline:none;text-decoration:none;
+                          font-size:16px;font-weight:800;letter-spacing:0.5px;color:{_INK};" />
             </td>
           </tr>
-
-          <!-- Body Content -->
           <tr>
-            <td style="padding:40px;">
+            <td class="di-card di-pad" style="background:#FFFFFF;border:1px solid {_LINE};border-radius:12px;padding:36px 40px;">
               {content}
             </td>
           </tr>
-
-          <!-- Footer -->
           <tr>
-            <td style="padding:24px 40px;background:#F8FAFC;border-top:1px solid #E2E8F0;text-align:center;">
-              <p style="margin:0 0 6px;font-size:12px;font-weight:600;color:#64748B;letter-spacing:0.2px;">
-                Data Insight · AI-Powered Business Intelligence
-              </p>
-              <p style="margin:0;font-size:12px;color:#94A3B8;line-height:1.5;">
-                You received this email because an action was requested for your account.<br/>
-                If you did not initiate this request, you can safely ignore this email.
-              </p>
+            <td style="padding:20px 4px 0;font-size:12px;line-height:1.6;color:{_MUTED};">
+              You're getting this email because of an action on your Data Insight account.
+              If it wasn't you, you can ignore it, nothing will change.<br />
+              © {year} Data Insight
             </td>
           </tr>
-
         </table>
       </td>
     </tr>
@@ -97,28 +138,36 @@ def _base_html(content: str) -> str:
 """
 
 
-def _otp_template(greeting: str, purpose: str, otp: str, expiry: str) -> str:
+def _otp_template(
+    greeting: str,
+    purpose: str,
+    otp: str,
+    expiry: str,
+    button_url: str | None = None,
+    button_label: str | None = None,
+) -> str:
+    """A 6-digit code email. The code is the main thing; the button is a shortcut."""
+    button = ""
+    if button_url and button_label:
+        button = _button(button_url, button_label)
     return _base_html(
         f"""
-      <h2 style="margin:0 0 10px;font-size:22px;font-weight:700;color:#0F172A;letter-spacing:-0.4px;">{greeting}</h2>
-      <p style="margin:0 0 28px;font-size:15px;color:#475569;line-height:1.6;">{purpose}</p>
-
-      <!-- OTP Box -->
-      <div style="background:#F0FDF4;border:1.5px solid #86EFAC;border-radius:12px;
-                  padding:28px 20px;text-align:center;margin-bottom:28px;">
-        <p style="margin:0 0 8px;font-size:11px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:1.5px;">
-          Verification Code
-        </p>
-        <p style="margin:0;font-family:'Inter',ui-monospace,Menlo,Consolas,monospace;font-size:42px;font-weight:800;color:#0F172A;letter-spacing:14px;padding-left:14px;">
-          {otp}
-        </p>
-      </div>
-
-      <p style="margin:0;font-size:13px;color:#64748B;text-align:center;line-height:1.5;">
-        ⏱ This verification code will expire in <strong style="color:#0F172A;">{expiry}</strong>.<br/>
-        For security, never share this code with anyone.
-      </p>
+      {_heading(escape(greeting))}
+      {_paragraph(escape(purpose))}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
+        <tr>
+          <td class="di-code" align="center" style="background:#F8FAFC;border:1px solid {_LINE};border-radius:10px;padding:22px 12px;">
+            <div style="font-size:11px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;color:{_MUTED};padding-bottom:8px;">Your code</div>
+            <div class="di-code-text" style="font-family:'SF Mono',ui-monospace,Menlo,Consolas,monospace;font-size:36px;font-weight:700;letter-spacing:12px;padding-left:12px;color:{_INK};">{escape(otp)}</div>
+          </td>
+        </tr>
+      </table>
+      {button}
+      {_paragraph(f"The code works for <strong style='color:{_INK};'>{escape(expiry)}</strong>. "
+                  "Never share it with anyone, Data Insight staff will never ask for it.",
+                  margin="0")}
     """,
+        preheader=f"Your code is {otp}. It works for {expiry}.",
     )
 
 
@@ -131,13 +180,12 @@ async def send_email_verification(
     """Send the 5-minute email verification OTP."""
     name = full_name.split()[0] if full_name else "there"
     html = _otp_template(
-        greeting=f"Welcome, {name}! 👋",
-        purpose=(
-            "Thanks for creating your Data Insight account. "
-            "Enter the code below to verify your email address and activate your account."
-        ),
+        greeting=f"Confirm your email, {name}",
+        purpose="Enter this code to confirm your email address and open your Data Insight account.",
         otp=otp,
         expiry="5 minutes",
+        button_url=f"{settings.FRONTEND_URL}/verify-email?email={quote(to_email)}",
+        button_label="Enter code",
     )
     await _send(
         to=to_email,
@@ -149,13 +197,15 @@ async def send_email_verification(
 async def send_password_reset(to_email: str, otp: str) -> None:
     """Send the 10-minute password reset OTP."""
     html = _otp_template(
-        greeting="Reset your password 🔐",
+        greeting="Reset your password",
         purpose=(
-            "We received a request to reset your Data Insight password. "
-            "Enter the code below to set a new password."
+            "Someone asked to reset the password for this Data Insight account. "
+            "Enter this code to choose a new one."
         ),
         otp=otp,
         expiry="10 minutes",
+        button_url=f"{settings.FRONTEND_URL}/reset-password?email={quote(to_email)}",
+        button_label="Enter code and new password",
     )
     await _send(
         to=to_email,
@@ -169,68 +219,60 @@ async def send_welcome_email(to_email: str, full_name: str | None) -> None:
     name = full_name.split()[0] if full_name else "there"
     html = _base_html(
         f"""
-      <h2 style="margin:0 0 10px;font-size:22px;font-weight:700;color:#0F172A;letter-spacing:-0.4px;">
-        You're in, {name}! 🎉
-      </h2>
-      <p style="margin:0 0 28px;font-size:15px;color:#475569;line-height:1.6;">
-        Your Data Insight account is now active. Start by connecting your first
-        data source and let the AI generate your first report in seconds.
-      </p>
-      <div style="text-align:center;margin-bottom:28px;">
-        <a href="{settings.FRONTEND_URL}/dashboard"
-           style="display:inline-block;background:#10B981;color:#ffffff;font-weight:600;
-                  font-size:15px;padding:14px 36px;border-radius:10px;text-decoration:none;
-                  box-shadow:0 4px 12px rgba(16,185,129,0.25);">
-          Go to Dashboard →
-        </a>
-      </div>
-      <p style="margin:0;font-size:13px;color:#94A3B8;text-align:center;line-height:1.5;">
-        Questions? Reply to this email — we're always here to help.
-      </p>
+      {_heading(f"You're in, {escape(name)}")}
+      {_paragraph("Your Data Insight account is ready. Upload your first spreadsheet "
+                  "and ask it a question in plain English.")}
+      {_button(f"{settings.FRONTEND_URL}/dashboard", "Go to your dashboard")}
+      {_paragraph("Questions? Just reply to this email.", margin="0")}
     """,
+        preheader="Your Data Insight account is ready.",
     )
     await _send(to=to_email, subject=f"Welcome to Data Insight, {name}!", html=html)
 
 
 async def send_team_invite(
-    to_email: str, invited_by: str, org_name: str, invite_url: str,
+    to_email: str,
+    invited_by: str,
+    org_name: str,
+    invite_url: str,
+    role: str | None = None,
 ) -> None:
     """Send a team invitation email with an accept link."""
+    org = escape(org_name or "your team")
+    inviter = escape(invited_by or "Your admin")
+    role_name = _role_name(role)
+
+    rows = [("Workspace", org), ("Sign-in email", escape(to_email))]
+    if role_name:
+        rows.insert(1, ("Your role", escape(role_name)))
+    details = "".join(
+        f"""
+          <tr>
+            <td style="padding:11px 16px;font-size:13px;color:{_MUTED};width:110px;border-top:1px solid {_LINE if i else '#FFFFFF'};">{k}</td>
+            <td style="padding:11px 16px;font-size:13px;font-weight:600;color:{_INK};border-top:1px solid {_LINE if i else '#FFFFFF'};">{v}</td>
+          </tr>"""
+        for i, (k, v) in enumerate(rows)
+    )
+
     html = _base_html(
         f"""
-      <h2 style="margin:0 0 10px;font-size:22px;font-weight:700;color:#0F172A;letter-spacing:-0.4px;">
-        You've been invited to {org_name} 🤝
-      </h2>
-      <p style="margin:0 0 28px;font-size:15px;color:#475569;line-height:1.6;">
-        <strong style="color:#0F172A;">{invited_by}</strong> has invited you to join the
-        <strong style="color:#0F172A;">{org_name}</strong> workspace on Data Insight.
-        Click the button below to set up your account and start collaborating.
+      {_heading(f"Join {org} on Data Insight")}
+      {_paragraph(f"<strong style='color:{_INK};'>{inviter}</strong> invited you to the "
+                  f"<strong style='color:{_INK};'>{org}</strong> workspace. Accept to set your "
+                  "name and password, and you'll go straight to your team's dashboards.")}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+             style="margin:0 0 24px;border:1px solid {_LINE};border-radius:10px;border-collapse:separate;">
+        {details}
+      </table>
+      {_button(invite_url, "Accept invitation")}
+      <p style="margin:0 0 6px;font-size:13px;line-height:1.6;color:{_TEXT};">Button not working? Paste this link into your browser:</p>
+      <p style="margin:0 0 24px;font-size:13px;line-height:1.6;word-break:break-all;">
+        <a href="{escape(invite_url, quote=True)}" style="color:{_GREEN};text-decoration:underline;">{escape(invite_url)}</a>
       </p>
-
-      <!-- Invite Box -->
-      <div style="background:#F0FDF4;border:1.5px solid #86EFAC;border-radius:12px;
-                  padding:24px 20px;text-align:center;margin-bottom:28px;">
-        <p style="margin:0 0 4px;font-size:11px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:1.5px;">
-          You're Invited To
-        </p>
-        <p style="margin:0;font-size:20px;font-weight:700;color:#0F172A;">
-          {org_name}
-        </p>
-      </div>
-
-      <div style="text-align:center;margin-bottom:28px;">
-        <a href="{invite_url}"
-           style="display:inline-block;background:#10B981;color:#ffffff;font-weight:600;
-                  font-size:15px;padding:14px 36px;border-radius:10px;text-decoration:none;
-                  box-shadow:0 4px 12px rgba(16,185,129,0.25);">
-          Accept Invitation →
-        </a>
-      </div>
-      <p style="margin:0;font-size:13px;color:#94A3B8;text-align:center;line-height:1.5;">
-        ⏱ This invitation expires in <strong style="color:#475569;">7 days</strong>.<br/>
-        If you didn't expect this invitation, you can safely ignore this email.
-      </p>
+      {_paragraph("This invitation expires in <strong style='color:" + _INK + ";'>7 days</strong>. "
+                  "If you weren't expecting it, you can ignore this email.", margin="0")}
     """,
+        preheader=f"{invited_by} invited you to {org_name} on Data Insight.",
     )
     await _send(
         to=to_email, subject=f"You're invited to {org_name} on Data Insight", html=html,

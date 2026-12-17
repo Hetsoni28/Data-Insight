@@ -100,12 +100,13 @@ def send_report_ready_task(
 )
 def send_team_invite_task(
     self, to_email: str, invited_by: str, org_name: str, invite_url: str,
+    role: str | None = None,
 ):
     """Send team invitation email (background)."""
     try:
         from app.services.email import send_team_invite
 
-        asyncio.run(send_team_invite(to_email, invited_by, org_name, invite_url))
+        asyncio.run(send_team_invite(to_email, invited_by, org_name, invite_url, role))
         logger.info(f"[Task: send_team_invite] ✅ Sent to {to_email} | org={org_name}")
     except Exception as exc:
         logger.error(f"[Task: send_team_invite] ❌ Failed: {exc}")

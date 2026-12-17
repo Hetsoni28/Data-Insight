@@ -568,6 +568,7 @@ async def invite_team_member(
             invited_by=inviter_name,
             org_name=org_name,
             invite_url=invite_url,
+            role=invitation.role,
         )
     except Exception as _exc:
         from loguru import logger
@@ -652,6 +653,7 @@ async def resend_team_invitation(
             invited_by=inviter_name,
             org_name=org_name,
             invite_url=invite_url,
+            role=inv.role,
         )
     except Exception as _exc:
         from loguru import logger
