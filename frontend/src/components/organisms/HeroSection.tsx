@@ -1,7 +1,6 @@
 "use client"
 
 import Link from "next/link"
-import { useRef } from "react"
 import { motion, useReducedMotion } from "framer-motion"
 import { ArrowRight, DatabaseBackup, KeyRound, ServerCog } from "lucide-react"
 import { HeroProductDemo } from "@/components/organisms/hero/HeroProductDemo"
@@ -19,26 +18,8 @@ const PROOF = [
   { icon: ServerCog, label: "Own database on request" },
 ]
 
-const GRID = {
-  backgroundImage:
-    "linear-gradient(to right, rgba(15,23,42,0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(15,23,42,0.045) 1px, transparent 1px)",
-  backgroundSize: "64px 64px",
-  maskImage: "radial-gradient(ellipse 75% 55% at 50% 0%, #000 35%, transparent 100%)",
-  WebkitMaskImage: "radial-gradient(ellipse 75% 55% at 50% 0%, #000 35%, transparent 100%)",
-}
-
 export function HeroSection() {
   const reduced = useReducedMotion()
-  const sectionRef = useRef<HTMLElement>(null)
-
-  // A faint light that follows the mouse across the grid
-  const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    const el = sectionRef.current
-    if (reduced || e.pointerType !== "mouse" || !el) return
-    const rect = el.getBoundingClientRect()
-    el.style.setProperty("--x", `${e.clientX - rect.left}px`)
-    el.style.setProperty("--y", `${e.clientY - rect.top}px`)
-  }
 
   const rise = (delay: number) =>
     reduced
@@ -46,23 +27,7 @@ export function HeroSection() {
       : { initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.7, ease: EASE, delay } }
 
   return (
-    <section
-      ref={sectionRef}
-      onPointerMove={onPointerMove}
-      className="relative isolate overflow-hidden bg-white pb-20 pt-32 text-slate-950 sm:pt-36 lg:pb-28 lg:pt-40"
-    >
-      <div aria-hidden className="absolute inset-0 -z-10" style={GRID} />
-      <div
-        aria-hidden
-        className="absolute inset-0 -z-10"
-        style={{ background: "radial-gradient(600px circle at var(--x, 50%) var(--y, 0px), rgba(16,185,129,0.10), transparent 65%)" }}
-      />
-      <div
-        aria-hidden
-        className="absolute inset-x-0 top-0 -z-10 h-[520px]"
-        style={{ background: "radial-gradient(ellipse 55% 65% at 50% 0%, rgba(16,185,129,0.14), transparent 70%)" }}
-      />
-
+    <section className="relative isolate overflow-hidden bg-white pb-20 pt-32 text-slate-950 sm:pt-36 lg:pb-28 lg:pt-40">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-3xl text-center">
           <motion.div {...rise(0.05)}>

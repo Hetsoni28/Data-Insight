@@ -499,13 +499,10 @@ export function HeroProductDemo() {
         chart, then share a live dashboard and schedule a report.
       </p>
 
-      {/* A soft light behind the window */}
-      <div aria-hidden className="pointer-events-none absolute -inset-x-10 -top-10 bottom-24 rounded-[40px] bg-emerald-400/15 blur-3xl" />
-
       <div
         ref={rootRef}
         aria-hidden
-        className="relative overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_40px_90px_-30px_rgba(6,78,59,0.28)]"
+        className="relative overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_30px_70px_-30px_rgba(15,23,42,0.22)]"
       >
         {/* Top bar */}
         <div className="flex h-11 items-center gap-3 border-b border-slate-200 bg-white px-4">
