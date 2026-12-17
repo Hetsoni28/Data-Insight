@@ -11,8 +11,10 @@ interface LogoProps {
   textClassName?: string
   /** Pass null to render without a link wrapper */
   href?: string | null
-  /** Use white color - for dark backgrounds */
+  /** Always the white wordmark - for dark backgrounds */
   whiteMode?: boolean
+  /** Always the dark wordmark - for backgrounds that stay light in dark mode too */
+  onLight?: boolean
 }
 
 export function Logo({
@@ -22,23 +24,28 @@ export function Logo({
   textClassName,
   href = "/",
   whiteMode = false,
+  onLight = false,
 }: LogoProps) {
-  
-  // The full wordmark, or only the square symbol, e.g. for avatars
-  const icon = showText ? (
+  // The wordmark is 2299 x 895. logo.svg has white "DATA" text, logo-dark.svg has it in slate.
+  const wordmark = (src: string, extra?: string) => (
     <Image
-      src="/logo.svg"
+      key={src}
+      src={src}
       alt="Data Insight"
-      width={Math.round(size * 2.57)} // the wordmark is 2299 x 895
+      width={Math.round(size * 2.57)}
       height={size}
-      className={cn(
-        "object-contain",
-        !whiteMode && "drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)]", // Subtle shadow to make white text readable on light backgrounds
-        textClassName,
-      )}
+      className={cn("object-contain", extra, textClassName)}
       style={{ height: size, width: "auto" }}
       priority
     />
+  )
+
+  // The full wordmark, or only the square symbol, e.g. for avatars
+  const icon = showText ? (
+    whiteMode ? wordmark("/logo.svg")
+    : onLight ? wordmark("/logo-dark.svg")
+    // Follows the theme: dark text in light mode, white text in dark mode
+    : [wordmark("/logo-dark.svg", "dark:hidden"), wordmark("/logo.svg", "hidden dark:block")]
   ) : (
     <Image
       src="/icon.svg"

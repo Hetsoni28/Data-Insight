@@ -55,7 +55,7 @@ export function Navbar() {
       )}
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-8 px-4 sm:px-6 lg:px-8">
-        <Logo size={46} whiteMode={!solid} className="shrink-0" />
+        <Logo size={46} onLight className="shrink-0" />
 
         <nav aria-label="Main" className="hidden flex-1 items-center gap-1 lg:flex">
           {NAV_LINKS.map((link) => (
@@ -65,13 +65,13 @@ export function Navbar() {
               aria-current={active === link.id ? "true" : undefined}
               className={cn(
                 "relative rounded-md px-3 py-2 text-[13.5px] font-medium transition-colors",
-                solid ? "text-slate-600 hover:text-slate-950" : "text-white/80 hover:text-white",
-                active === link.id && (solid ? "text-slate-950" : "text-white"),
+                "text-slate-600 hover:text-slate-950",
+                active === link.id && "text-slate-950",
               )}
             >
               {link.name}
               {active === link.id && (
-                <span className={cn("absolute inset-x-3 -bottom-[13px] h-0.5 rounded-full", solid ? "bg-slate-900" : "bg-white")} />
+                <span className={"absolute inset-x-3 -bottom-[13px] h-0.5 rounded-full bg-emerald-500"} />
               )}
             </a>
           ))}
@@ -82,7 +82,7 @@ export function Navbar() {
             href="/login"
             className={cn(
               "rounded-md px-3 py-2 text-[13.5px] font-medium transition-colors",
-              solid ? "text-slate-700 hover:bg-slate-100 hover:text-slate-950" : "text-white/90 hover:bg-white/10 hover:text-white",
+              "text-slate-700 hover:bg-slate-900/5 hover:text-slate-950",
             )}
           >
             Sign in
@@ -90,8 +90,7 @@ export function Navbar() {
           <Link
             href="/register"
             className={cn(
-              "inline-flex h-9 items-center gap-1.5 rounded-md px-4 text-[13.5px] font-semibold shadow-sm transition-colors focus-visible:ring-2 focus-visible:ring-slate-400/50 outline-none",
-              solid ? "bg-slate-950 text-white hover:bg-slate-800" : "bg-white text-slate-950 hover:bg-white/90",
+              "inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-600 px-4 text-[13.5px] font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500/40 outline-none",
             )}
           >
             Request access <ArrowRight className="h-4 w-4" />
@@ -104,7 +103,7 @@ export function Navbar() {
           aria-label="Open menu"
           className={cn(
             "ml-auto rounded-md p-2 transition-colors md:ml-0 lg:hidden",
-            solid ? "text-slate-700 hover:bg-slate-100" : "text-white hover:bg-white/10",
+            "text-slate-700 hover:bg-slate-900/5",
           )}
         >
           <Menu className="h-5 w-5" />
@@ -115,7 +114,7 @@ export function Navbar() {
         <SheetContent side="right" showCloseButton={false} className="w-[300px] max-w-[85vw] gap-0 bg-white p-0 dark:bg-white">
           <div className="flex h-16 items-center justify-between border-b border-slate-100 px-5">
             <SheetTitle className="sr-only">Menu</SheetTitle>
-            <Logo size={38} href={null} />
+            <Logo size={38} href={null} onLight />
             <SheetClose asChild>
               <button type="button" aria-label="Close menu" className="rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900">
                 <X className="h-5 w-5" />
@@ -138,7 +137,7 @@ export function Navbar() {
             <Link href="/login" className="flex h-10 items-center justify-center rounded-md border border-slate-200 text-sm font-medium text-slate-800 hover:bg-slate-50">
               Sign in
             </Link>
-            <Link href="/register" className="flex h-10 items-center justify-center gap-1.5 rounded-md bg-slate-950 text-sm font-semibold text-white hover:bg-slate-800">
+            <Link href="/register" className="flex h-10 items-center justify-center gap-1.5 rounded-md bg-emerald-600 text-sm font-semibold text-white hover:bg-emerald-700">
               Request access <ArrowRight className="h-4 w-4" />
             </Link>
           </div>

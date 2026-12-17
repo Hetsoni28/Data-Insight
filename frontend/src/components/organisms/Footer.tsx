@@ -53,7 +53,7 @@ export function Footer() {
             <div className="mt-6 flex flex-wrap items-center gap-2.5">
               <Link
                 href="/register"
-                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-white px-4 text-[13px] font-semibold text-zinc-950 transition-colors hover:bg-zinc-200 focus-visible:ring-2 focus-visible:ring-white/40 outline-none"
+                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-600 px-4 text-[13px] font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-400/50 outline-none"
               >
                 Request access <ArrowRight className="h-4 w-4" />
               </Link>

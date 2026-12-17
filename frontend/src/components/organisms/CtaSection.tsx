@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import React from "react"
 import Link from "next/link"
@@ -18,7 +18,7 @@ export function CtaSection() {
       >
         <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-slate-950 leading-tight dark:text-white">
           Deploy a Dedicated Enterprise AI Platform{" "}
-          <span className="text-slate-500 dark:text-zinc-400">For Your Organization.</span>
+          <span className="text-emerald-600 dark:text-emerald-400">For Your Organization.</span>
         </h2>
 
         <p className="text-base sm:text-lg text-slate-600 max-w-2xl dark:text-zinc-400 mx-auto leading-relaxed">
@@ -30,7 +30,7 @@ export function CtaSection() {
           <Button
             asChild
             size="lg"
-            className="bg-slate-950 hover:bg-slate-800 text-white font-semibold h-12 px-8 text-sm rounded-lg shadow-sm dark:bg-white dark:text-slate-950 dark:hover:bg-zinc-200 w-full sm:w-auto transition-transform active:scale-[0.98] whitespace-nowrap cursor-pointer"
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold h-12 px-8 text-sm rounded-lg shadow-[0_1px_2px_rgba(6,78,59,0.2),0_8px_20px_-8px_rgba(5,150,105,0.55)] dark:bg-emerald-500 dark:text-white dark:hover:bg-emerald-600 w-full sm:w-auto transition-transform active:scale-[0.98] whitespace-nowrap cursor-pointer"
           >
             <Link href="/register" className="inline-flex items-center justify-center gap-2 whitespace-nowrap">
               <span>Request System Access</span>
