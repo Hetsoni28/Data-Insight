@@ -486,8 +486,6 @@ CRITICAL RULES:
 """
         generated_layout = {}
         try:
-            if not settings.GROQ_API_KEY:
-                raise RuntimeError("AI is not set up (GROQ_API_KEY is missing)")
             # Groq first, Gemini if Groq is down: same failover as the rest of the AI features
             llm_response = await LLMRouter().generate(
                 prompt=system_prompt,

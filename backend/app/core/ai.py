@@ -64,7 +64,7 @@ def _usage(response, model: str, started: float) -> LLMResponse:
 
 
 def generate_structured_report(
-    prompt: str, schema: dict, model_name: str = "gemini-3.6-flash",
+    prompt: str, schema: dict, model_name: str | None = None,
 ) -> tuple[dict, LLMResponse]:
     """Generates a structured JSON response from Gemini using Structured Outputs.
     Tries model_name first, then falls back through _FALLBACK_MODELS on 404/503.
@@ -81,6 +81,7 @@ def generate_structured_report(
     if not client:
         raise ValueError("Gemini client is not initialized. Check GEMINI_API_KEY.")
 
+    model_name = model_name or settings.GEMINI_DEFAULT_MODEL
     models_to_try = [model_name] + [m for m in _FALLBACK_MODELS if m != model_name]
     last_exc = None
 
@@ -99,7 +100,7 @@ def generate_structured_report(
                 ),
             )
 
-            text = response.text.strip()
+            text = (response.text or "").strip()
 
             # Robustly extract the JSON object
             start_idx = text.find("{")
@@ -109,15 +110,21 @@ def generate_structured_report(
 
             usage = _usage(response, model, started)
             try:
-                return json.loads(text), usage
+                parsed = json.loads(text)
             except json.JSONDecodeError as e:
-                logger.error(f"Failed to parse JSON from {model}: {response.text[:200]}")
-                try:
-                    if not text.endswith("}"):
-                        text = text + '"}]}'
-                    return json.loads(text), usage
-                except Exception:
-                    raise e
+                # Usually a cut-off answer: another model gets a chance before giving up
+                logger.error(f"Failed to parse JSON from {model}: {text[:200]}")
+                last_exc = ValueError(f"The AI returned an unreadable report ({e.msg}).")
+                continue
+            if not isinstance(parsed, dict):
+                last_exc = ValueError("The AI returned a report in the wrong shape.")
+                continue
+            missing = [key for key in schema.get("required", []) if key not in parsed]
+            if missing:
+                logger.warning(f"[generate_structured_report] {model} left out {missing}")
+                last_exc = ValueError(f"The AI report was incomplete (missing {', '.join(missing)}).")
+                continue
+            return parsed, usage
 
         except Exception as exc:
             err_str = str(exc)

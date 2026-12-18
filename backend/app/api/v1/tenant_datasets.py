@@ -948,6 +948,29 @@ class NLChartRequest(BaseModel):
     query: str
 
 
+async def _record_usage(db, user, dataset_id, feature, usage) -> None:
+    """Count an AI call against the organization's monthly AI quota."""
+    from app.services.ai.base import LLMResponse
+    from app.services.ai_usage import record_ai_usage
+
+    if isinstance(usage, dict):
+        if not usage.get("total_tokens"):
+            return
+        usage = LLMResponse(
+            content="",
+            prompt_tokens=usage.get("prompt_tokens", 0),
+            completion_tokens=usage.get("completion_tokens", 0),
+            total_tokens=usage.get("total_tokens", 0),
+            cost_usd=usage.get("cost_usd", 0.0),
+            latency_ms=usage.get("latency_ms", 0.0),
+            provider=usage.get("provider", "unknown"),
+            model=usage.get("model", "unknown"),
+        )
+    await record_ai_usage(
+        db, usage, tenant_id=user.tenant_id, user_id=user.id, feature=feature, dataset_id=dataset_id,
+    )
+
+
 @router.post(
     "/{dataset_id}/nl-chart",
     summary="Generate Natural Language Chart",
@@ -986,6 +1009,10 @@ async def generate_nl_chart(
         df = await ds_service.load_dataframe(d)
         preview_data = await ds_service.get_preview_data(dataset_id, current_user)
 
+        from app.services.quota_service import QuotaService
+
+        await QuotaService(db).check_ai_quota(current_user.tenant_id, estimated_tokens=1500)
+
         router_instance = LLMRouter()
         agent = VisualSQLAgent(router_instance)
 
@@ -995,6 +1022,7 @@ async def generate_nl_chart(
             schema_info=d.profile.get("columns", {}) if d.profile else {},
             preview_rows=preview_data.get("preview_rows", [])[:3],
         )
+        await _record_usage(db, current_user, d.id, "nl_chart", result)
 
         return {"status": "success", "data": result}
     except (HTTPException, DataInsightException):
@@ -1631,11 +1659,17 @@ async def get_cleaning_suggestions(
     else:
         df_sample = df
 
+    from app.services.quota_service import QuotaService
+
+    await QuotaService(db).check_ai_quota(current_user.tenant_id, estimated_tokens=2000)
+
     router_instance = LLMRouter()
     agent = CleaningAgent(router_instance)
 
     schema = d.profile.get("columns", {}) if d.profile else {}
     suggestions = await agent.suggest_cleaning(df_sample, schema)
+    if agent.last_response:
+        await _record_usage(db, current_user, d.id, "data_cleaning", agent.last_response)
 
     return {"status": "success", "data": suggestions}
 

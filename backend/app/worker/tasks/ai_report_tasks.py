@@ -195,6 +195,25 @@ async def _process_ai_report(
                             },
                         },
                     },
+                    "required": [
+                        "missingValues",
+                        "outliers",
+                        "dataDistribution",
+                        "correlations",
+                        "businessTrends",
+                        "seasonality",
+                        "customerBehavior",
+                        "salesPerformance",
+                        "departmentPerformance",
+                        "revenueDrivers",
+                        "profitability",
+                        "businessRisks",
+                        "anomalyDetection",
+                        "aiInsights",
+                        "businessRecommendations",
+                        "forecastOpportunities",
+                        "confidenceScores",
+                    ],
                 }
             elif report_category == "dashboard":
                 prompt = f"""
@@ -205,7 +224,9 @@ async def _process_ai_report(
                 
                 {csv_data}
                 
-                Generate a highly professional BI Dashboard JSON layout containing multiple chart configurations.
+                Generate a professional BI dashboard: a title, a 2-3 sentence summary and 4 to 6 charts.
+                Each chart needs a chartType of "bar", "line", "pie" or "area", axis keys taken from the
+                dataset's real column names, and 3 to 12 data points of {{"name", "value"}} computed from the data.
                 """
                 schema = {
                     "type": "OBJECT",
@@ -221,7 +242,8 @@ async def _process_ai_report(
                                     "title": {"type": "STRING"},
                                     "chartType": {
                                         "type": "STRING",
-                                    },  # "bar", "line", "pie", "area"
+                                        "enum": ["bar", "line", "pie", "area"],
+                                    },
                                     "description": {"type": "STRING"},
                                     "xAxisKey": {"type": "STRING"},
                                     "yAxisKey": {"type": "STRING"},
@@ -233,12 +255,15 @@ async def _process_ai_report(
                                                 "name": {"type": "STRING"},
                                                 "value": {"type": "NUMBER"},
                                             },
+                                            "required": ["name", "value"],
                                         },
                                     },
                                 },
+                                "required": ["chartId", "title", "chartType", "xAxisKey", "yAxisKey", "data"],
                             },
                         },
                     },
+                    "required": ["dashboardTitle", "dashboardSummary", "charts"],
                 }
 
             if uses_ai:

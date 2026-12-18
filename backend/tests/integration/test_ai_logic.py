@@ -1,5 +1,6 @@
 """AI routing and AI endpoint rules: failover, job privacy, chat ownership."""
 
+import json
 import uuid
 from types import SimpleNamespace
 
@@ -192,3 +193,131 @@ async def test_owner_chat_rejects_a_bad_session_id(client, world, test_db):
 
     res = await client.get(f"{API}/owner/ai/chat/sessions/{uuid.uuid4()}", headers=headers)
     assert res.status_code == 404
+
+
+# ── Second round: cleaning, reports, dashboards, Excel AI ─────────────────────
+import polars as pl  # noqa: E402
+
+from app.core import storage  # noqa: E402
+from app.services.ai.cleaning_agent import CleaningAgent  # noqa: E402
+from tests.integration.test_security_fixes import write_upload  # noqa: E402
+
+SALES = (
+    b"region,product,revenue,status\n"
+    b"North,Chairs,10, open \n"
+    b"South,Desks,20,\n"
+    b"North,Chairs,10, open \n"
+    b"West,Lamps,30,closed\n"
+)
+
+
+class FixedRouter:
+    """Answers every AI call with the same text."""
+
+    def __init__(self, content):
+        self.content = content
+
+    async def generate(self, **kwargs):
+        return LLMResponse(self.content, 10, 5, 15, 0.0, 1.0, "groq", "openai/gpt-oss-120b")
+
+
+async def test_cleaning_suggestions_unwrap_and_keep_only_valid_operations():
+    df = pl.DataFrame({"status": [" a", None], "revenue": [1, 2]})
+    answer = json.dumps({"operations": [
+        {"column": "status", "operation": "trim_whitespace", "reason": "spaces"},
+        {"column": "status", "operation": "fill_null", "value": "open", "reason": "gaps"},
+        {"column": "nope", "operation": "trim_whitespace", "reason": "no such column"},
+        {"column": "status", "operation": "delete_everything", "reason": "not allowed"},
+        {"column": "status", "operation": "fill_null", "reason": "no value"},
+        {"column": "revenue", "operation": "drop_duplicates", "reason": "dupes"},
+    ]})
+    agent = CleaningAgent(FixedRouter(answer))
+    ops = await agent.suggest_cleaning(df, {})
+    assert [(o["column"], o["operation"]) for o in ops] == [
+        ("status", "trim_whitespace"), ("status", "fill_null"), ("*", "drop_duplicates"),
+    ]
+    assert agent.last_response.total_tokens == 15
+
+
+async def test_report_writer_skips_an_incomplete_answer(monkeypatch):
+    from app.core import ai as core_ai
+
+    answers = iter([
+        SimpleNamespace(text='{"dashboardTitle": "Only a title"}', usage_metadata=None),
+        SimpleNamespace(text='{"dashboardTitle": "T", "dashboardSummary": "S", "charts": []}', usage_metadata=None),
+    ])
+    calls = []
+
+    def fake_generate(model, contents, config):
+        calls.append(model)
+        return next(answers)
+
+    monkeypatch.setattr(core_ai, "client", SimpleNamespace(models=SimpleNamespace(generate_content=fake_generate)))
+    schema = {"type": "OBJECT", "required": ["dashboardTitle", "dashboardSummary", "charts"]}
+    report, usage = core_ai.generate_structured_report("p", schema)
+    assert report["dashboardSummary"] == "S"
+    assert len(calls) == 2 and calls[0] != calls[1]  # the second model was asked
+
+
+async def test_ai_dashboard_builder_saves_the_ai_layout(world, test_db, isolated, monkeypatch):
+    import app.api.v1.tenant_dashboards as td
+    from app.models.dashboard import Dashboard
+    from tests.conftest import TestSessionLocal
+
+    layout = {"widgets": [{"type": "chart_bar", "title": "Revenue by region",
+                           "config": {"dimension": "region", "metric": "revenue"}}]}
+
+    class Router:
+        async def generate(self, **kwargs):
+            assert kwargs["json_mode"] is True
+            return LLMResponse(json.dumps(layout), 10, 5, 15, 0.0, 1.0, "groq", "m")
+
+    monkeypatch.setattr("app.services.ai.router.LLMRouter", Router)
+    ds = await world.dataset(world.acme)
+    dash = Dashboard(tenant_id=world.acme.id, created_by_id=world.users["org_admin"].id,
+                     primary_dataset_id=ds.id, name="x", layout_json={"widgets": []})
+    test_db.add(dash)
+    await test_db.commit()
+
+    await td.generate_dashboard_background_task(dash.id, ds.id, "Revenue by region", world.acme.id)
+
+    async with TestSessionLocal() as s:
+        widgets = (await s.get(Dashboard, dash.id)).layout_json["widgets"]
+    assert [(w["type"], w["config"]["dimension"], w["config"]["aggregation"]) for w in widgets] == [
+        ("chart_bar", "region", "SUM"),
+    ]
+    assert widgets[0]["config"]["dataset_id"] == str(ds.id) and widgets[0]["id"]
+
+
+async def test_excel_auto_clean_points_at_the_right_rows(client, world, isolated):
+    ds = await world.dataset(world.acme)
+    write_upload(storage.DATASETS_BUCKET, ds.file_url, SALES)
+    res = await client.post(f"{API}/excel-ai/auto-clean", headers=world.headers("org_admin"),
+                            json={"dataset_id": str(ds.id)})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    status_fill = next(f for f in body["fill_instructions"] if f["column"] == "status")
+    assert status_fill["null_excel_rows"] == [3]       # data row 2 sits on Excel row 3
+    assert status_fill["fill_value"] == "open"         # most common value, without the spaces
+    assert body["duplicate_excel_rows"] == [4]         # the repeat, not the first copy
+    trims = next(t for t in body["trim_columns"] if t["column"] == "status")
+    assert [c["excel_row"] for c in trims["cells"]] == [2, 4]
+
+
+async def test_excel_categorize_uses_the_ai_answer(client, world, isolated, monkeypatch):
+    from app.services.ai_service import AIService
+
+    answers = iter(['["Furniture", "Lighting"]', '["Furniture", "Furniture", "Furniture", "Lighting"]'])
+
+    async def fake_generate(self, **kwargs):
+        return LLMResponse(next(answers), 10, 5, 15, 0.0, 1.0, "groq", "m")
+
+    monkeypatch.setattr(LLMRouter, "generate", fake_generate)
+    ds = await world.dataset(world.acme)
+    write_upload(storage.DATASETS_BUCKET, ds.file_url, SALES)
+    res = await client.post(f"{API}/excel-ai/categorize-column", headers=world.headers("org_admin"),
+                            json={"dataset_id": str(ds.id), "column_name": "product", "mode": "categorize"})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["defined_categories"] == ["Furniture", "Lighting", "Other"]
+    assert body["labels"] == ["Furniture", "Furniture", "Furniture", "Lighting"]

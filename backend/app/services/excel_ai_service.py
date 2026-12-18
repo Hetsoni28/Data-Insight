@@ -26,6 +26,44 @@ class ExcelAIService:
         self.ai_service = AIService(session)
         self.dataset_service = DatasetService(session)
 
+    async def _ask(self, prompt: str, user: User, dataset_id: uuid.UUID, feature: str,
+                   json_mode: bool = False, max_tokens: int = 2048) -> str:
+        """One AI call for an Excel feature; checks and counts the organization's AI quota."""
+        from app.services.quota_service import QuotaService
+
+        await QuotaService(self.session).check_ai_quota(user.tenant_id, estimated_tokens=max_tokens)
+        response = await self.ai_service.router.generate(
+            prompt=prompt, task_type="quick_insight", temperature=0.0 if not json_mode else 0.2,
+            max_tokens=max_tokens, json_mode=json_mode,
+        )
+        await self.ai_service._track_tokens(
+            tenant_id=user.tenant_id,
+            user_id=user.id,
+            provider=response.provider,
+            model=response.model,
+            prompt_tokens=response.prompt_tokens,
+            completion_tokens=response.completion_tokens,
+            feature=feature,
+            cost_usd=response.cost_usd,
+            latency_ms=response.latency_ms,
+            dataset_id=dataset_id,
+        )
+        return response.content or ""
+
+    async def _ask_for_list(self, prompt: str, user: User, dataset_id: uuid.UUID) -> list:
+        """Ask the AI for a JSON list of labels."""
+        import re
+
+        content = await self._ask(prompt, user, dataset_id, "excel_categorize")
+        match = re.search(r"\[.*\]", content, re.DOTALL)
+        if not match:
+            return []
+        try:
+            parsed = json.loads(match.group(0))
+        except ValueError:
+            return []
+        return [str(x).strip() for x in parsed if isinstance(x, (str, int, float))] if isinstance(parsed, list) else []
+
     async def _get_dataset_and_df(self, dataset_id: uuid.UUID, user: User):
         dataset = await self.dataset_service.get_dataset(dataset_id, user)
         df = await self.dataset_service.load_dataframe(dataset)
@@ -438,20 +476,29 @@ Return ONLY valid JSON:
             except Exception:
                 pass
         prompt = f"{ctx}{corr_info}\n\nWorkbook structure: {json.dumps(workbook_schema)}\nAnalysis: {analysis_type}\n\nWrite a detailed BI report using REAL numbers from the stats. Return ONLY JSON:\n{{\"sections\":[{{\"heading\":\"Executive Summary\",\"content\":\"...\"}},{{\"heading\":\"Key Metrics\",\"content\":\"...\"}},{{\"heading\":\"Patterns & Correlations\",\"content\":\"...\"}},{{\"heading\":\"Recommendations\",\"content\":\"...\"}}],\"actions\":[{{\"action\":\"CREATE_CHART\",\"chart_type\":\"...\",\"sheet\":\"Sheet1\",\"data_range\":\"A1:B100\",\"title\":\"...\"}}]}}"
-        response = await self.ai_service.copilot_chat(question=prompt, dataset_id=dataset_id, actor=user)
-        content = response.get("answer", "{}")
+        # A full report needs room: the chat feature's short answers would cut the JSON off
+        content = await self._ask(prompt, user, dataset_id, "excel_workbook_analysis", json_mode=True, max_tokens=4096)
+        # The JSON may come wrapped in code fences or a sentence: take the outermost object
         parsed = {}
-        try:
-            if "`json" in content:
-                content = content.split("`json")[1].split("`")[0].strip()
-            elif "`" in content:
-                content = content.split("`")[1].split("`")[0].strip()
-            parsed = json.loads(content)
-        except json.JSONDecodeError:
-            parsed = {"sections": [{"heading": "Executive Summary", "content": content}], "actions": []}
-        if "sections" not in parsed:
-            parsed["sections"] = [{"heading": "Executive Summary", "content": str(content)}]
-        actions = parsed.get("actions", [])
+        start, end = content.find("{"), content.rfind("}")
+        if start != -1 and end > start:
+            try:
+                parsed = json.loads(content[start:end + 1])
+            except json.JSONDecodeError:
+                parsed = {}
+        if not isinstance(parsed, dict):
+            parsed = {}
+        sections = [
+            {"heading": str(sec.get("heading", "")), "content": str(sec.get("content", ""))}
+            for sec in parsed.get("sections") or []
+            if isinstance(sec, dict) and sec.get("content")
+        ]
+        if not sections:
+            # Not readable as JSON: show the answer as plain text rather than raw JSON
+            text = content.replace("```json", "").replace("```", "").strip()
+            sections = [{"heading": "Executive Summary", "content": text}]
+        parsed["sections"] = sections
+        actions = [a for a in parsed.get("actions") or [] if isinstance(a, dict)]
         if not actions and profile["numeric_columns"]:
             nc = profile["numeric_columns"][0]
             tc = profile["text_columns"][0] if profile["text_columns"] else None
@@ -669,7 +716,7 @@ Return ONLY valid JSON:
                 fill_strategy = "forward_fill"
             else:
                 try:
-                    r = DuckDBEngine.execute_query(df, f'SELECT "{col}", COUNT(*) FROM dataset WHERE "{col}" IS NOT NULL AND TRIM(CAST("{col}" AS VARCHAR)) != \'\' GROUP BY "{col}" ORDER BY COUNT(*) DESC LIMIT 1', "dataset", 1)
+                    r = DuckDBEngine.execute_query(df, f'SELECT TRIM(CAST("{col}" AS VARCHAR)) AS v, COUNT(*) FROM dataset WHERE "{col}" IS NOT NULL AND TRIM(CAST("{col}" AS VARCHAR)) != \'\' GROUP BY v ORDER BY COUNT(*) DESC LIMIT 1', "dataset", 1)
                     fill_value = r["rows"][0][0] if r["rows"] else None
                     fill_strategy = "mode"
                 except Exception:
@@ -679,12 +726,11 @@ Return ONLY valid JSON:
             # Get exact Excel row numbers for null cells
             null_excel_rows = []
             try:
-                rr = DuckDBEngine.execute_query(
-                    df,
-                    f'SELECT ROW_NUMBER() OVER () as rn FROM dataset WHERE "{col}" IS NULL OR TRIM(CAST("{col}" AS VARCHAR)) = \'\' LIMIT 2000',
-                    "dataset", 2000
-                )
-                null_excel_rows = [int(r[0]) + 1 for r in rr.get("rows", [])]  # +1 for header
+                # Positions in the original data (numbering after a filter would just give 1, 2, 3...)
+                missing = df[col].is_null()
+                if df[col].dtype == pl.Utf8:
+                    missing = missing | (df[col].str.strip_chars() == "").fill_null(False)
+                null_excel_rows = [i + 2 for i in missing.arg_true().to_list()[:2000]]  # +1 header, +1 one-based
             except Exception:
                 pass
 
@@ -701,18 +747,9 @@ Return ONLY valid JSON:
         # ── Step 2: Detect duplicate rows ─────────────────────────────────────
         try:
             # Find row numbers that are duplicates (keep first occurrence, mark rest)
-            all_cols_quoted = ", ".join(f'"{c}"' for c in df.columns)
-            dup_r = DuckDBEngine.execute_query(
-                df,
-                f'''SELECT rn FROM (
-                    SELECT ROW_NUMBER() OVER () as rn,
-                           ROW_NUMBER() OVER (PARTITION BY {all_cols_quoted} ORDER BY ROW_NUMBER() OVER ()) as dup_rank
-                    FROM dataset
-                ) t WHERE dup_rank > 1 LIMIT 1000''',
-                "dataset", 1000
-            )
-            # +1 for header row offset in Excel
-            duplicate_excel_rows = [int(r[0]) + 1 for r in dup_r.get("rows", [])]
+            # Every repeat of an earlier row (the first one is kept)
+            repeat = ~df.select(pl.struct(pl.all()).is_first_distinct().alias("first"))["first"]
+            duplicate_excel_rows = [i + 2 for i in repeat.arg_true().to_list()[:1000]]  # +1 header, +1 one-based
         except Exception:
             duplicate_excel_rows = []
 
@@ -730,17 +767,15 @@ Return ONLY valid JSON:
                 )
                 ws_count = int(ws_r["rows"][0][0]) if ws_r["rows"] else 0
                 if ws_count > 0:
-                    # Get row positions for trimming
-                    pos_r = DuckDBEngine.execute_query(
-                        df,
-                        f'SELECT ROW_NUMBER() OVER () as rn, TRIM(CAST("{col}" AS VARCHAR)) as trimmed FROM dataset WHERE "{col}" IS NOT NULL AND CAST("{col}" AS VARCHAR) != TRIM(CAST("{col}" AS VARCHAR)) LIMIT 2000',
-                        "dataset", 2000
-                    )
+                    # Real row positions of the cells with extra spaces
+                    text = df[col].cast(pl.Utf8)
+                    trimmed = text.str.strip_chars()
+                    positions = ((text != trimmed).fill_null(False)).arg_true().to_list()[:2000]
                     trim_columns.append({
                         "column": col,
                         "excel_col": col_info["excel_col"],
                         "count": ws_count,
-                        "cells": [{"excel_row": int(r[0]) + 1, "trimmed_value": str(r[1])} for r in pos_r.get("rows", [])],
+                        "cells": [{"excel_row": i + 2, "trimmed_value": trimmed[i]} for i in positions],
                     })
             except Exception:
                 pass
@@ -798,11 +833,16 @@ Return ONLY valid JSON:
         total_rows = len(df)
         profile = self._build_smart_profile(df, workbook_context)
         excel_col = profile["excel_col_map"].get(column_name, "A")
+        # One AI call per batch: keep batches a size the AI can label reliably
+        batch_size = max(1, min(int(batch_size or 100), 200))
+        batch_start = max(0, int(batch_start or 0))
+        defined_categories = [str(c) for c in (defined_categories or []) if str(c).strip()]
+        safe_col = column_name.replace('"', '""')
 
         # Get the batch of values
         batch_r = DuckDBEngine.execute_query(
             df,
-            f'SELECT CAST("{column_name}" AS VARCHAR) FROM dataset LIMIT {batch_size} OFFSET {batch_start}',
+            f'SELECT CAST("{safe_col}" AS VARCHAR) FROM dataset LIMIT {batch_size} OFFSET {batch_start}',
             "dataset", batch_size
         )
         batch_values = [r[0] if r[0] is not None else "" for r in batch_r.get("rows", [])]
@@ -833,24 +873,18 @@ Texts to classify:
 
 Return format example for 3 items: ["Positive", "Neutral", "Negative"]"""
 
-            raw = await self.ai_service.copilot_chat(prompt, workbook_context={})
-            try:
-                # Extract JSON array from response
-                import re
-                match = re.search(r'\[.*?\]', raw, re.DOTALL)
-                labels = json.loads(match.group(0)) if match else []
-                # Normalize labels
-                valid = {"Positive", "Neutral", "Negative"}
-                labels = [lb if lb in valid else "Neutral" for lb in labels]
-            except Exception:
-                labels = ["Neutral"] * actual_batch_size
+            valid = {"Positive", "Neutral", "Negative"}
+            labels = [
+                lb.capitalize() if lb.capitalize() in valid else "Neutral"
+                for lb in await self._ask_for_list(prompt, user, dataset_id)
+            ]
 
         else:  # categorize
             # First batch: define categories from sample
             if not defined_categories:
                 sample_r = DuckDBEngine.execute_query(
                     df,
-                    f'SELECT DISTINCT CAST("{column_name}" AS VARCHAR) FROM dataset WHERE "{column_name}" IS NOT NULL LIMIT 50',
+                    f'SELECT DISTINCT CAST("{safe_col}" AS VARCHAR) FROM dataset WHERE "{safe_col}" IS NOT NULL LIMIT 50',
                     "dataset", 50
                 )
                 sample_values = [r[0] for r in sample_r.get("rows", [])]
@@ -864,13 +898,10 @@ Sample values:
 Return ONLY a JSON array of category label strings, e.g. ["Billing", "Technical Support", "Delivery", "Other"]
 No explanation, just the JSON array."""
 
-                raw_cats = await self.ai_service.copilot_chat(cat_prompt, workbook_context={})
-                try:
-                    import re
-                    match = re.search(r'\[.*?\]', raw_cats, re.DOTALL)
-                    defined_categories = json.loads(match.group(0)) if match else ["Category A", "Category B", "Other"]
-                except Exception:
-                    defined_categories = ["Category A", "Category B", "Other"]
+                cats = [c for c in await self._ask_for_list(cat_prompt, user, dataset_id) if c][:8]
+                defined_categories = list(dict.fromkeys(cats)) or ["Category A", "Category B", "Other"]
+                if "Other" not in defined_categories:
+                    defined_categories.append("Other")
 
             # Classify the batch using defined categories
             classify_prompt = f"""Classify each of the following texts into exactly one of these categories:
@@ -882,15 +913,11 @@ Each element must be one of the categories listed above. No explanation.
 Texts:
 {json.dumps(batch_values, ensure_ascii=False)}"""
 
-            raw = await self.ai_service.copilot_chat(classify_prompt, workbook_context={})
-            try:
-                import re
-                match = re.search(r'\[.*?\]', raw, re.DOTALL)
-                labels = json.loads(match.group(0)) if match else []
-                # Normalize: ensure each label is one of defined_categories
-                labels = [lb if lb in defined_categories else defined_categories[-1] for lb in labels]
-            except Exception:
-                labels = [defined_categories[-1]] * actual_batch_size
+            # Anything outside the agreed categories goes to the last one ("Other")
+            labels = [
+                lb if lb in defined_categories else defined_categories[-1]
+                for lb in await self._ask_for_list(classify_prompt, user, dataset_id)
+            ]
 
         # Pad/trim to batch size in case AI returned wrong count
         if len(labels) < actual_batch_size:
