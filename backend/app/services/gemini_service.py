@@ -1,18 +1,19 @@
+import logging
 import os
 
-from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
+from app.core.config import settings
 from app.models.ai_ops import AIProvider, AIUsageLog, ProviderStatus
 from app.models.tenant import Tenant
 from app.models.user import User
 
-load_dotenv()
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_API_KEY = settings.GEMINI_API_KEY or ""
+logger = logging.getLogger(__name__)
 
 
 class GeminiService:
@@ -20,8 +21,8 @@ class GeminiService:
         self.client = None
         if GEMINI_API_KEY:
             self.client = genai.Client(api_key=GEMINI_API_KEY)
-        self.model_name = "gemini-3.6-flash"
-        self.fallback_model = "gemini-2.0-flash"
+        self.model_name = settings.GEMINI_DEFAULT_MODEL
+        self.fallback_model = settings.GEMINI_FALLBACK_MODELS[0]
 
     async def _get_platform_context(self, db: AsyncSession, tenant_id: str) -> str:
         """Fetches live DB data to inject into the Gemini system prompt"""
@@ -169,8 +170,7 @@ class GeminiService:
 
         # Process uploaded files (omitted for brevity, keep existing logic if needed)
         uploaded_gemini_files = []
-        if files:
-            import os
+        if files and self.client:
             import tempfile
 
             for file in files:
@@ -192,48 +192,80 @@ class GeminiService:
                         ),
                     )
                 except Exception as e:
-                    print(f"Error uploading file {file.filename} to Gemini: {e}")
+                    logger.warning("Could not upload %s to Gemini: %s", file.filename, e)
                 finally:
                     os.remove(temp_path)
 
         parts.append(types.Part.from_text(text=message))
         contents.append(types.Content(role="user", parts=parts))
 
-        if not self.client:
-            yield "Google Gemini API key is missing. Please configure GEMINI_API_KEY in your environment."
-            return
+        # 1) Gemini, trying each configured model in turn
+        sent_any = False
+        last_error: str | None = None
+        if self.client:
+            models_to_try = list(dict.fromkeys([self.model_name, *settings.GEMINI_FALLBACK_MODELS]))
+            for model in models_to_try:
+                try:
+                    response = await self.client.aio.models.generate_content_stream(
+                        model=model,
+                        contents=contents,
+                        config=types.GenerateContentConfig(
+                            system_instruction=system_instruction, temperature=0.7,
+                        ),
+                    )
+                    async for chunk in response:
+                        if chunk.text:
+                            sent_any = True
+                            yield chunk.text
+                    if sent_any:
+                        return
+                    last_error = f"{model} returned an empty answer"
+                except Exception as e:
+                    if sent_any:
+                        # Part of the answer is already on screen; trying again would repeat it.
+                        logger.warning("Gemini stream (model=%s) broke mid-answer: %s", model, e)
+                        yield "\n\n_The answer was cut off. Please ask again._"
+                        return
+                    last_error = str(e)
+                    logger.warning("Gemini model %s failed: %s", model, e)
 
-        models_to_try = [self.model_name, self.fallback_model]
-        last_error = None
-
-        for model in models_to_try:
-            try:
-                response = await self.client.aio.models.generate_content_stream(
-                    model=model,
-                    contents=contents,
-                    config=types.GenerateContentConfig(
-                        system_instruction=system_instruction, temperature=0.7,
-                    ),
-                )
-                async for chunk in response:
-                    if chunk.text:
-                        yield chunk.text
-                return  # success — stop trying models
-            except Exception as e:
-                err_str = str(e)
-                print(f"Gemini API Error (model={model}): {err_str}")
-                last_error = err_str
-                # 503 / resource exhausted → try fallback model
-                if "503" in err_str or "UNAVAILABLE" in err_str or "exhausted" in err_str.lower():
-                    continue
-                # Any other error — fail immediately
-                break
-
-        # All models failed
-        if last_error and ("503" in last_error or "UNAVAILABLE" in last_error):
-            yield "Gemini is experiencing high demand right now. Please try again in a few seconds."
+        # 2) Gemini is missing or down: answer with the other provider instead
+        if uploaded_gemini_files or files:
+            note = "_Attached files could not be read right now, so this answer is based on your message only._\n\n"
         else:
-            yield "I encountered an error reaching the AI service. Please try again."
+            note = ""
+        transcript = "".join(
+            f"{'User' if h.get('role') == 'user' else 'Assistant'}: {h.get('content', '')}\n"
+            for h in history
+            if h.get("content")
+        )
+        prompt = f"{transcript}User: {message}\nAssistant:"
+        try:
+            from app.services.ai.router import LLMRouter
+
+            first = True
+            async for token in LLMRouter().generate_stream(
+                prompt=prompt,
+                task_type="chat",
+                preferred_provider="groq",
+                system_instruction=system_instruction,
+                temperature=0.4,
+                max_tokens=2048,
+            ):
+                if first and note:
+                    yield note
+                first = False
+                yield token
+            if not first:
+                return
+        except Exception as e:
+            logger.warning("Fallback AI provider failed too: %s (Gemini: %s)", e, last_error)
+
+        raise RuntimeError(
+            "The AI service is not reachable right now. Please try again in a moment."
+            if self.client or settings.GROQ_API_KEY
+            else "No AI provider is configured. Add GEMINI_API_KEY or GROQ_API_KEY to the server settings.",
+        )
 
 
 gemini_service = GeminiService()

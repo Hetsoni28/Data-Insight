@@ -1,4 +1,5 @@
 import json
+import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
@@ -605,7 +606,7 @@ class ChatResponse(BaseModel):
 from fastapi import Request
 
 
-@router.post("/chat", response_model=ChatResponse)
+@router.post("/chat")
 async def chat_with_command_center(
     request: Request,
     db: AsyncSession = Depends(get_db),
@@ -628,14 +629,14 @@ async def chat_with_command_center(
     except Exception:
         parsed_history = []
 
+    # Keep the last 20 well-formed turns only
     history_dicts = [
-        {"role": msg.get("role", "user"), "content": msg.get("content", "")}
-        for msg in parsed_history
-    ]
+        {"role": "user" if msg.get("role") == "user" else "assistant", "content": str(msg.get("content", ""))}
+        for msg in (parsed_history if isinstance(parsed_history, list) else [])
+        if isinstance(msg, dict) and msg.get("content")
+    ][-20:]
 
     file_list = files if files is not None else []
-
-    import uuid
 
     # Handle DB Session
     if not session_id or session_id == "undefined":
@@ -650,8 +651,20 @@ async def chat_with_command_center(
         session_uuid = chat_session.id
         session_id_str = str(chat_session.id)
     else:
-        session_uuid = uuid.UUID(session_id)
-        session_id_str = session_id
+        # Only continue a chat that belongs to this user
+        try:
+            session_uuid = uuid.UUID(str(session_id))
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Invalid session_id")
+        owned = await db.execute(
+            select(ChatSession.id).where(
+                ChatSession.id == session_uuid,
+                ChatSession.user_id == current_user.id,
+            ),
+        )
+        if owned.scalar_one_or_none() is None:
+            raise HTTPException(status_code=404, detail="Chat session not found")
+        session_id_str = str(session_uuid)
 
     # Save User Message
     user_msg = ChatMessage(session_id=session_uuid, role="user", content=message)
@@ -664,25 +677,28 @@ async def chat_with_command_center(
         yield f"data: {json.dumps({'session_id': session_id_str, 'type': 'session'})}\n\n"
 
         full_response = ""
-        async for chunk in gemini_service.generate_chat_stream(
-            db=db,
-            tenant_id=current_user.tenant_id,
-            message=message,
-            history=history_dicts,
-            files=file_list,
-            is_owner=True,
-        ):
-            full_response += chunk
-            yield f"data: {json.dumps({'chunk': chunk, 'type': 'chunk'})}\n\n"
+        try:
+            async for chunk in gemini_service.generate_chat_stream(
+                db=db,
+                tenant_id=current_user.tenant_id,
+                message=message,
+                history=history_dicts,
+                files=file_list,
+                is_owner=True,
+            ):
+                full_response += chunk
+                yield f"data: {json.dumps({'chunk': chunk, 'type': 'chunk'})}\n\n"
+        except Exception as e:
+            # Tell the browser it failed; don't save an error as if it were an answer
+            yield f"data: {json.dumps({'type': 'error', 'error': str(e)})}\n\n"
+            return
+
+        # Save the answer before saying "done" so a reload right after shows it
+        if full_response.strip():
+            db.add(ChatMessage(session_id=session_uuid, role="assistant", content=full_response))
+            await db.commit()
 
         yield f"data: {json.dumps({'type': 'done'})}\n\n"
-
-        # Save Assistant Message after stream completes
-        assistant_msg = ChatMessage(
-            session_id=session_uuid, role="assistant", content=full_response,
-        )
-        db.add(assistant_msg)
-        await db.commit()
 
     return StreamingResponse(response_generator(), media_type="text/event-stream")
 
@@ -716,13 +732,13 @@ async def get_chat_sessions(
 
 @router.get("/chat/sessions/{session_id}")
 async def get_chat_session_messages(
-    session_id: str,
+    session_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_owner),
 ):
-    # Verify ownership
+    # Only the person who had the chat can read it
     session_stmt = select(ChatSession).where(
-        ChatSession.id == session_id, ChatSession.tenant_id == current_user.tenant_id,
+        ChatSession.id == session_id, ChatSession.user_id == current_user.id,
     )
     result = await db.execute(session_stmt)
     chat_session = result.scalars().first()

@@ -31,8 +31,12 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GROQ_API_KEY: str = ""
     DEFAULT_AI_PROVIDER: str = "groq"  # "groq" | "gemini"
-    GROQ_DEFAULT_MODEL: str = "qwen/qwen3.6-27b"
+    # AI models. Check what an account can use with the providers' "list models" API
+    # before changing these: a name that doesn't exist makes every request fail over.
+    GROQ_DEFAULT_MODEL: str = "openai/gpt-oss-120b"
+    GROQ_FALLBACK_MODEL: str = "openai/gpt-oss-20b"  # smaller model, used when the main one is rate limited
     GEMINI_DEFAULT_MODEL: str = "gemini-3.6-flash"
+    GEMINI_FALLBACK_MODELS: list[str] = ["gemini-3.8-flash", "gemini-flash-latest"]
 
     # Email (SMTP)
     SMTP_HOST: str = "smtp.gmail.com"

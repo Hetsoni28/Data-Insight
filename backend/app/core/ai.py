@@ -15,11 +15,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_FALLBACK_MODELS = [
-    "gemini-3.6-flash",
-    "gemini-2.0-flash",
-    "gemini-1.5-flash",
-]
+_FALLBACK_MODELS = [settings.GEMINI_DEFAULT_MODEL, *settings.GEMINI_FALLBACK_MODELS]
 
 # The key comes from the app settings, which also read .env (os.environ does not).
 try:

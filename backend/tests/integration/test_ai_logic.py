@@ -1,0 +1,194 @@
+"""AI routing and AI endpoint rules: failover, job privacy, chat ownership."""
+
+import uuid
+from types import SimpleNamespace
+
+import pytest
+
+from app.core.exceptions import AIServiceException
+from app.core.security import create_access_token
+from app.models.chat import ChatSession
+from app.models.user import User
+from app.services.ai.base import BaseLLMProvider, LLMResponse
+from app.services.ai.router import LLMRouter
+from tests.integration.test_security_fixes import (  # noqa: F401
+    API,
+    PASSWORD_HASH,
+    isolated,
+    world,
+)
+
+pytestmark = pytest.mark.asyncio
+
+
+class FakeProvider(BaseLLMProvider):
+    """Streams the given tokens, failing before (or after) them when told to."""
+
+    def __init__(self, name, tokens=(), fail_at=None):
+        self.provider_name = name
+        self.tokens = list(tokens)
+        self.fail_at = fail_at  # index of the token to fail at; None = never
+        self.models_seen = []
+
+    async def generate(self, prompt, system_instruction=None, temperature=0.2,
+                       max_tokens=4096, json_mode=False, model=None):
+        self.models_seen.append(model)
+        if self.fail_at is not None:
+            raise RuntimeError(f"{self.provider_name} down")
+        return LLMResponse("".join(self.tokens), 1, 1, 2, 0.0, 1.0, self.provider_name, "m")
+
+    async def generate_stream(self, prompt, system_instruction=None, temperature=0.2,
+                              max_tokens=4096, model=None):
+        self.models_seen.append(model)
+        for i, token in enumerate(self.tokens):
+            if i == self.fail_at:
+                raise RuntimeError(f"{self.provider_name} broke")
+            yield token
+        if self.fail_at is not None and self.fail_at >= len(self.tokens):
+            raise RuntimeError(f"{self.provider_name} broke")
+
+    def is_available(self):
+        return True
+
+
+def make_router(groq, gemini):
+    router = LLMRouter()
+    router.groq_provider = groq
+    router.gemini_provider = gemini
+    return router
+
+
+async def collect(stream):
+    return [token async for token in stream]
+
+
+async def test_stream_fails_over_when_first_provider_fails_before_answering():
+    router = make_router(FakeProvider("groq", ["x"], fail_at=0), FakeProvider("gemini", ["Hello", " there"]))
+    assert await collect(router.generate_stream("hi", task_type="chat")) == ["Hello", " there"]
+
+
+async def test_stream_does_not_repeat_an_answer_that_broke_halfway():
+    gemini = FakeProvider("gemini", ["never"])
+    router = make_router(FakeProvider("groq", ["Hel", "lo"], fail_at=1), gemini)
+    received = []
+    with pytest.raises(AIServiceException):
+        async for token in router.generate_stream("hi", task_type="chat"):
+            received.append(token)
+    assert received == ["Hel"]
+    assert gemini.models_seen == []  # no second, duplicate answer was started
+
+
+async def test_stream_fails_over_on_an_empty_answer():
+    router = make_router(FakeProvider("groq", []), FakeProvider("gemini", ["ok"]))
+    assert await collect(router.generate_stream("hi", task_type="chat")) == ["ok"]
+
+
+async def test_stream_reports_failure_when_every_provider_fails():
+    router = make_router(FakeProvider("groq", fail_at=0), FakeProvider("gemini", fail_at=0))
+    with pytest.raises(AIServiceException, match="All configured AI providers failed"):
+        await collect(router.generate_stream("hi"))
+
+
+async def test_model_name_only_goes_to_its_own_provider():
+    groq = FakeProvider("groq", fail_at=0)
+    gemini = FakeProvider("gemini", ["ok"])
+    router = make_router(groq, gemini)
+    await collect(router.generate_stream("hi", preferred_provider="groq", model="groq-model"))
+    assert groq.models_seen == ["groq-model"]
+    assert gemini.models_seen == [None]
+
+
+async def test_configured_models_are_real_names():
+    from app.core.config import settings
+
+    assert settings.GROQ_DEFAULT_MODEL != "qwen/qwen3.6-27b"
+    for retired in ("gemini-2.0-flash", "gemini-1.5-flash"):
+        assert retired not in settings.GEMINI_FALLBACK_MODELS
+        assert retired != settings.GEMINI_DEFAULT_MODEL
+
+
+async def test_job_status_needs_login(client):
+    res = await client.get(f"{API}/ai/jobs/any-id")
+    assert res.status_code == 401
+
+
+async def test_job_result_of_another_organization_is_hidden(client, world, monkeypatch):
+    from app.worker.celery_app import celery_app
+
+    def fake_result(job_id):
+        return SimpleNamespace(status="SUCCESS", result={"answer": "secret", "tenant_id": str(world.beta.id)})
+
+    monkeypatch.setattr(celery_app, "AsyncResult", fake_result)
+    res = await client.get(f"{API}/ai/jobs/job-1", headers=world.headers("org_admin"))
+    assert res.status_code == 404
+    assert "secret" not in res.text
+
+
+async def test_own_job_result_and_failure_are_readable(client, world, monkeypatch):
+    from app.worker.celery_app import celery_app
+
+    jobs = {
+        "ok": SimpleNamespace(status="SUCCESS", result={"answer": "fine", "tenant_id": str(world.acme.id)}),
+        "bad": SimpleNamespace(status="FAILURE", result=RuntimeError("boom")),
+    }
+    monkeypatch.setattr(celery_app, "AsyncResult", lambda job_id: jobs[job_id])
+
+    res = await client.get(f"{API}/ai/jobs/ok", headers=world.headers("org_admin"))
+    assert res.status_code == 200 and res.json()["result"]["answer"] == "fine"
+
+    res = await client.get(f"{API}/ai/jobs/bad", headers=world.headers("org_admin"))
+    assert res.status_code == 200
+    assert res.json()["status"] == "FAILURE" and res.json()["error"]
+
+
+async def test_analysis_of_another_organizations_dataset_is_refused(client, world):
+    other = await world.dataset(world.beta)
+    res = await client.post(
+        f"{API}/ai/analyze", headers=world.headers("org_admin"), json={"dataset_id": str(other.id)},
+    )
+    assert res.status_code == 404
+
+
+async def test_ai_dashboard_rejects_a_bad_dataset_id(client, world):
+    res = await client.post(
+        f"{API}/tenant-dashboards/ai-generate",
+        headers=world.headers("org_admin"),
+        json={"dataset_id": "not-an-id", "prompt": "Sales"},
+    )
+    assert res.status_code == 422
+
+
+async def _owner_headers(test_db, world):
+    owner = User(
+        email="owner@platform.com", full_name="Owner", hashed_password=PASSWORD_HASH,
+        role="owner", is_owner=True, is_active=True, is_email_verified=True, token_version=1,
+        tenant_id=world.beta.id,
+    )
+    test_db.add(owner)
+    await test_db.commit()
+    token = create_access_token(str(owner.id), "owner", str(world.beta.id), 1)
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def test_owner_chat_cannot_write_into_someone_elses_chat(client, world, test_db):
+    headers = await _owner_headers(test_db, world)
+    theirs = ChatSession(tenant_id=world.acme.id, user_id=world.users["org_admin"].id, title="private")
+    test_db.add(theirs)
+    await test_db.commit()
+
+    form = {"message": "hi", "workspace_id": "owner", "history": "[]", "session_id": str(theirs.id)}
+    res = await client.post(f"{API}/owner/ai/chat", headers=headers, data=form)
+    assert res.status_code == 404
+
+    res = await client.get(f"{API}/owner/ai/chat/sessions/{theirs.id}", headers=headers)
+    assert res.status_code == 404
+
+
+async def test_owner_chat_rejects_a_bad_session_id(client, world, test_db):
+    headers = await _owner_headers(test_db, world)
+    form = {"message": "hi", "workspace_id": "owner", "history": "[]", "session_id": "not-an-id"}
+    res = await client.post(f"{API}/owner/ai/chat", headers=headers, data=form)
+    assert res.status_code == 422
+
+    res = await client.get(f"{API}/owner/ai/chat/sessions/{uuid.uuid4()}", headers=headers)
+    assert res.status_code == 404

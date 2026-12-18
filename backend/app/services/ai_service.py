@@ -239,7 +239,22 @@ class AIService:
                 dataset_context = f"\n\nDATASET CONTEXT:\n{json.dumps(dataset.profile.get('overview', {}), indent=2, default=str)}\n"
 
         clean_question = _sanitize_prompt(question)
-        prompt = f"{_MASTER_PERSONA}\n{dataset_context}\nUser Question: {clean_question}\nAnalyst:"
+
+        # Earlier turns, so follow-up questions ("and last month?") keep their meaning
+        history_block = ""
+        for turn in (history or [])[-MAX_HISTORY:]:
+            role = turn.get("role", "")
+            content = (turn.get("content") or "").strip()
+            if role in ("user", "assistant") and content:
+                label = "User" if role == "user" else "Analyst"
+                history_block += f"{label}: {_sanitize_prompt(content)}\n"
+        if history_block:
+            history_block = f"\nConversation so far:\n{history_block}"
+
+        prompt = (
+            f"{_MASTER_PERSONA}\n{dataset_context}{history_block}\n"
+            f"User Question: {clean_question}\nAnalyst:"
+        )
 
         async for chunk in self.router.generate_stream(
             prompt=prompt,
@@ -1013,6 +1028,9 @@ Provide prioritized recommendations with PRIORITY, IMPACT, WHAT TO DO, WHY IT MA
             actor=actor,
             preferred_provider=preferred_provider,
         )
+        # A streamed reply runs after the request's own commit has already happened,
+        # so save the messages and usage here or they would be lost.
+        await self.session.commit()
 
         # Emit metadata event
         meta_event = {

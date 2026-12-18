@@ -97,10 +97,13 @@ export function ExecutiveAIPanel() {
         // Stopped before any words came back
         patchLast((m) => (m.text ? m : { ...m, text: "_Stopped._" }))
       },
-      () => {
+      (err) => {
         setWaiting(false)
         setBusy(false)
-        patchLast(() => ({ role: "ai", text: "The copilot couldn't be reached. Check your connection and try again.", failed: true }))
+        const reason = err instanceof Error && err.message && !/failed to fetch|network/i.test(err.message)
+          ? err.message
+          : "The copilot couldn't be reached. Check your connection and try again."
+        patchLast(() => ({ role: "ai", text: reason, failed: true }))
       },
       { sessionId: sessionId.current, onSession: (id) => { sessionId.current = id }, signal: controller.signal },
     )

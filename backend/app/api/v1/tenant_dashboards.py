@@ -1,6 +1,6 @@
 """Organization Dashboards API (Enterprise Builder)."""
 
-import time
+import logging
 import uuid
 from typing import Any
 
@@ -16,6 +16,7 @@ from app.models.workspace import Workspace
 from app.services.widget_data_service import WidgetDataService
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.get("", response_model=list[dict])
@@ -345,12 +346,8 @@ async def generate_dashboard_background_task(
 ):
     import json
 
-    from groq import AsyncGroq
-
-    from app.core.config import settings
     from app.db.session import AsyncSessionLocal
-    from app.services.ai.base import LLMResponse
-    from app.services.ai.groq_provider import GroqProvider
+    from app.services.ai.router import LLMRouter
     from app.services.ai_usage import record_ai_usage
 
     async with AsyncSessionLocal() as db:
@@ -491,37 +488,21 @@ CRITICAL RULES:
         try:
             if not settings.GROQ_API_KEY:
                 raise RuntimeError("AI is not set up (GROQ_API_KEY is missing)")
-            started = time.perf_counter()
-            client = AsyncGroq(api_key=settings.GROQ_API_KEY)
-            response = await client.chat.completions.create(
-                model=settings.GROQ_DEFAULT_MODEL,
-                messages=[{"role": "user", "content": system_prompt}],
-                response_format={"type": "json_object"},
+            # Groq first, Gemini if Groq is down: same failover as the rest of the AI features
+            llm_response = await LLMRouter().generate(
+                prompt=system_prompt,
+                task_type="copilot",
                 temperature=0.1,
+                json_mode=True,
             )
-
-            response_text = response.choices[0].message.content
-            if response.usage:
-                prompt_tokens = response.usage.prompt_tokens
-                completion_tokens = response.usage.completion_tokens
-                await record_ai_usage(
-                    db,
-                    LLMResponse(
-                        content=response_text,
-                        prompt_tokens=prompt_tokens,
-                        completion_tokens=completion_tokens,
-                        total_tokens=prompt_tokens + completion_tokens,
-                        cost_usd=GroqProvider().calculate_cost(
-                            settings.GROQ_DEFAULT_MODEL, prompt_tokens, completion_tokens,
-                        ),
-                        latency_ms=(time.perf_counter() - started) * 1000,
-                        provider="groq",
-                        model=settings.GROQ_DEFAULT_MODEL,
-                    ),
-                    tenant_id=tenant_id,
-                    feature="dashboard_generation",
-                    dataset_id=dataset_id,
-                )
+            response_text = llm_response.content
+            await record_ai_usage(
+                db,
+                llm_response,
+                tenant_id=tenant_id,
+                feature="dashboard_generation",
+                dataset_id=dataset_id,
+            )
             generated_layout = json.loads(response_text)
 
             for widget in generated_layout.get("widgets", []):
@@ -550,7 +531,7 @@ CRITICAL RULES:
                     cfg["aggregation"] = "SUM"
 
         except Exception as e:
-            print(f"LLM Generation Failed: {e}")
+            logger.warning("AI dashboard generation failed, using a basic layout: %s", e)
             fallback_metric = numeric_cols[0] if numeric_cols else None
             fallback_dim = categorical_cols[0] if categorical_cols else None
             fallback_widgets = []
@@ -652,11 +633,13 @@ async def ai_generate_dashboard(
     if not current_user.tenant_id:
         raise HTTPException(status_code=400, detail="User not assigned to a tenant")
 
-    dataset_id = data.get("dataset_id")
-    prompt = data.get("prompt", "Create a comprehensive dashboard")
-
-    if not dataset_id:
+    prompt = str(data.get("prompt") or "").strip() or "Create a comprehensive dashboard"
+    if not data.get("dataset_id"):
         raise HTTPException(status_code=400, detail="dataset_id is required")
+    try:
+        dataset_id = uuid.UUID(str(data["dataset_id"]))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="dataset_id is not a valid id")
 
     ds_conditions = [
         Dataset.id == dataset_id,

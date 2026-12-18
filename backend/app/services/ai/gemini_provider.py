@@ -23,18 +23,13 @@ class GeminiProvider(BaseLLMProvider):
     default_model: str = "gemini-3.6-flash"
 
     # Model fallback chain — tried in order on 503/quota/deprecated errors
-    FALLBACK_MODELS: list[str] = [
-        "gemini-3.6-flash",
-        "gemini-2.0-flash",
-        "gemini-1.5-flash",
-    ]
+    FALLBACK_MODELS: list[str] = [settings.GEMINI_DEFAULT_MODEL, *settings.GEMINI_FALLBACK_MODELS]
 
     # Pricing per 1M tokens in USD
     PRICING: dict[str, dict[str, float]] = {
         "gemini-3.6-flash": {"prompt": 0.075, "completion": 0.30},
-        "gemini-2.0-flash": {"prompt": 0.10, "completion": 0.40},
-        "gemini-1.5-pro": {"prompt": 1.25, "completion": 5.00},
-        "gemini-1.5-flash": {"prompt": 0.075, "completion": 0.30},
+        "gemini-3.8-flash": {"prompt": 0.075, "completion": 0.30},
+        "gemini-flash-latest": {"prompt": 0.075, "completion": 0.30},
     }
 
     def __init__(self, api_key: str | None = None):

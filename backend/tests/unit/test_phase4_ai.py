@@ -105,12 +105,12 @@ class TestGroqProvider:
         provider = GroqProvider(api_key="gsk_test_key_12345")
         assert provider.is_available() is True
         assert provider.provider_name == "groq"
-        assert "llama-3.3-70b-versatile" in provider.PRICING
+        assert "openai/gpt-oss-120b" in provider.PRICING
 
     def test_cost_calculation(self):
         provider = GroqProvider(api_key="gsk_test_key_12345")
         # 1,000,000 prompt tokens @ $0.59 + 1,000,000 completion tokens @ $0.79 = $1.38
-        cost = provider.calculate_cost("llama-3.3-70b-versatile", 1_000_000, 1_000_000)
+        cost = provider.calculate_cost("openai/gpt-oss-120b", 1_000_000, 1_000_000)
         assert cost == 1.38
 
     @pytest.mark.asyncio
@@ -143,13 +143,13 @@ class TestGeminiProvider:
         provider = GeminiProvider(api_key="test_gemini_key")
         assert provider.is_available() is True
         assert provider.provider_name == "gemini"
-        assert "gemini-2.0-flash" in provider.PRICING
+        assert "gemini-3.6-flash" in provider.PRICING
 
     def test_gemini_cost_calculation(self):
         provider = GeminiProvider(api_key="test_gemini_key")
-        # gemini-2.0-flash: 0.10 prompt, 0.40 completion
-        cost = provider.calculate_cost("gemini-2.0-flash", 1_000_000, 1_000_000)
-        assert cost == 0.50
+        # gemini-3.6-flash: 0.075 prompt, 0.30 completion
+        cost = provider.calculate_cost("gemini-3.6-flash", 1_000_000, 1_000_000)
+        assert cost == 0.375
 
 
 # ==============================================================================

@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from "react"
-import { Send, Loader2, Paperclip, FileType, X, Brain } from "lucide-react"
+import { Send, Square, Paperclip, FileType, X, Brain } from "lucide-react"
 import { CommandCenterMessage } from "@/components/molecules/CommandCenterMessage"
-import { CommandCenterArtifactPanel, ArtifactType } from "@/components/organisms/CommandCenterArtifactPanel"
 import { StateLayout } from "@/components/molecules/StateLayout"
 import { AiCopilotIllustration } from "@/components/molecules/AiCopilotIllustration"
 import api from "@/lib/api"
+import { AIService } from "@/lib/ai.service"
 import { toast } from "sonner"
 import { useWorkspaceStore } from "@/store/workspaceStore"
 import { motion, AnimatePresence } from "framer-motion"
@@ -42,31 +42,36 @@ const TypingIndicator = () => (
 
 export function CommandCenterChat({ initialActionTitle, initialSessionId }: CommandCenterChatProps) {
   const { activeWs } = useWorkspaceStore()
-  const [sessionId, setSessionId] = useState<string | undefined>(initialSessionId)
+  const sessionId = useRef<string | undefined>(initialSessionId)
+  const abort = useRef<AbortController | null>(null)
   const [messages, setMessages] = useState<Message[]>(
-    initialActionTitle 
+    initialActionTitle
       ? [{ role: "assistant", content: `I can help you with your **${initialActionTitle}**. Please upload your dataset files below or type any specific instructions to begin.` }]
       : []
   )
-
-  useEffect(() => {
-    if (initialSessionId) {
-      api.get(`/owner/ai/chat/sessions/${initialSessionId}`).then(res => {
-        const raw: { role: string; content: string }[] = Array.isArray(res.data) ? res.data : []
-        setMessages(raw.map(m => ({ role: m.role as "user" | "assistant", content: m.content })))
-      }).catch(err => console.error("Failed to load session history:", err))
-    }
-  }, [initialSessionId])
   const [input, setInput] = useState("")
-  const [isTyping, setIsTyping] = useState(false)
+  const [isTyping, setIsTyping] = useState(false) // waiting for the first words
+  const [busy, setBusy] = useState(false) // a reply is still coming in
   const [files, setFiles] = useState<File[]>([])
   const bottomRef = useRef<HTMLDivElement>(null)
 
-  // Artifact state
-  const [artifactOpen, setArtifactOpen] = useState(false)
-  const [artifactType, setArtifactType] = useState<ArtifactType | null>(null)
-  const [artifactTitle, setArtifactTitle] = useState("")
-  const [artifactContent, setArtifactContent] = useState<React.ReactNode>(null)
+  // Opening a saved chat loads its messages
+  useEffect(() => {
+    sessionId.current = initialSessionId
+    if (!initialSessionId) return
+    let cancelled = false
+    api.get(`/owner/ai/chat/sessions/${initialSessionId}`)
+      .then(res => {
+        if (cancelled) return
+        const raw: { role: string; content: string }[] = Array.isArray(res.data) ? res.data : []
+        setMessages(raw.map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content })))
+      })
+      .catch(() => { if (!cancelled) toast.error("Couldn't load this chat.") })
+    return () => { cancelled = true }
+  }, [initialSessionId])
+
+  // Leaving the page stops a reply that is still coming in
+  useEffect(() => () => abort.current?.abort(), [])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" })
@@ -76,7 +81,7 @@ export function CommandCenterChat({ initialActionTitle, initialSessionId }: Comm
     setFiles(prev => [...prev, ...acceptedFiles])
   }, [])
 
-  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({ 
+  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     onDrop,
     noClick: true,
     noKeyboard: true,
@@ -89,52 +94,62 @@ export function CommandCenterChat({ initialActionTitle, initialSessionId }: Comm
   })
 
   const handleSend = async () => {
-    if ((!input.trim() && files.length === 0) || !activeWs) return
-    
-    const userMessage = input.trim() || "Uploaded files for analysis"
-    setMessages(prev => [...prev, { role: "user", content: userMessage }])
+    if ((!input.trim() && files.length === 0) || busy) return
+
+    const userMessage = input.trim() || "Please analyse the attached files."
+    const sending = files
+    // Earlier turns go with the question so follow-ups make sense
+    const history = messages
+      .filter(m => m.content)
+      .slice(-10)
+      .map(m => ({ role: m.role, content: m.content }))
+
+    setMessages(prev => [...prev, { role: "user", content: userMessage }, { role: "assistant", content: "" }])
     setInput("")
+    setFiles([])
     setIsTyping(true)
+    setBusy(true)
+    const controller = new AbortController()
+    abort.current = controller
 
-    try {
-      const formData = new FormData()
-      formData.append("workspace_id", activeWs.id)
-      formData.append("message", userMessage)
-      formData.append("history", JSON.stringify(messages.slice(-10)))
-      if (sessionId) {
-        formData.append("session_id", sessionId)
-      }
-      
-      files.forEach(f => {
-        formData.append("files", f)
+    const patchLast = (fn: (text: string) => string) =>
+      setMessages(prev => {
+        const next = [...prev]
+        next[next.length - 1] = { role: "assistant", content: fn(next[next.length - 1].content) }
+        return next
       })
 
-      const res = await api.post("/owner/ai/chat", formData, {
-        headers: {
-          "Content-Type": "multipart/form-data"
-        }
-      })
-      
-      if (res.data.session_id) {
-        setSessionId(res.data.session_id)
-      }
-      
-      setMessages(prev => [...prev, { role: "assistant", content: res.data.response || "I received your request." }])
-      
-      if (res.data.artifact) {
-        setArtifactType(res.data.artifact.type)
-        setArtifactTitle(res.data.artifact.title)
-        setArtifactContent(<pre className="text-xs p-2 bg-slate-100 rounded">{res.data.artifact.content}</pre>)
-        setArtifactOpen(true)
-      }
-    } catch (error: any) {
-      toast.error(error.response?.data?.detail || "Failed to communicate with the Command Center AI")
-      setMessages(prev => [...prev, { role: "assistant", content: "Sorry, I encountered an error connecting to the backend. Is the Phase 3 backend implemented?" }])
-    } finally {
+    const finish = () => {
       setIsTyping(false)
-      setFiles([])
+      setBusy(false)
+      abort.current = null
     }
+
+    await AIService.ownerChatStream(
+      userMessage,
+      history,
+      "gemini",
+      chunk => { setIsTyping(false); patchLast(text => text + chunk) },
+      () => { finish(); patchLast(text => text || "_Stopped._") },
+      err => {
+        finish()
+        const reason = err instanceof Error && err.message && !/failed to fetch|network/i.test(err.message)
+          ? err.message
+          : "The AI service couldn't be reached. Check your connection and try again."
+        patchLast(() => `⚠️ ${reason}`)
+        toast.error(reason)
+      },
+      {
+        sessionId: sessionId.current,
+        onSession: id => { sessionId.current = id },
+        signal: controller.signal,
+        files: sending,
+        workspaceId: activeWs?.id,
+      },
+    )
   }
+
+  const stop = () => abort.current?.abort()
 
   return (
     <div className="flex flex-col h-full w-full relative bg-white/40 dark:bg-[#020617]/40 backdrop-blur-2xl overflow-hidden" {...getRootProps({ onClick: e => e.stopPropagation() })}>
@@ -169,9 +184,16 @@ export function CommandCenterChat({ initialActionTitle, initialSessionId }: Comm
           ) : (
             <>
               <AnimatePresence initial={false}>
-                {messages.map((msg, i) => (
-                  <CommandCenterMessage key={i} role={msg.role} content={msg.content} />
-                ))}
+                {messages.map((msg, i) =>
+                  msg.content ? (
+                    <CommandCenterMessage
+                      key={i}
+                      role={msg.role}
+                      content={msg.content}
+                      isStreaming={busy && i === messages.length - 1 && msg.role === "assistant"}
+                    />
+                  ) : null
+                )}
               </AnimatePresence>
               
               <AnimatePresence>
@@ -194,18 +216,6 @@ export function CommandCenterChat({ initialActionTitle, initialSessionId }: Comm
           <div ref={bottomRef} />
         </div>
       </div>
-
-      <AnimatePresence>
-        {artifactOpen && (
-          <CommandCenterArtifactPanel
-            isOpen={artifactOpen}
-            onClose={() => setArtifactOpen(false)}
-            type={artifactType}
-            title={artifactTitle}
-            content={artifactContent}
-          />
-        )}
-      </AnimatePresence>
 
       <div className="w-full shrink-0 bg-gradient-to-t from-white via-white to-transparent dark:from-slate-900 dark:via-slate-900 dark:to-transparent pt-6 pb-6 px-4">
         <div className="max-w-4xl mx-auto bg-white dark:bg-white/5 border border-slate-200 dark:border-slate-700 rounded-none shadow-sm p-3">
@@ -252,16 +262,32 @@ export function CommandCenterChat({ initialActionTitle, initialSessionId }: Comm
               }}
               onClick={e => e.stopPropagation()}
             />
-            <button
-              onClick={(e) => {
-                e.stopPropagation()
-                handleSend()
-              }}
-              disabled={isTyping || (!input.trim() && files.length === 0)}
-              className="p-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0 shadow-sm hover:shadow-md hover:-translate-y-0.5"
-            >
-              {isTyping ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5 ml-0.5" />}
-            </button>
+            {busy ? (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  stop()
+                }}
+                className="p-3 bg-slate-800 hover:bg-slate-900 dark:bg-white/10 dark:hover:bg-white/20 text-white rounded-none transition-colors flex-shrink-0 shadow-sm"
+                title="Stop answering"
+                aria-label="Stop answering"
+              >
+                <Square className="w-5 h-5 fill-current" />
+              </button>
+            ) : (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleSend()
+                }}
+                disabled={!input.trim() && files.length === 0}
+                className="p-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0 shadow-sm hover:shadow-md hover:-translate-y-0.5"
+                title="Send"
+                aria-label="Send"
+              >
+                <Send className="w-5 h-5 ml-0.5" />
+              </button>
+            )}
           </div>
         </div>
       </div>

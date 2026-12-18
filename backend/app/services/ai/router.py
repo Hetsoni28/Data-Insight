@@ -158,34 +158,45 @@ class LLMRouter:
         if not chain:
             raise AIServiceException("No AI providers configured for streaming.")
 
-        primary_provider = chain[0]
-        try:
-            logger.info(
-                f"[LLMRouter] Streaming response using {primary_provider.provider_name}",
-            )
-            async for token in primary_provider.generate_stream(
-                prompt=prompt,
-                system_instruction=system_instruction,
-                temperature=temperature,
-                max_tokens=max_tokens,
-                model=model,
-            ):
-                yield token
-        except Exception as e:
-            logger.warning(
-                f"[LLMRouter] Primary streaming provider {primary_provider.provider_name} failed: {e}",
-            )
-            if len(chain) > 1:
-                fallback_provider = chain[1]
+        last_error: Exception | None = None
+        for provider in chain:
+            sent_any = False
+            try:
                 logger.info(
-                    f"[LLMRouter] Failing over stream to {fallback_provider.provider_name}",
+                    f"[LLMRouter] Streaming ({task_type}) with {provider.provider_name}",
                 )
-                async for token in fallback_provider.generate_stream(
+                async for token in provider.generate_stream(
                     prompt=prompt,
                     system_instruction=system_instruction,
                     temperature=temperature,
                     max_tokens=max_tokens,
+                    # A model name only makes sense for the provider it belongs to.
+                    model=model if preferred_provider == provider.provider_name else None,
                 ):
-                    yield token
-            else:
-                raise AIServiceException(f"Streaming failed: {e!s}")
+                    if token:
+                        sent_any = True
+                        yield token
+                if sent_any:
+                    return
+                last_error = AIServiceException(
+                    f"{provider.provider_name} returned an empty response",
+                )
+                logger.warning(f"[LLMRouter] {last_error}. Attempting failover...")
+            except Exception as e:
+                if sent_any:
+                    # Part of the answer already reached the user: starting again on
+                    # another provider would repeat it, so stop here instead.
+                    logger.warning(
+                        f"[LLMRouter] Stream from {provider.provider_name} broke mid-answer: {e}",
+                    )
+                    raise AIServiceException(
+                        "The AI response was interrupted. Please try again.",
+                    ) from e
+                logger.warning(
+                    f"[LLMRouter] Streaming provider {provider.provider_name} failed: {e}. Attempting failover...",
+                )
+                last_error = e
+
+        raise AIServiceException(
+            f"All configured AI providers failed. Last error: {last_error!s}",
+        )

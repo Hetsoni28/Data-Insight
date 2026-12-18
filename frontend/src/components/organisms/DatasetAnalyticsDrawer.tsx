@@ -80,8 +80,15 @@ export function DatasetAnalyticsDrawer({ isOpen, onClose, datasetId, datasetName
       const jobId = res.job_id;
       toast.success("Started AI Narrative generation...");
 
-      // Poll job status
+      // Poll job status, giving up after 3 minutes
+      const startedAt = Date.now();
       narrativePollRef.current = setInterval(async () => {
+        if (Date.now() - startedAt > 180_000) {
+          if (narrativePollRef.current) clearInterval(narrativePollRef.current);
+          setIsGeneratingNarrative(false);
+          toast.error("The AI narrative is taking too long. Please try again.");
+          return;
+        }
         try {
           const statusRes = await AIService.getJobStatus(jobId);
           if (statusRes.status === "SUCCESS") {
@@ -96,10 +103,10 @@ export function DatasetAnalyticsDrawer({ isOpen, onClose, datasetId, datasetName
             setNarrative(reportData);
             setIsGeneratingNarrative(false);
             toast.success("AI Narrative generated successfully!");
-          } else if (statusRes.status === "FAILED" || statusRes.status === "ERROR") {
+          } else if (statusRes.status === "FAILURE" || statusRes.status === "REVOKED") {
             if (narrativePollRef.current) clearInterval(narrativePollRef.current);
             setIsGeneratingNarrative(false);
-            toast.error("Failed to generate AI Narrative.");
+            toast.error(statusRes.error || "Failed to generate AI Narrative.");
           }
         } catch {
           // continue polling

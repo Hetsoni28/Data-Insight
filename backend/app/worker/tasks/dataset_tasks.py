@@ -104,14 +104,14 @@ async def _profile_dataset(task, dataset_id: str):
 
 
 @shared_task(bind=True, name="dataset.analyze", max_retries=2, default_retry_delay=60)
-def analyze_dataset_task(self, dataset_id: str, user_id: str, provider: str = "groq"):
+def analyze_dataset_task(self, dataset_id: str, user_id: str, provider: str | None = None):
     """AI deep analysis via Multi-Provider AI (Groq / Gemini) — runs in Celery."""
     import asyncio
 
     return asyncio.run(_analyze_dataset(self, dataset_id, user_id, provider))
 
 
-async def _analyze_dataset(task, dataset_id: str, user_id: str, provider: str):
+async def _analyze_dataset(task, dataset_id: str, user_id: str, provider: str | None):
     from app.db.session import AsyncSessionLocal
     from app.repositories.dataset import DatasetRepository
     from app.repositories.user import UserRepository
@@ -123,8 +123,9 @@ async def _analyze_dataset(task, dataset_id: str, user_id: str, provider: str):
         dataset = await ds_repo.get_by_id(uuid.UUID(dataset_id))
         user = await user_repo.get_by_id(uuid.UUID(user_id))
 
-        if not dataset or not user:
-            return {"error": "Dataset or user not found"}
+        if not dataset or not user or dataset.tenant_id != user.tenant_id:
+            # Fails the job (status FAILURE) instead of "succeeding" with an error text
+            raise ValueError("Dataset or user not found")
 
         ai_svc = AIService(session)
         if dataset.profile:
@@ -141,4 +142,5 @@ async def _analyze_dataset(task, dataset_id: str, user_id: str, provider: str):
                 preferred_provider=provider,
             )
         await session.commit()
-        return result
+        # Who the result belongs to, so only that organization can read it back
+        return {**result, "tenant_id": str(user.tenant_id), "dataset_id": dataset_id}

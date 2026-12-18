@@ -40,12 +40,8 @@ class GroqProvider(BaseLLMProvider):
     # Pricing per 1M tokens in USD
     PRICING: dict[str, dict[str, float]] = {
         "openai/gpt-oss-120b": {"prompt": 0.59, "completion": 0.79},
-        "qwen/qwen3.6-27b": {"prompt": 0.59, "completion": 0.79},
-        "llama-3.3-70b-versatile": {"prompt": 0.59, "completion": 0.79},
-        "llama3-70b-8192": {"prompt": 0.59, "completion": 0.79},
-        "deepseek-r1-distill-llama-70b": {"prompt": 0.59, "completion": 0.79},
-        "llama-3.1-8b-instant": {"prompt": 0.05, "completion": 0.08},
-        "mixtral-8x7b-32768": {"prompt": 0.24, "completion": 0.24},
+        "openai/gpt-oss-20b": {"prompt": 0.59, "completion": 0.79},
+        "qwen/qwen3.8-27b": {"prompt": 0.59, "completion": 0.79},
     }
 
     def __init__(self, api_key: str | None = None):
@@ -125,15 +121,15 @@ class GroqProvider(BaseLLMProvider):
             )
         except Exception as e:
             err_str = str(e)
-            # Automatic fallback to llama-3.1-8b-instant on rate limits
+            # On rate limits, retry once with the smaller fallback model
             if (
                 "429" in err_str or "rate_limit" in err_str.lower()
-            ) and target_model != "llama-3.1-8b-instant":
+            ) and target_model != settings.GROQ_FALLBACK_MODEL:
                 logger.warning(
-                    f"[GroqProvider] {target_model} rate limited. Falling back to llama-3.1-8b-instant...",
+                    f"[GroqProvider] {target_model} rate limited. Falling back to {settings.GROQ_FALLBACK_MODEL}...",
                 )
                 try:
-                    kwargs["model"] = "llama-3.1-8b-instant"
+                    kwargs["model"] = settings.GROQ_FALLBACK_MODEL
                     resp = await client.chat.completions.create(**kwargs)
                     latency_ms = (time.perf_counter() - start_time) * 1000.0
                     raw_content = resp.choices[0].message.content or ""
@@ -151,11 +147,11 @@ class GroqProvider(BaseLLMProvider):
                         completion_tokens=completion_tokens,
                         total_tokens=prompt_tokens + completion_tokens,
                         cost_usd=self.calculate_cost(
-                            "llama-3.1-8b-instant", prompt_tokens, completion_tokens,
+                            settings.GROQ_FALLBACK_MODEL, prompt_tokens, completion_tokens,
                         ),
                         latency_ms=round(latency_ms, 2),
                         provider=self.provider_name,
-                        model="llama-3.1-8b-instant",
+                        model=settings.GROQ_FALLBACK_MODEL,
                     )
                 except Exception as fb_err:
                     logger.error(f"[GroqProvider] Fallback model also failed: {fb_err}")

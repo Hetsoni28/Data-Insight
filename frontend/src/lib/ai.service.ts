@@ -77,14 +77,7 @@ export interface JobStatusResponse {
   job_id: string;
   status: string;
   result: Record<string, unknown> | null;
-}
-
-/** Stored owner AI conversation session. */
-export interface OwnerAISession {
-  id: string;
-  title?: string;
-  messages: ChatMessage[];
-  created_at: string;
+  error?: string;
 }
 
 /** Forecast result returned by /ai/forecast. */
@@ -109,6 +102,22 @@ type OnError = (err: unknown) => void;
 type OnArtifact = (artifact: ArtifactData) => void;
 
 // ─── AIService ────────────────────────────────────────────────────────────────
+
+/** Turns a failed fetch response into a message a person can read. */
+async function readHttpError(response: Response): Promise<string> {
+  let detail = "";
+  try {
+    const body = await response.json();
+    detail = typeof body?.detail === "string" ? body.detail : body?.message ?? "";
+  } catch {
+    /* body was not JSON */
+  }
+  if (detail) return detail;
+  if (response.status === 401) return "Your session has expired. Please sign in again.";
+  if (response.status === 403) return "You don't have permission to use the AI assistant.";
+  if (response.status === 429) return "Too many AI requests. Please wait a moment and try again.";
+  return `The AI service returned an error (${response.status}).`;
+}
 
 export class AIService {
   /**
@@ -242,9 +251,7 @@ export class AIService {
         body,
       });
 
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
+      if (!response.ok) throw new Error(await readHttpError(response));
       if (!response.body) throw new Error("No response body");
 
       const reader = response.body.getReader();
@@ -266,33 +273,38 @@ export class AIService {
             onDone?.();
             return;
           }
+          let data: {
+            type?: string;
+            content?: string;
+            artifact_data?: ArtifactData;
+            token?: string;
+            artifact?: ArtifactData;
+            error?: string;
+          };
           try {
-            const data = JSON.parse(dataStr) as {
-              type?: string;
-              content?: string;
-              artifact_data?: ArtifactData;
-              token?: string;
-              artifact?: ArtifactData;
-              error?: string;
-            };
-
-            // Session stream format: { type: "token"|"artifact"|"done"|"meta", content, artifact_data }
-            if (data.type === "token" && data.content && onChunk) {
-              onChunk(data.content);
-            } else if (data.type === "artifact" && data.artifact_data && onArtifact) {
-              onArtifact(data.artifact_data);
-            } else if (data.type === "done") {
-              onDone?.();
-              return;
-            }
-
-            // Stateless stream format: { token, artifact, error }
-            if (data.token && onChunk) onChunk(data.token);
-            if (data.artifact && onArtifact) onArtifact(data.artifact);
-            if (data.error) throw new Error(data.error);
+            data = JSON.parse(dataStr);
           } catch {
-            // Ignore JSON parse errors for partial chunks
+            continue; // not a full JSON event
           }
+
+          // The server reports failures inside the stream: show them, don't drop them
+          if (data.error || data.type === "error") {
+            throw new Error(data.error || "The AI service could not answer. Please try again.");
+          }
+
+          // Session stream format: { type: "token"|"artifact"|"done"|"meta", content, artifact_data }
+          if (data.type === "token" && data.content) {
+            onChunk?.(data.content);
+          } else if (data.type === "artifact" && data.artifact_data) {
+            onArtifact?.(data.artifact_data);
+          } else if (data.type === "done") {
+            onDone?.();
+            return;
+          }
+
+          // Stateless stream format: { token, artifact }
+          if (data.token) onChunk?.(data.token);
+          if (data.artifact) onArtifact?.(data.artifact);
         }
       }
       onDone?.();
@@ -315,7 +327,13 @@ export class AIService {
     onChunk: OnChunk,
     onDone: OnDone,
     onError: OnError,
-    opts: { sessionId?: string | null; onSession?: (id: string) => void; signal?: AbortSignal } = {}
+    opts: {
+      sessionId?: string | null;
+      onSession?: (id: string) => void;
+      signal?: AbortSignal;
+      files?: File[];
+      workspaceId?: string;
+    } = {}
   ) {
     const token = useAuthStore.getState().token ?? "";
     const { activeWs } = useWorkspaceStore.getState();
@@ -323,12 +341,13 @@ export class AIService {
     // Build multipart form-data — backend reads request.form(), not JSON body
     const formData = new FormData();
     formData.append("message", question);
-    formData.append("workspace_id", activeWs?.id ?? "owner");
+    formData.append("workspace_id", opts.workspaceId ?? activeWs?.id ?? "owner");
     formData.append("history", JSON.stringify(
       history.map(m => ({ role: m.role, content: m.content }))
     ));
     // Keeps the conversation in one saved chat instead of starting a new one each time
     if (opts.sessionId) formData.append("session_id", opts.sessionId);
+    opts.files?.forEach((f) => formData.append("files", f));
 
     try {
       const response = await fetch(`${API_BASE_URL}/owner/ai/chat`, {
@@ -341,9 +360,7 @@ export class AIService {
         body: formData,
       });
 
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
+      if (!response.ok) throw new Error(await readHttpError(response));
 
       if (!response.body) {
         throw new Error("No response body");
@@ -363,22 +380,22 @@ export class AIService {
 
         for (const line of lines) {
           if (!line.startsWith("data: ")) continue;
+          let data: { chunk?: string; type?: string; session_id?: string; error?: string };
           try {
-            const data = JSON.parse(line.slice(6)) as {
-              chunk?: string;
-              type?: string;
-              session_id?: string;
-            };
-            if (data.type === "session" && data.session_id) {
-              opts.onSession?.(data.session_id);
-            } else if (data.type === "chunk" && data.chunk) {
-              onChunk(data.chunk);
-            } else if (data.type === "done") {
-              onDone();
-              return;
-            }
+            data = JSON.parse(line.slice(6));
           } catch {
-            // Ignore malformed SSE chunks
+            continue; // not a full JSON event
+          }
+          if (data.type === "error") {
+            throw new Error(data.error || "The AI service could not answer. Please try again.");
+          }
+          if (data.type === "session" && data.session_id) {
+            opts.onSession?.(data.session_id);
+          } else if (data.type === "chunk" && data.chunk) {
+            onChunk(data.chunk);
+          } else if (data.type === "done") {
+            onDone();
+            return;
           }
         }
       }
@@ -388,40 +405,6 @@ export class AIService {
       if ((error as { name?: string })?.name === "AbortError") onDone();
       else onError(error);
     }
-  }
-
-  /**
-   * Upload a file for multimodal owner AI analysis.
-   * Auth header is injected automatically by the api.ts interceptor.
-   */
-  static async ownerAnalyze(
-    file: File,
-    question: string,
-    model: string
-  ): Promise<{ answer: string }> {
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("question", question);
-    formData.append("model", model);
-
-    const response = await api.post("/owner/ai/analyze", formData);
-    return response.data;
-  }
-
-  /**
-   * Retrieve platform owner conversation history.
-   */
-  static async ownerGetHistory(): Promise<{ sessions: OwnerAISession[] }> {
-    const response = await api.get("/owner/ai/history");
-    return response.data;
-  }
-
-  /**
-   * Save platform owner conversation history.
-   */
-  static async ownerSaveHistory(historyData: { sessions: OwnerAISession[] }): Promise<{ status: string }> {
-    const response = await api.post("/owner/ai/history", historyData);
-    return response.data;
   }
 
   /**
