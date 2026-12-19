@@ -21,7 +21,7 @@ class NotificationService:
         user_id: uuid.UUID | None = None,
         metadata_json: dict | None = None,
         action_url: str | None = None,
-    ) -> Notification:
+    ) -> Notification | None:
         """Creates a new notification. If `tenant_id` and `user_id` are both None,
         this becomes a platform-wide notification visible to the platform owner.
         """

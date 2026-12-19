@@ -182,11 +182,16 @@ SAVED_VIEWS_KEY = "saved_analytics_views"
 MAX_SAVED_VIEWS = 50
 
 
-async def _profile(db: AsyncSession, user: User, create: bool = False) -> UserProfile | None:
-    profile = (
+async def _profile(db: AsyncSession, user: User) -> UserProfile | None:
+    return (
         await db.execute(select(UserProfile).where(UserProfile.user_id == user.id))
     ).scalars().first()
-    if not profile and create:
+
+
+async def _profile_or_new(db: AsyncSession, user: User) -> UserProfile:
+    """The user's profile, created when they have none yet."""
+    profile = await _profile(db, user)
+    if profile is None:
         profile = UserProfile(user_id=user.id, preferences={})
         db.add(profile)
     return profile
@@ -220,7 +225,7 @@ async def create_saved_view(
     name = (view_in.name or "").strip()
     if not name:
         raise HTTPException(status_code=422, detail="Give the view a name")
-    profile = await _profile(db, current_user, create=True)
+    profile = await _profile_or_new(db, current_user)
     views = _views(profile)
     if len(views) >= MAX_SAVED_VIEWS:
         raise HTTPException(status_code=400, detail=f"You can keep up to {MAX_SAVED_VIEWS} saved views")

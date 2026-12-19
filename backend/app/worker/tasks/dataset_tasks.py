@@ -59,11 +59,7 @@ async def _profile_dataset(task, dataset_id: str):
                         file_bytes = response.content
 
                 # Get file format extension
-                ext = (
-                    dataset.file_type.value
-                    if hasattr(dataset.file_type, "value")
-                    else str(dataset.file_type)
-                )
+                ext = str(dataset.file_type)
                 ext = ext.lower().strip().lstrip(".")
 
                 # 1. High-speed Ingestion via Polars

@@ -11,6 +11,7 @@ import secrets
 
 import pyotp
 import qrcode
+from qrcode.constants import ERROR_CORRECT_M
 
 
 class MFAService:
@@ -32,7 +33,7 @@ class MFAService:
         """Render a QR Code image as a base64 Data URL."""
         qr = qrcode.QRCode(
             version=1,
-            error_correction=qrcode.constants.ERROR_CORRECT_M,
+            error_correction=ERROR_CORRECT_M,
             box_size=10,
             border=4,
         )
@@ -41,7 +42,7 @@ class MFAService:
 
         img = qr.make_image(fill_color="#064e3b", back_color="white")
         buffered = io.BytesIO()
-        img.save(buffered, format="PNG")
+        img.save(buffered, kind="PNG")
         img_str = base64.b64encode(buffered.getvalue()).decode("utf-8")
         return f"data:image/png;base64,{img_str}"
 

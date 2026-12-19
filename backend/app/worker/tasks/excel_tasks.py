@@ -15,6 +15,7 @@ import uuid
 from typing import Any
 
 from celery import shared_task
+from celery.exceptions import Retry
 from loguru import logger
 
 
@@ -123,7 +124,7 @@ async def _generate_clean_export_safe(task, dataset_id: str, user_id: str):
                 if not ext and dataset.original_filename:
                     ext = _Path(dataset.original_filename).suffix.lower().lstrip(".")
                 if not ext:
-                    ext = dataset.file_type.value if hasattr(dataset.file_type, "value") else str(dataset.file_type)
+                    ext = str(dataset.file_type)
                 ext = ext.lower().strip().lstrip(".")
 
                 try:
@@ -236,7 +237,6 @@ async def _generate_clean_export_safe(task, dataset_id: str, user_id: str):
                     pass
 
             except Exception as exc:
-                import celery.exceptions
                 logger.exception(f"[CleanExport] Failed: {exc}")
                 try:
                     dataset.status = DatasetStatus.error
@@ -754,11 +754,7 @@ async def _generate_ai_excel_safe(task, dataset_id: str, user_id: str):
                     ext = _Path(dataset.original_filename).suffix.lower().lstrip(".")
                     
                 if not ext:
-                    ext = (
-                        dataset.file_type.value
-                        if hasattr(dataset.file_type, "value")
-                        else str(dataset.file_type)
-                    )
+                    ext = str(dataset.file_type)
                 ext = ext.lower().strip().lstrip(".")
 
                 try:
@@ -907,8 +903,6 @@ async def _generate_ai_excel_safe(task, dataset_id: str, user_id: str):
                     pass
 
             except Exception as exc:
-                import celery.exceptions
-
                 logger.exception(f"Generate AI Excel failed: {exc}")
                 try:
                     dataset.status = DatasetStatus.error
@@ -919,7 +913,7 @@ async def _generate_ai_excel_safe(task, dataset_id: str, user_id: str):
                 # Let Celery handle the retry — don't swallow it
                 raise task.retry(exc=exc)
 
-    except celery.exceptions.Retry:
+    except Retry:
         # Re-raise Celery Retry so it's properly handled
         raise
     except Exception as exc:

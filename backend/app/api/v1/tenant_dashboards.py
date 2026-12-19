@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import RequirePermission, get_current_workspace, get_db
+from app.core.exceptions import found
 from app.models.dashboard import Dashboard
 from app.models.dataset import Dataset
 from app.models.user import User
@@ -183,7 +184,9 @@ async def create_dashboard(
     from app.models.tenant import Tenant
     from app.services.entitlements import BillingResource, check_quota, get_usage
 
-    tenant = await db.scalar(select(Tenant).where(Tenant.id == current_user.tenant_id))
+    tenant = found(
+        await db.scalar(select(Tenant).where(Tenant.id == current_user.tenant_id)), "Organization",
+    )
     usage = await get_usage(tenant, db)
     quota = check_quota(tenant, usage, BillingResource.DASHBOARDS)
     if not quota.allowed:

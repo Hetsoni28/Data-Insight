@@ -51,7 +51,7 @@ async def get_ai_overview(
     total_providers = len(providers)
     online_providers = sum(1 for p in providers if p.status == ProviderStatus.ONLINE)
     avg_health = (
-        sum(p.health_score for p in providers) / total_providers
+        sum(p.health_score or 0 for p in providers) / total_providers
         if total_providers
         else 100.0
     )
@@ -74,7 +74,7 @@ async def get_ai_overview(
             func.sum(case((AIUsageLog.status_code != 200, 1), else_=0)),
         ).where(AIUsageLog.created_at >= thirty_days_ago),
     )
-    usage_stats = usage_result.fetchone()
+    usage_stats = usage_result.one()  # an aggregate always returns one row
 
     total_requests = int(usage_stats[0] or 0)
     total_tokens = int(usage_stats[1] or 0)
@@ -99,7 +99,7 @@ async def get_ai_overview(
             AIUsageLog.created_at < thirty_days_ago,
         ),
     )
-    prev_stats = prev_usage_result.fetchone()
+    prev_stats = prev_usage_result.one()
     prev_requests = int(prev_stats[0] or 0)
     prev_tokens = int(prev_stats[1] or 0)
     prev_cost = float(prev_stats[2] or 0.0)
@@ -524,10 +524,10 @@ async def get_analytics_charts(
 
     # 2. Model Distribution (based on usage)
     dist_query = (
-        select(AIModel.name, func.count(AIUsageLog.id).label("count"))
+        select(AIModel.name, func.count(AIUsageLog.id).label("total"))
         .join(AIUsageLog, AIUsageLog.model_id == AIModel.id)
         .group_by(AIModel.name)
-        .order_by(desc("count"))
+        .order_by(desc("total"))
         .limit(4)
     )
     dist_res = await db.execute(dist_query)
@@ -538,7 +538,7 @@ async def get_analytics_charts(
         model_distribution_data.append(
             {
                 "name": row.name,
-                "value": int(row.count),
+                "value": int(row.total),
                 "color": colors[idx % len(colors)],
             },
         )
@@ -618,8 +618,10 @@ async def chat_with_command_center(
     history = form.get("history", "[]")
     session_id = form.get("session_id")
     files = form.getlist("files")
+    if not isinstance(history, str):
+        history = "[]"
 
-    if not workspace_id or not message:
+    if not isinstance(workspace_id, str) or not isinstance(message, str) or not workspace_id or not message:
         raise HTTPException(
             status_code=422, detail="workspace_id and message are required",
         )

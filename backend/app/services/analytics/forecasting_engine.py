@@ -140,6 +140,8 @@ class ForecastingEngine:
 
         # Handle Date Aggregation
         is_temporal = False
+        y: np.ndarray = np.array([], dtype=float)
+        periods: list[str] = []
         if date_col and date_col in series_df.columns:
             try:
                 series_df[date_col] = pd.to_datetime(

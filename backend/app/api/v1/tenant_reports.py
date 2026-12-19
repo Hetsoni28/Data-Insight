@@ -21,6 +21,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import found
+from app.core.tenant_context import tenant_id_or_403
 from app.api.deps import (
     RequirePermission,
     get_current_active_tenant_user,
@@ -90,7 +92,7 @@ async def get_report_stats(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        tenant_id = current_user.tenant_id
+        tenant_id = tenant_id_or_403(current_user.tenant_id)
 
         base_conditions = [Report.tenant_id == tenant_id, Report.is_deleted == False]
         if workspace:
@@ -172,7 +174,7 @@ async def get_report_filters(
     db: AsyncSession = Depends(get_db),
 ):
     """Returns distinct values for filter dropdowns: statuses, report types, and report owners."""
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     conditions = [Report.tenant_id == tenant_id, Report.is_deleted == False]
     if workspace_id:
         conditions.append(Report.workspace_id == workspace_id)
@@ -219,7 +221,7 @@ async def list_reports(
     workspace: Workspace | None = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ):
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
 
     base_conditions = [Report.tenant_id == tenant_id, Report.is_deleted == False]
 
@@ -299,7 +301,7 @@ async def get_report_preview(
     from app.repositories.report import ReportRepository
 
     repo = ReportRepository(db)
-    report = await repo.get_tenant_report(current_user.tenant_id, report_id)
+    report = await repo.get_tenant_report(tenant_id_or_403(current_user.tenant_id), report_id)
     if not report:
         raise HTTPException(status_code=404, detail="Report not found")
 
@@ -345,7 +347,7 @@ async def get_report_insights(
     from app.services.ai_service import AIService
 
     repo = ReportRepository(db)
-    report = await repo.get_tenant_report(current_user.tenant_id, report_id)
+    report = await repo.get_tenant_report(tenant_id_or_403(current_user.tenant_id), report_id)
     if not report:
         raise HTTPException(status_code=404, detail="Report not found")
 
@@ -405,7 +407,7 @@ async def get_report_related(
     from app.repositories.report import ReportRepository
 
     repo = ReportRepository(db)
-    report = await repo.get_tenant_report(current_user.tenant_id, report_id)
+    report = await repo.get_tenant_report(tenant_id_or_403(current_user.tenant_id), report_id)
     if not report:
         raise HTTPException(status_code=404, detail="Report not found")
 
@@ -414,7 +416,7 @@ async def get_report_related(
         from app.repositories.dataset import DatasetRepository
 
         ds_repo = DatasetRepository(db)
-        ds = await ds_repo.get_tenant_dataset(current_user.tenant_id, report.dataset_id)
+        ds = await ds_repo.get_tenant_dataset(tenant_id_or_403(current_user.tenant_id), report.dataset_id)
         if ds:
             assets.append({"id": str(ds.id), "name": ds.name, "type": "dataset"})
 
@@ -434,7 +436,7 @@ async def get_report_activities(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        tenant_id = current_user.tenant_id
+        tenant_id = tenant_id_or_403(current_user.tenant_id)
 
         # AuditLog has no workspace_id column — filter by tenant + action only
         audit_conditions = [
@@ -485,7 +487,7 @@ async def create_schedule(
 ):
     from croniter import croniter
 
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
 
     # Verify dataset exists
     stmt = select(Dataset).where(
@@ -539,7 +541,7 @@ async def list_schedules(
     current_user: User = Depends(get_current_active_tenant_user),
     db: AsyncSession = Depends(get_db),
 ):
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     stmt = (
         select(ReportSchedule)
         .where(ReportSchedule.tenant_id == tenant_id)
@@ -561,7 +563,7 @@ async def list_schedules(
                 "is_active": s.is_active,
                 "next_run_at": s.next_run_at.isoformat() if s.next_run_at else None,
                 "last_run_at": s.last_run_at.isoformat() if s.last_run_at else None,
-                "created_at": s.created_at.isoformat(),
+                "created_at": s.created_at.isoformat() if s.created_at else None,
             }
             for s in schedules
         ],
@@ -579,7 +581,7 @@ async def toggle_schedule(
     current_user: User = Depends(get_current_active_tenant_user),
     db: AsyncSession = Depends(get_db),
 ):
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     stmt = select(ReportSchedule).where(
         ReportSchedule.id == schedule_id, ReportSchedule.tenant_id == tenant_id,
     )
@@ -612,7 +614,7 @@ async def delete_schedule(
     current_user: User = Depends(get_current_active_tenant_user),
     db: AsyncSession = Depends(get_db),
 ):
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     stmt = select(ReportSchedule).where(
         ReportSchedule.id == schedule_id, ReportSchedule.tenant_id == tenant_id,
     )
@@ -704,7 +706,7 @@ async def get_report(
     current_user: User = Depends(get_current_active_tenant_user),
     db: AsyncSession = Depends(get_db),
 ):
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
 
     base_conditions = [
         Report.id == report_id,
@@ -867,7 +869,8 @@ async def build_statistics_report(
                 },
             )
 
-            with pd.ExcelWriter(output, engine="openpyxl") as writer:
+            # pandas' bundled hints reject BytesIO (truncate signature); it works at runtime.
+            with pd.ExcelWriter(output, engine="openpyxl") as writer:  # pyright: ignore[reportArgumentType]
                 summary_df.to_excel(writer, sheet_name="Data Summary", index=False)
                 insights_df.to_excel(writer, sheet_name="Insights", index=False)
                 columns_df.to_excel(writer, sheet_name="Column Schema", index=False)
@@ -936,13 +939,13 @@ async def generate_report(
     workspace: Workspace | None = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ):
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
 
     # Phase 5: Quota Enforcement
     from app.services.entitlements import BillingResource, check_quota, get_usage
 
 
-    tenant = await db.scalar(select(Tenant).where(Tenant.id == tenant_id))
+    tenant = found(await db.scalar(select(Tenant).where(Tenant.id == tenant_id)), "Organization")
     usage = await get_usage(tenant, db)
     quota = check_quota(tenant, usage, BillingResource.REPORTS)
     if not quota.allowed:
@@ -1160,7 +1163,7 @@ async def report_action(
     try:
         if action_type not in REPORT_ACTION_EVENTS:
             raise HTTPException(status_code=400, detail="Unknown report action.")
-        tenant_id = current_user.tenant_id
+        tenant_id = tenant_id_or_403(current_user.tenant_id)
         r = await get_accessible_report(report_id, request, current_user, db)
 
         # RBAC and Ownership check
@@ -1246,7 +1249,7 @@ async def download_report(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        tenant_id = current_user.tenant_id
+        tenant_id = tenant_id_or_403(current_user.tenant_id)
         report = await get_accessible_report(report_id, request, current_user, db)
 
         file_bytes = None

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import time
+from decimal import Decimal
 from typing import Any
 
 import duckdb
@@ -15,6 +16,12 @@ import polars as pl
 from loguru import logger
 
 from app.core.exceptions import ForbiddenException, ValidationException
+
+
+def _as_float(value: object) -> float:
+    """A number from a numeric column's min/max/median; 0.0 for anything else."""
+    return float(value) if isinstance(value, (int, float, Decimal)) else 0.0
+
 
 # Disallowed keywords for safe read-only SQL queries
 DISALLOWED_SQL_PATTERNS = [
@@ -134,7 +141,7 @@ class DuckDBEngine:
 
             # Get total count of the subquery
             count_sql = f"SELECT COUNT(*) FROM ({user_sql}) AS __q_count"
-            total_count = conn.execute(count_sql, params or {}).fetchone()[0]
+            total_count = (conn.execute(count_sql, params or {}).fetchone() or (0,))[0]
 
             duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
 
@@ -201,13 +208,14 @@ class DuckDBEngine:
                         )
 
             sql = f"SELECT {', '.join(select_clauses)} FROM df_num"
-            row = conn.execute(sql).fetchone()
+            # One aggregate row; empty only if the query itself returned nothing
+            row = conn.execute(sql).fetchone() or ()
 
             idx = 0
             for i, col1 in enumerate(numeric_cols):
                 for j, col2 in enumerate(numeric_cols):
                     if i <= j:
-                        val = row[idx]
+                        val = row[idx] if idx < len(row) else None
                         if val is not None and val == val:  # not nan
                             rounded = round(float(val), 4)
                         else:
@@ -239,8 +247,8 @@ class DuckDBEngine:
         if len(series) == 0:
             return []
 
-        min_val = float(series.min())
-        max_val = float(series.max())
+        min_val = _as_float(series.min())
+        max_val = _as_float(series.max())
 
         if min_val == max_val:
             return [
@@ -270,7 +278,7 @@ class DuckDBEngine:
                 else:
                     query = f"SELECT COUNT(*) FROM hist_df WHERE {safe_col} >= {b_start} AND {safe_col} < {b_end}"
 
-                count = conn.execute(query).fetchone()[0]
+                count = (conn.execute(query).fetchone() or (0,))[0]
                 pct = round((count / len(series)) * 100, 2)
                 bins.append(
                     {

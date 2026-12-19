@@ -363,10 +363,9 @@ class CleanExcelBuilder:
             if self.df_cleaned[col].dtype in num_types if col in self.df_cleaned.columns else False:
                 s = self.df_cleaned[col].drop_nulls()
                 if len(s):
-                    ws.write_number(row_idx, 7, round(float(s.min()), 4), num_fmt)
-                    ws.write_number(row_idx, 8, round(float(s.max()), 4), num_fmt)
-                    ws.write_number(row_idx, 9, round(float(s.mean()), 4), num_fmt)
-                    ws.write_number(row_idx, 10, round(float(s.std() or 0), 4), num_fmt)
+                    values: list[Any] = [s.min(), s.max(), s.mean(), s.std()]
+                    for offset, value in enumerate(values):
+                        ws.write_number(row_idx, 7 + offset, round(float(value or 0), 4), num_fmt)
                 else:
                     for i in range(7, 11):
                         ws.write(row_idx, i, "—", fmt)

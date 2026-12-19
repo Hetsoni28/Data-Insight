@@ -44,7 +44,7 @@ class BaseLLMProvider(ABC):
         """Generate a complete response from the LLM."""
 
     @abstractmethod
-    async def generate_stream(
+    def generate_stream(
         self,
         prompt: str,
         system_instruction: str | None = None,
@@ -52,7 +52,7 @@ class BaseLLMProvider(ABC):
         max_tokens: int = 4096,
         model: str | None = None,
     ) -> AsyncIterator[str]:
-        """Stream response tokens from the LLM asynchronously."""
+        """Stream response tokens from the LLM. Implement as an async generator (with yield)."""
 
     def calculate_cost(
         self, model: str, prompt_tokens: int, completion_tokens: int,

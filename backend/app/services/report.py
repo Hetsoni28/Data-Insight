@@ -4,6 +4,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.tenant_context import tenant_id_or_403
 from app.core.exceptions import (
     ForbiddenException,
     ResourceNotFoundException,
@@ -29,7 +30,7 @@ class ReportService:
         dataset_id: uuid.UUID,
         actor: User,
         title: str | None = None,
-        report_type: ReportType = ReportType.excel,
+        report_type: str = ReportType.excel,
         generation_config: dict | None = None,
     ) -> Report:
         if not actor.tenant_id:
@@ -92,7 +93,7 @@ class ReportService:
         )
 
     async def get_report(self, report_id: uuid.UUID, actor: User) -> Report:
-        report = await self.report_repo.get_tenant_report(actor.tenant_id, report_id)
+        report = await self.report_repo.get_tenant_report(tenant_id_or_403(actor.tenant_id), report_id)
         if not report:
             raise ResourceNotFoundException("Report", str(report_id))
         return report

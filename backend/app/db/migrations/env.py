@@ -57,8 +57,11 @@ def do_run_migrations(connection):
 
 
 async def run_async_migrations() -> None:
+    url = config.get_main_option("sqlalchemy.url")
+    if not url:
+        raise RuntimeError("sqlalchemy.url is not set for migrations.")
     connectable = create_async_engine(
-        config.get_main_option("sqlalchemy.url"),
+        url,
         poolclass=pool.NullPool,
     )
     async with connectable.connect() as connection:

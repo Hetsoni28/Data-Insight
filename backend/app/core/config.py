@@ -78,4 +78,5 @@ class Settings(BaseSettings):
 
 
 # Singleton instance — import this everywhere
-settings = Settings()
+# The required values come from the environment / .env, which the type checker cannot see
+settings = Settings()  # pyright: ignore[reportCallIssue]

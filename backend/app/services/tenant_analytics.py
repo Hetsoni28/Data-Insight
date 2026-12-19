@@ -9,6 +9,7 @@ from scipy import stats
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.tenant_context import tenant_id_or_403
 from app.core.config import settings
 from app.core.exceptions import ForbiddenException, ValidationException
 from app.models.dataset import Dataset, DatasetStatus
@@ -553,7 +554,7 @@ class TenantAnalyticsService:
             # Two points always fit a line exactly, so they say nothing about the error
             if n >= 3:
                 margin = (
-                    stats.t.ppf(0.975, n - 2)
+                    float(stats.t.ppf(0.975, n - 2))
                     * math.sqrt(missed / (n - 2))
                     * math.sqrt(1 + 1 / n + (x - mean_x) ** 2 / spread)
                 )
@@ -593,7 +594,7 @@ class TenantAnalyticsService:
     ) -> str:
         """Ask the configured AI provider, within the plan's quota."""
         await QuotaService(self.session).check_ai_quota(
-            actor.tenant_id, estimated_tokens=max_tokens,
+            tenant_id_or_403(actor.tenant_id), estimated_tokens=max_tokens,
         )
         response = await LLMRouter(
             groq_api_key=settings.GROQ_API_KEY, gemini_api_key=settings.GEMINI_API_KEY,
@@ -603,7 +604,7 @@ class TenantAnalyticsService:
         await record_ai_usage(
             self.session,
             response,
-            tenant_id=actor.tenant_id,
+            tenant_id=tenant_id_or_403(actor.tenant_id),
             user_id=actor.id,
             feature=feature,
         )

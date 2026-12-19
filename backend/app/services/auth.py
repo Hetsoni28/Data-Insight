@@ -344,6 +344,8 @@ class AuthService:
             raise UnauthorizedException(
                 "MFA session expired. Please enter your password again.",
             )
+        if not user_id:
+            raise UnauthorizedException("MFA session expired. Please enter your password again.")
 
         user = await self.user_repo.get_by_id(user_id)
         if not user or not user.is_active:
@@ -402,6 +404,8 @@ class AuthService:
             user_id = payload.get("sub")
             token_version = payload.get("token_version", 1)
         except Exception:
+            raise UnauthorizedException("Refresh token is invalid or expired.")
+        if not user_id:
             raise UnauthorizedException("Refresh token is invalid or expired.")
 
         user = await self.user_repo.get_by_id(user_id)

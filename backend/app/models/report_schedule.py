@@ -1,8 +1,9 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
 
@@ -10,41 +11,41 @@ from app.db.session import Base
 class ReportSchedule(Base):
     __tablename__ = "report_schedules"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
-    tenant_id = Column(
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("tenants.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
-    created_by_id = Column(
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True,
     )
-    dataset_id = Column(
+    dataset_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("datasets.id", ondelete="CASCADE"),
         nullable=False,
     )
 
-    name = Column(String, nullable=False)
-    report_type = Column(String, nullable=False, default="ai_insight")
-    report_category = Column(String, nullable=False, default="executive")
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    report_type: Mapped[str] = mapped_column(String, nullable=False, default="ai_insight")
+    report_category: Mapped[str] = mapped_column(String, nullable=False, default="executive")
 
-    export_format = Column(
+    export_format: Mapped[str] = mapped_column(
         String, nullable=False, default="pdf",
     )  # 'pdf', 'excel', 'both'
-    email_recipients = Column(String, nullable=True)  # comma-separated emails
+    email_recipients: Mapped[str | None] = mapped_column(String, nullable=True)  # comma-separated emails
 
-    cron_expression = Column(String, nullable=False)
-    is_active = Column(Boolean, default=True)
+    cron_expression: Mapped[str] = mapped_column(String, nullable=False)
+    is_active: Mapped[bool | None] = mapped_column(Boolean, default=True)
 
-    next_run_at = Column(DateTime(timezone=True), nullable=False)
-    last_run_at = Column(DateTime(timezone=True), nullable=True)
+    next_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    created_at = Column(
+    created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
     )
-    updated_at = Column(
+    updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),

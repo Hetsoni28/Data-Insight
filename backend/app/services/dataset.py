@@ -4,6 +4,7 @@ import uuid
 from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.tenant_context import tenant_id_or_403
 from app.models.dataset import Dataset, DatasetStatus, DatasetFileType
 from app.models.user import User
 from app.permissions.dataset_permissions import can_delete_dataset
@@ -142,11 +143,11 @@ class DatasetService:
         self, workspace_id: uuid.UUID, actor: User
     ) -> list[Dataset]:
         return await self.dataset_repo.get_workspace_datasets(
-            actor.tenant_id, workspace_id
+            tenant_id_or_403(actor.tenant_id), workspace_id
         )
 
     async def get_dataset(self, dataset_id: uuid.UUID, actor: User) -> Dataset:
-        ds = await self.dataset_repo.get_tenant_dataset(actor.tenant_id, dataset_id)
+        ds = await self.dataset_repo.get_tenant_dataset(tenant_id_or_403(actor.tenant_id), dataset_id)
         if not ds:
             raise ResourceNotFoundException("Dataset", str(dataset_id))
         return ds
@@ -174,7 +175,7 @@ class DatasetService:
         from app.services.quota_service import QuotaService
 
         quota_svc = QuotaService(self.session)
-        await quota_svc.recount_storage(actor.tenant_id)
+        await quota_svc.recount_storage(tenant_id_or_403(actor.tenant_id))
 
         await self.audit_repo.log(
             "dataset.delete",
@@ -217,11 +218,7 @@ class DatasetService:
             
         # 3. Fall back to database file_type enum
         if not ext:
-            ext = (
-                dataset.file_type.value
-                if hasattr(dataset.file_type, "value")
-                else str(dataset.file_type)
-            )
+            ext = str(dataset.file_type)
         ext = ext.lower().strip().lstrip(".")
         
         try:

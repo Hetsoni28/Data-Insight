@@ -2,6 +2,7 @@
 
 import io
 import uuid
+from typing import cast
 
 import pandas as pd
 from celery import shared_task
@@ -56,6 +57,8 @@ async def _run_excel_pipeline(task, report_id: str):
 
             # ── STEP 2: Load dataset file ────────────────────────────────────
             dataset = await ds_repo.get_by_id(report.dataset_id)
+            if dataset is None:
+                raise ValueError("The dataset of this report no longer exists.")
             from app.core.storage import LOCAL_UPLOADS_DIR, is_local_storage
 
             if is_local_storage():
@@ -71,12 +74,7 @@ async def _run_excel_pipeline(task, report_id: str):
                     file_bytes = response.content
 
             # ── STEP 3: Parse into Pandas ────────────────────────────────────
-            ext = (
-                dataset.file_type.value
-                if hasattr(dataset.file_type, "value")
-                else str(dataset.file_type)
-            )
-            ext = ext.lower().strip()
+            ext = str(dataset.file_type).lower().strip()
             df_raw = _load_dataframe(file_bytes, ext)
             await report_repo.update_status(
                 report, ReportStatus.generating, progress=10,
@@ -340,7 +338,8 @@ def _clean_dataframe(df):
     for col in str_cols:
         try:
             cleaned = df[col].str.replace(r"[\$,£€¥₹,]", "", regex=True).str.strip()
-            converted = pd.to_numeric(cleaned, errors="coerce")
+            # A Series in gives a Series out; pandas types it more loosely
+            converted = cast(pd.Series, pd.to_numeric(cleaned, errors="coerce"))
             if converted.notna().mean() > 0.8:
                 df[col] = converted
                 log.append(f"Converted currency column '{col}' to numeric")

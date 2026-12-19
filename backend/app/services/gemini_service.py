@@ -1,5 +1,8 @@
 import logging
 import os
+import uuid
+from collections.abc import AsyncIterator
+from typing import cast
 
 from google import genai
 from google.genai import types
@@ -24,7 +27,7 @@ class GeminiService:
         self.model_name = settings.GEMINI_DEFAULT_MODEL
         self.fallback_model = settings.GEMINI_FALLBACK_MODELS[0]
 
-    async def _get_platform_context(self, db: AsyncSession, tenant_id: str) -> str:
+    async def _get_platform_context(self, db: AsyncSession, tenant_id: uuid.UUID | str | None) -> str:
         """Fetches live DB data to inject into the Gemini system prompt"""
         tenant = await db.execute(select(Tenant).where(Tenant.id == tenant_id))
         tenant = tenant.scalars().first()
@@ -82,7 +85,7 @@ class GeminiService:
         usage_result = await db.execute(
             select(func.count(AIUsageLog.id), func.sum(AIUsageLog.cost_usd)),
         )
-        usage_stats = usage_result.fetchone()
+        usage_stats = usage_result.one()  # an aggregate always returns one row
         total_ai_requests = int(usage_stats[0] or 0)
         total_ai_cost = float(usage_stats[1] or 0.0)
 
@@ -134,7 +137,7 @@ class GeminiService:
     async def generate_chat_stream(
         self,
         db: AsyncSession,
-        tenant_id: str,
+        tenant_id: uuid.UUID | str | None,  # None for the platform owner
         message: str,
         history: list,
         files: list | None = None,
@@ -186,9 +189,12 @@ class GeminiService:
                         file=temp_path, config={"display_name": file.filename},
                     )
                     uploaded_gemini_files.append(gemini_file)
+                    if not gemini_file.uri:
+                        raise RuntimeError(f"Gemini did not accept the file {file.filename}.")
                     parts.append(
                         types.Part.from_uri(
-                            file_uri=gemini_file.uri, mime_type=gemini_file.mime_type,
+                            file_uri=gemini_file.uri,
+                            mime_type=gemini_file.mime_type or "application/octet-stream",
                         ),
                     )
                 except Exception as e:
@@ -206,11 +212,15 @@ class GeminiService:
             models_to_try = list(dict.fromkeys([self.model_name, *settings.GEMINI_FALLBACK_MODELS]))
             for model in models_to_try:
                 try:
-                    response = await self.client.aio.models.generate_content_stream(
-                        model=model,
-                        contents=contents,
-                        config=types.GenerateContentConfig(
-                            system_instruction=system_instruction, temperature=0.7,
+                    # google-genai annotates the awaited result as another awaitable; it is the stream
+                    response = cast(
+                        AsyncIterator[types.GenerateContentResponse],
+                        await self.client.aio.models.generate_content_stream(
+                            model=model,
+                            contents=contents,
+                            config=types.GenerateContentConfig(
+                                system_instruction=system_instruction, temperature=0.7,
+                            ),
                         ),
                     )
                     async for chunk in response:

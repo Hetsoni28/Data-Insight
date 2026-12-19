@@ -3,6 +3,7 @@
 import json
 import uuid
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
@@ -12,6 +13,7 @@ from app.models.chat import ChatSession
 from app.models.user import User
 from app.services.ai.base import BaseLLMProvider, LLMResponse
 from app.services.ai.router import LLMRouter
+from tests.helpers import present
 from tests.integration.test_security_fixes import (  # noqa: F401
     API,
     PASSWORD_HASH,
@@ -231,12 +233,12 @@ async def test_cleaning_suggestions_unwrap_and_keep_only_valid_operations():
         {"column": "status", "operation": "fill_null", "reason": "no value"},
         {"column": "revenue", "operation": "drop_duplicates", "reason": "dupes"},
     ]})
-    agent = CleaningAgent(FixedRouter(answer))
+    agent = CleaningAgent(cast(LLMRouter, FixedRouter(answer)))
     ops = await agent.suggest_cleaning(df, {})
     assert [(o["column"], o["operation"]) for o in ops] == [
         ("status", "trim_whitespace"), ("status", "fill_null"), ("*", "drop_duplicates"),
     ]
-    assert agent.last_response.total_tokens == 15
+    assert present(agent.last_response).total_tokens == 15
 
 
 async def test_report_writer_skips_an_incomplete_answer(monkeypatch):
@@ -282,7 +284,7 @@ async def test_ai_dashboard_builder_saves_the_ai_layout(world, test_db, isolated
     await td.generate_dashboard_background_task(dash.id, ds.id, "Revenue by region", world.acme.id)
 
     async with TestSessionLocal() as s:
-        widgets = (await s.get(Dashboard, dash.id)).layout_json["widgets"]
+        widgets = present(present(await s.get(Dashboard, dash.id)).layout_json)["widgets"]
     assert [(w["type"], w["config"]["dimension"], w["config"]["aggregation"]) for w in widgets] == [
         ("chart_bar", "region", "SUM"),
     ]

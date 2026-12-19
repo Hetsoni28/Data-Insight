@@ -30,7 +30,7 @@ async def get_overview(
     enabled_flags = await db.scalar(
         select(func.count(FeatureFlag.id)).where(FeatureFlag.is_enabled == True),
     )
-    disabled_flags = total_flags - enabled_flags if total_flags else 0
+    disabled_flags = (total_flags or 0) - (enabled_flags or 0)
     active_rollouts = await db.scalar(
         select(func.count(FeatureRollout.id)).where(
             FeatureRollout.rollout_percentage > 0,

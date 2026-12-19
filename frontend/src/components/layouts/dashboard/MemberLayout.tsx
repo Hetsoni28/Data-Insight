@@ -12,6 +12,7 @@ import { useWorkspaceStore } from "@/store/workspaceStore"
 import { useRouter } from "next/navigation"
 import { useRealtimeSync } from "@/hooks/useRealtimeSync"
 import type { User as UserType } from "@/types"
+import { PageSkeleton } from "@/components/organisms/PageSkeleton"
 
 const MEMBER_NAV: { icon: typeof Users; label: string; href: string; permission?: string; allowedRoles: string[] }[] = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/dashboard", allowedRoles: ["organization-admin", "manager", "analyst", "viewer", "org_admin"] },
@@ -82,6 +83,15 @@ export function MemberLayout({ children, user, handleLogout }: MemberLayoutProps
     }
   }, [workspaces, activeWs, setActiveWs])
 
+  // Someone without an organization can't use any of these pages: set one up
+  // first. An admin whose organization has no workspace yet creates one.
+  const needsSetup = !!user && !user.tenant_id
+  const needsWorkspace = !!user && ["org_admin", "organization-admin", "tenant_admin"].includes(user.role)
+    && Array.isArray(workspaceData) && workspaceData.length === 0
+  useEffect(() => {
+    if (needsSetup || needsWorkspace) router.replace("/onboarding")
+  }, [needsSetup, needsWorkspace, router])
+
   // Filter nav items based on the user's specific role (org_admin, manager, etc.)
   const getBasePath = (role: string) => {
     if (role === "org_admin" || role === "organization-admin") return "/organization-admin"
@@ -98,6 +108,8 @@ export function MemberLayout({ children, user, handleLogout }: MemberLayoutProps
     label,
     href: href.replace("/dashboard", `${getBasePath(user?.role ?? "")}/dashboard`)
   }))
+
+  if (needsSetup) return <PageSkeleton variant="form" bare label="Setting up your organization" />
 
   return (
     <div className="flex h-screen bg-slate-50 dark:bg-white/5 overflow-hidden">

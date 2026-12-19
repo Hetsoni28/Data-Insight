@@ -12,6 +12,7 @@ from app.models.invitation import Invitation
 from app.models.tenant_role import TenantRole
 from app.permissions.roles import ROLE_PERMISSIONS
 from app.services import api_keys
+from tests.helpers import present
 from tests.integration.test_feature_fixes import (  # noqa: F401  (fixtures)
     in_workspace,
     login,
@@ -434,7 +435,7 @@ async def test_signed_out_sessions_get_no_live_updates(client, monkeypatch, worl
     monkeypatch.setattr(websockets, "AsyncSessionLocal", TestSessionLocal)
     headers = await login(client)
     token = headers["Authorization"].removeprefix("Bearer ")
-    user = await websockets.get_user_from_token(token)
+    user = present(await websockets.get_user_from_token(token))
     assert user.id == world.users["viewer"].id
 
     res = await client.post(f"{API}/auth/logout", headers=headers)

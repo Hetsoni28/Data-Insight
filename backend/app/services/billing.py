@@ -47,7 +47,7 @@ def _plan_from_subscription(sub: dict) -> str | None:
     """
     plan_by_price = {price: plan for plan, price in PLAN_PRICE_IDS.items() if price}
     for item in (sub.get("items") or {}).get("data") or []:
-        plan = plan_by_price.get((item.get("price") or {}).get("id"))
+        plan = plan_by_price.get((item.get("price") or {}).get("id") or "")
         if plan:
             return plan
     plan = (sub.get("metadata") or {}).get("plan")

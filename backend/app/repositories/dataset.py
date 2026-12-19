@@ -52,10 +52,10 @@ class DatasetRepository(BaseRepository[Dataset]):
             Dataset.tenant_id == tenant_id, Dataset.is_deleted == False,
         )
         result = await self.session.execute(stmt)
-        return result.scalar_one()
+        return int(result.scalar_one() or 0)
 
     async def update_status(
-        self, dataset: Dataset, status: DatasetStatus, error_message: str | None = None,
+        self, dataset: Dataset, status: str, error_message: str | None = None,
     ) -> Dataset:
         dataset.status = status
         if error_message:

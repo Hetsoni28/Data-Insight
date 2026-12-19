@@ -59,7 +59,7 @@ async def _plan_day() -> list[uuid.UUID]:
 
         # Organizations without a new backup still lose their expired ones
         with_backups = await db.scalars(select(StorageBackup.tenant_id).distinct())
-        for tenant_id in set(with_backups.all()) - {None, *todo}:
+        for tenant_id in {t for t in with_backups.all() if t is not None} - set(todo):
             await delete_old_backups(db, tenant_id)
 
         # Finish moves that stopped before the old data was removed

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import RequirePermission, get_current_active_tenant_user, get_db
 from app.core.exceptions import (
+    found,
     ForbiddenException,
     ResourceNotFoundException,
 )
@@ -43,7 +44,7 @@ router = APIRouter(prefix="/ai", tags=["AI Copilot"])
 async def _ensure_ai_quota(tenant_id: uuid.UUID, db: AsyncSession, buffer: int = 100):
     from sqlalchemy import select
 
-    tenant = await db.scalar(select(Tenant).where(Tenant.id == tenant_id))
+    tenant = found(await db.scalar(select(Tenant).where(Tenant.id == tenant_id)), "Organization")
     usage = await get_usage(tenant, db)
     quota = check_quota(tenant, usage, BillingResource.AI_TOKENS, buffer=buffer)
     if not quota.allowed:

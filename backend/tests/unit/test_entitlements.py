@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 from app.services.entitlements import (
     get_plan_limits,
@@ -9,11 +11,17 @@ from app.services.entitlements import (
     UsageMap
 )
 
-class MockTenant:
+
+class _FakeTenant:
     def __init__(self, plan="starter"):
         self.plan = plan
         self.current_storage_bytes = 0
         self.current_ai_tokens_used = 0
+
+
+def MockTenant(plan="starter") -> Any:
+    """A stand-in Tenant with only the fields entitlements read."""
+    return _FakeTenant(plan)
 
 
 def test_get_plan_limits():

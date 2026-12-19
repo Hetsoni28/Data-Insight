@@ -1,4 +1,6 @@
 import time
+from collections.abc import Awaitable
+from typing import cast
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
@@ -48,7 +50,8 @@ async def get_platform_health(
         redis_status = "operational"
         try:
             # Check celery queue size roughly
-            queue_len = await redis.llen("celery")
+            # redis-py types llen as int | Awaitable[int]; the asyncio client returns the awaitable
+            queue_len = await cast(Awaitable[int], redis.llen("celery"))
             workers_value = f"{queue_len} in queue"
         except Exception:
             workers_value = "operational"

@@ -52,7 +52,7 @@ class ReportRepository(BaseRepository[Report]):
         return result.scalars().first()
 
     async def update_status(
-        self, report: Report, status: ReportStatus, progress: int | None = None, **kwargs,
+        self, report: Report, status: str, progress: int | None = None, **kwargs,
     ) -> Report:
         report.status = status
         if progress is not None:

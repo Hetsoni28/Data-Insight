@@ -169,7 +169,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
         is_blocked = bool(tenant_data) and (
             tenant_data.get("is_suspended") or not tenant_data.get("is_active", True)
         )
-        if is_blocked and not is_owner:
+        if is_blocked and tenant_data and not is_owner:
             # Members can still sign in or out, pay, and contact support
             allowed_suspended_routes = (
                 "/api/v1/billing",

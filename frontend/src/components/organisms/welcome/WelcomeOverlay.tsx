@@ -16,6 +16,11 @@ export function markWelcome() {
   try { sessionStorage.setItem(FLAG, "1") } catch { /* storage blocked: just skip the welcome */ }
 }
 
+/** Drop a pending welcome, e.g. when the user is sent to set up first. */
+export function clearWelcome() {
+  try { sessionStorage.removeItem(FLAG) } catch { /* ignore */ }
+}
+
 function welcomePending() {
   try { return sessionStorage.getItem(FLAG) === "1" } catch { return false }
 }

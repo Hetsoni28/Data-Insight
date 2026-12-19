@@ -2,7 +2,7 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query
 from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -151,7 +151,7 @@ async def get_support_dashboard(
 async def list_tickets(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
-    status: TicketStatus = None,
+    status: TicketStatus | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -203,7 +203,7 @@ async def create_ticket(
 @router.patch("/tickets/{ticket_id}", response_model=SupportTicketResponse)
 async def update_ticket(
     ticket_id: UUID = Path(...),
-    ticket_in: SupportTicketUpdate = None,
+    ticket_in: SupportTicketUpdate = Body(...),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):

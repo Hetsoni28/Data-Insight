@@ -32,6 +32,7 @@ from app.services.tenant_content import count_rows
 from app.worker import routing
 from app.worker.tasks import backup_tasks, schedule_tasks, tenancy_tasks
 from tests.conftest import test_engine
+from tests.helpers import present
 from tests.integration.test_feature_fixes import (  # noqa: F401  (fixtures)
     CSV,
     in_workspace,
@@ -141,7 +142,7 @@ async def test_content_moves_to_its_own_database_and_back(
     assert await rows_in(test_engine, world.beta) == {"datasets": 1}
 
     async with TestSessionLocal() as db, router.tenant_route(world.acme.id, db):
-        assert (await db.get(Dataset, newer.id)).parent_dataset_id == sales.id
+        assert present(await db.get(Dataset, newer.id)).parent_dataset_id == sales.id
 
     assert await move() == "none", world.acme.provisioning_error
     assert world.acme.db_connection_type == "shared"
@@ -293,7 +294,7 @@ async def test_deleting_a_member_empties_references_in_the_own_database(
     res = await client.delete(f"{API}/users/{viewer.id}/revoke", headers=owner_headers)
     assert res.status_code == 200, res.text
     async with TestSessionLocal() as db, router.tenant_route(world.acme.id, db):
-        assert (await db.get(Dataset, mine.id)).uploaded_by_id is None
+        assert present(await db.get(Dataset, mine.id)).uploaded_by_id is None
         assert await db.scalar(select(func.count(ChatSession.id))) == 0
 
 
@@ -332,9 +333,9 @@ async def test_schedules_and_worker_use_the_own_database(
         routing.use_tenant_database(task=SimpleNamespace(request=request))
         return current_route.get()
 
-    route = await asyncio.to_thread(start_task)
+    route = present(await asyncio.to_thread(start_task))
     assert route.tenant_id == world.acme.id
-    assert str(route.engine.url) == own_database.url
+    assert str(present(route.engine).url) == own_database.url
 
 
 # ─── Backups ──────────────────────────────────────────────────────────────────
@@ -359,13 +360,13 @@ async def test_restoring_a_backup(test_db, world, sales, move, own):
         assert await move() == "ready"
     backup = await backup_now(test_db, world)
     assert backup.status == "completed", backup.error_message
-    assert backup.details["files"] == 1
+    assert present(backup.details)["files"] == 1
 
     # Damage: changed, deleted, file gone, link revoked, member deleted
     async with TestSessionLocal() as db, router.tenant_route(world.acme.id, db):
-        dataset = await db.get(Dataset, sales.id)
+        dataset = present(await db.get(Dataset, sales.id))
         dataset.name, dataset.is_deleted = "Damaged", True
-        (await db.get(DatasetShareLink, link.id)).is_active = False
+        present(await db.get(DatasetShareLink, link.id)).is_active = False
         await db.delete(await db.scalar(select(ChatSession)))
         new = Dataset(
             tenant_id=world.acme.id, workspace_id=world.workspace.id, name="Newer",
@@ -382,10 +383,10 @@ async def test_restoring_a_backup(test_db, world, sales, move, own):
     assert result["rows_left_out"] == {"chat_sessions": 1}  # its member is gone
 
     async with TestSessionLocal() as db, router.tenant_route(world.acme.id, db):
-        dataset = await db.get(Dataset, sales.id)
+        dataset = present(await db.get(Dataset, sales.id))
         assert (dataset.name, dataset.is_deleted) == ("Sales", False)
-        assert not (await db.get(DatasetShareLink, link.id)).is_active
-        assert (await db.get(Dataset, new.id)).name == "Newer"
+        assert not present(await db.get(DatasetShareLink, link.id)).is_active
+        assert present(await db.get(Dataset, new.id)).name == "Newer"
     content = await storage.download_file_bytes(storage.DATASETS_BUCKET, sales.file_url)
     assert content == CSV
     await test_db.refresh(world.acme)
@@ -399,7 +400,7 @@ async def test_restoring_a_backup(test_db, world, sales, move, own):
 async def test_only_new_files_are_copied_and_old_backups_expire(test_db, world, sales):
     first = await backup_now(test_db, world, "First")
     second = await backup_now(test_db, world, "Second")
-    assert (first.details["new_bytes"], second.details["new_bytes"]) == (len(CSV), 0)
+    assert (present(first.details)["new_bytes"], present(second.details)["new_bytes"]) == (len(CSV), 0)
 
     long_ago = datetime.now(timezone.utc) - timedelta(days=40)
     first.started_at = long_ago
@@ -408,7 +409,7 @@ async def test_only_new_files_are_copied_and_old_backups_expire(test_db, world, 
     # The second backup still needs the file that came with the first one
     async with TestSessionLocal() as db:
         target = io.BytesIO()
-        await backups.write_zip(await db.get(StorageBackup, second.id), target)
+        await backups.write_zip(present(await db.get(StorageBackup, second.id)), target)
     archive = zipfile.ZipFile(target)
     assert archive.read(f"files/datasets/{sales.file_url}") == CSV
     assert json.loads(archive.read("data/datasets.json"))[0]["name"] == "Sales"

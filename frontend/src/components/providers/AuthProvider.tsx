@@ -28,6 +28,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => setMounted(true), [])
 
   const isPublicRoute = PUBLIC_ROUTES.includes(pathname) || pathname.startsWith("/invite/")
+  // Signed-in people are sent on to their dashboard from these, but not from
+  // /onboarding: that is where someone without an organization sets one up.
+  const sendsSignedInAway = isPublicRoute && pathname !== "/onboarding"
 
   // Handle routing side effects safely in useEffect
   useEffect(() => {
@@ -42,11 +45,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (!token && !isPublicRoute) {
       router.push("/login")
-    } else if (token && isSuccess && isPublicRoute && user) {
+    } else if (token && isSuccess && sendsSignedInAway && user) {
       const role = user.role === 'org_admin' ? 'organization-admin' : (user.role || 'owner')
       router.push(`/${role}/dashboard`)
     }
-  }, [token, isPublicRoute, isSuccess, mounted, router, user])
+  }, [token, isPublicRoute, sendsSignedInAway, isSuccess, mounted, router, user])
 
   // If we haven't mounted yet, render nothing to prevent hydration mismatch
   if (!mounted) return null

@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import RequireRole, get_db
 from app.api.v1.public import logo_path
 from app.core.storage import DATASETS_BUCKET, upload_file
+from app.core.tenant_context import tenant_id_or_403
 from app.models.audit_log import AuditLog
 from app.models.tenant import Tenant
 from app.models.user import User
@@ -47,7 +48,7 @@ async def get_tenant_profile(
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     """Get the organization's current profile settings."""
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     stmt = select(Tenant).where(Tenant.id == tenant_id)
     res = await db.execute(stmt)
     tenant = res.scalars().first()
@@ -68,7 +69,7 @@ async def update_tenant_profile(
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     """Update the organization's profile settings."""
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     stmt = select(Tenant).where(Tenant.id == tenant_id)
     res = await db.execute(stmt)
     tenant = res.scalars().first()
@@ -111,7 +112,7 @@ async def get_tenant_branding(
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     """Get the organization's branding configurations."""
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     stmt = select(Tenant).where(Tenant.id == tenant_id)
     res = await db.execute(stmt)
     tenant = res.scalars().first()
@@ -133,7 +134,7 @@ async def update_tenant_branding(
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     """Update the organization's branding configurations."""
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     stmt = select(Tenant).where(Tenant.id == tenant_id)
     res = await db.execute(stmt)
     tenant = res.scalars().first()
@@ -177,7 +178,7 @@ def _create_config_endpoints(router, path_prefix: str, field_name: str, summary:
         current_user: User = Depends(RequireRole(["organization-admin", "org_admin"])),
         db: AsyncSession = Depends(get_db),
     ) -> Any:
-        tenant_id = current_user.tenant_id
+        tenant_id = tenant_id_or_403(current_user.tenant_id)
         stmt = select(Tenant).where(Tenant.id == tenant_id)
         res = await db.execute(stmt)
         tenant = res.scalars().first()
@@ -192,7 +193,7 @@ def _create_config_endpoints(router, path_prefix: str, field_name: str, summary:
         current_user: User = Depends(RequireRole(["organization-admin", "org_admin"])),
         db: AsyncSession = Depends(get_db),
     ) -> Any:
-        tenant_id = current_user.tenant_id
+        tenant_id = tenant_id_or_403(current_user.tenant_id)
         stmt = select(Tenant).where(Tenant.id == tenant_id)
         res = await db.execute(stmt)
         tenant = res.scalars().first()
@@ -236,7 +237,7 @@ async def get_tenant_audit_logs(
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     """Get the organization's audit logs."""
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     # Fetch top 50 recent audit logs for the tenant
     stmt = (
         select(AuditLog, User.email)
@@ -333,7 +334,7 @@ async def verify_custom_domain(
     if not domain:
         raise HTTPException(status_code=400, detail="Invalid domain format.")
 
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     tenant = await db.scalar(select(Tenant).where(Tenant.id == tenant_id))
     if not tenant:
         raise HTTPException(status_code=404, detail="Tenant not found")
@@ -451,7 +452,7 @@ async def upload_tenant_logo(
     if len(content) > MAX_LOGO_BYTES:
         raise HTTPException(status_code=413, detail="The logo must be smaller than 2 MB.")
 
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     stmt = select(Tenant).where(Tenant.id == tenant_id)
     res = await db.execute(stmt)
     tenant = res.scalars().first()

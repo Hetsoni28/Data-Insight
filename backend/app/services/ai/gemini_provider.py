@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import AsyncIterator
+from typing import cast
 
 from google import genai
 from google.genai import types
@@ -160,10 +161,14 @@ class GeminiProvider(BaseLLMProvider):
         last_error: Exception | None = None
         for trial_model in self._models_to_try(model):
             try:
-                stream = await client.aio.models.generate_content_stream(
-                    model=trial_model,
-                    contents=prompt,
-                    config=config,
+                # google-genai annotates the awaited result as another awaitable; it is the stream
+                stream = cast(
+                    AsyncIterator[types.GenerateContentResponse],
+                    await client.aio.models.generate_content_stream(
+                        model=trial_model,
+                        contents=prompt,
+                        config=config,
+                    ),
                 )
                 async for chunk in stream:
                     if chunk.text:

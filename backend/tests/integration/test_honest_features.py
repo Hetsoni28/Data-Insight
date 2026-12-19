@@ -3,6 +3,7 @@ import io
 import uuid
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from sqlalchemy import select
@@ -557,8 +558,8 @@ async def test_forecast_needs_a_history(test_db, world):
         async def resolve(actor):
             return datasets
 
-        service._resolve_datasets = resolve
-        return (await service.get_forecast(None))["forecasts"]
+        setattr(service, "_resolve_datasets", resolve)
+        return (await service.get_forecast(cast(Any, None)))["forecasts"]
 
     assert await forecast((1, 100)) == []
 

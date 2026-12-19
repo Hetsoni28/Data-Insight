@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.tenant_context import tenant_id_or_403
 from app.api.deps import (
     RequirePermission,
     get_current_active_tenant_user,
@@ -18,7 +19,7 @@ from app.api.deps import (
     get_db,
 )
 from app.api.v1.tenant_dashboards import generate_dashboard_background_task
-from app.core.exceptions import DataInsightException
+from app.core.exceptions import DataInsightException, found
 from app.core.rate_limit import limiter
 from app.core.websockets import manager as ws_manager
 from app.models.ai_token_usage import AITokenUsage
@@ -62,7 +63,7 @@ async def get_dataset_stats(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        tenant_id = current_user.tenant_id
+        tenant_id = tenant_id_or_403(current_user.tenant_id)
 
         # Base filter conditions
         base_conditions = [Dataset.tenant_id == tenant_id, Dataset.is_deleted == False]
@@ -194,7 +195,7 @@ async def list_datasets(
     workspace: Workspace | None = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ):
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
 
     base_conditions = [Dataset.tenant_id == tenant_id, Dataset.is_deleted == False]
     if workspace:
@@ -264,7 +265,7 @@ async def get_dataset_activities(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        tenant_id = current_user.tenant_id
+        tenant_id = tenant_id_or_403(current_user.tenant_id)
 
         # Simple audit log query — filter by tenant + resource_type only.
         # Avoid CAST(resource_id AS UUID) JOIN with Dataset which causes full table scans.
@@ -339,7 +340,7 @@ async def get_dataset_schema(
     workspace: Workspace | None = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ):
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     base_conditions = [
         Dataset.id == dataset_id,
         Dataset.tenant_id == tenant_id,
@@ -397,7 +398,7 @@ async def get_dataset_insights(
     from app.services.ai_service import AIService
 
     # Only this organization's datasets; otherwise the AI would "analyse" nothing
-    if not await DatasetRepository(db).get_tenant_dataset(current_user.tenant_id, dataset_id):
+    if not await DatasetRepository(db).get_tenant_dataset(tenant_id_or_403(current_user.tenant_id), dataset_id):
         raise HTTPException(status_code=404, detail="Dataset not found")
 
     try:
@@ -451,7 +452,7 @@ async def get_dataset_charts(
     from app.repositories.dataset import DatasetRepository
 
     ds_repo = DatasetRepository(db)
-    dataset = await ds_repo.get_tenant_dataset(current_user.tenant_id, dataset_id)
+    dataset = await ds_repo.get_tenant_dataset(tenant_id_or_403(current_user.tenant_id), dataset_id)
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found")
 
@@ -535,7 +536,7 @@ async def get_dataset_details(
     workspace: Workspace | None = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ):
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     base_conditions = [
         Dataset.id == dataset_id,
         Dataset.tenant_id == tenant_id,
@@ -590,7 +591,7 @@ async def upload_dataset(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        tenant_id = current_user.tenant_id
+        tenant_id = tenant_id_or_403(current_user.tenant_id)
 
         # Phase 5: Quota Enforcement
         from sqlalchemy import select
@@ -598,7 +599,7 @@ async def upload_dataset(
         from app.models.tenant import Tenant
         from app.services.entitlements import BillingResource, check_quota, get_usage
 
-        tenant = await db.scalar(select(Tenant).where(Tenant.id == tenant_id))
+        tenant = found(await db.scalar(select(Tenant).where(Tenant.id == tenant_id)), "Organization")
         usage = await get_usage(tenant, db)
         quota = check_quota(tenant, usage, BillingResource.DATASETS)
         if not quota.allowed:
@@ -694,7 +695,7 @@ async def delete_dataset(
     workspace: Workspace | None = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ):
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     base_conditions = [
         Dataset.id == dataset_id,
         Dataset.tenant_id == tenant_id,
@@ -794,7 +795,7 @@ async def analyze_dataset(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        tenant_id = current_user.tenant_id
+        tenant_id = tenant_id_or_403(current_user.tenant_id)
         base_conditions = [Dataset.id == dataset_id, Dataset.tenant_id == tenant_id]
         if workspace:
             base_conditions.append(Dataset.workspace_id == workspace.id)
@@ -843,7 +844,7 @@ async def generate_ai_excel(
     workspace: Workspace | None = Depends(get_current_workspace),
     db: AsyncSession = Depends(get_db),
 ):
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
 
     # Phase 5: Quota Enforcement
     from sqlalchemy import select
@@ -851,7 +852,7 @@ async def generate_ai_excel(
     from app.models.tenant import Tenant
     from app.services.entitlements import BillingFeature, can_use_feature
 
-    tenant = await db.scalar(select(Tenant).where(Tenant.id == tenant_id))
+    tenant = found(await db.scalar(select(Tenant).where(Tenant.id == tenant_id)), "Organization")
     if not can_use_feature(tenant, BillingFeature.AI_EXCEL):
         raise HTTPException(
             status_code=403,
@@ -904,7 +905,7 @@ async def create_dashboard(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        tenant_id = current_user.tenant_id
+        tenant_id = tenant_id_or_403(current_user.tenant_id)
         base_conditions = [Dataset.id == dataset_id, Dataset.tenant_id == tenant_id]
         if workspace:
             base_conditions.append(Dataset.workspace_id == workspace.id)
@@ -995,7 +996,7 @@ async def generate_nl_chart(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        tenant_id = current_user.tenant_id
+        tenant_id = tenant_id_or_403(current_user.tenant_id)
         base_conditions = [
             Dataset.id == dataset_id,
             Dataset.tenant_id == tenant_id,
@@ -1020,7 +1021,7 @@ async def generate_nl_chart(
 
         from app.services.quota_service import QuotaService
 
-        await QuotaService(db).check_ai_quota(current_user.tenant_id, estimated_tokens=1500)
+        await QuotaService(db).check_ai_quota(tenant_id_or_403(current_user.tenant_id), estimated_tokens=1500)
 
         router_instance = LLMRouter()
         agent = VisualSQLAgent(router_instance)
@@ -1077,7 +1078,7 @@ async def structured_chart_query(
     Execute a dimension × metric GROUP BY query via DuckDB.
     Used by the Chart Builder preview pane.
     """
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     base_conditions = [Dataset.id == dataset_id, Dataset.tenant_id == tenant_id, Dataset.is_deleted == False]
     if workspace:
         base_conditions.append(Dataset.workspace_id == workspace.id)
@@ -1139,7 +1140,7 @@ async def query_dataset(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        tenant_id = current_user.tenant_id
+        tenant_id = tenant_id_or_403(current_user.tenant_id)
         base_conditions = [
             Dataset.id == dataset_id,
             Dataset.tenant_id == tenant_id,
@@ -1197,7 +1198,7 @@ async def clean_dataset_api(
     from app.services.ingestion.profiler import DataProfiler
 
     try:
-        tenant_id = current_user.tenant_id
+        tenant_id = tenant_id_or_403(current_user.tenant_id)
         base_conditions = [Dataset.id == dataset_id, Dataset.tenant_id == tenant_id]
         if workspace:
             base_conditions.append(Dataset.workspace_id == workspace.id)
@@ -1332,7 +1333,7 @@ async def start_clean_export(
     """
     from app.worker.tasks.excel_tasks import generate_clean_export_task
 
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     base_conditions = [Dataset.id == dataset_id, Dataset.tenant_id == tenant_id]
     if workspace:
         base_conditions.append(Dataset.workspace_id == workspace.id)
@@ -1366,7 +1367,7 @@ async def download_clean_export(
     """
     from app.core.storage import is_local_storage
 
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     base_conditions = [Dataset.id == dataset_id, Dataset.tenant_id == tenant_id]
     if workspace:
         base_conditions.append(Dataset.workspace_id == workspace.id)
@@ -1419,7 +1420,7 @@ async def download_ai_excel(
     """Returns the AI-generated Excel file as a streaming download.
     Works with both local storage (FileResponse) and Supabase (redirect).
     """
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     base_conditions = [Dataset.id == dataset_id, Dataset.tenant_id == tenant_id]
     if workspace:
         base_conditions.append(Dataset.workspace_id == workspace.id)
@@ -1465,7 +1466,7 @@ async def download_ai_pdf(
     db: AsyncSession = Depends(get_db),
 ):
     """Returns the AI-generated PDF Report as a streaming download."""
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     base_conditions = [Dataset.id == dataset_id, Dataset.tenant_id == tenant_id]
     if workspace:
         base_conditions.append(Dataset.workspace_id == workspace.id)
@@ -1670,7 +1671,7 @@ async def get_cleaning_suggestions(
 
     from app.services.quota_service import QuotaService
 
-    await QuotaService(db).check_ai_quota(current_user.tenant_id, estimated_tokens=2000)
+    await QuotaService(db).check_ai_quota(tenant_id_or_403(current_user.tenant_id), estimated_tokens=2000)
 
     router_instance = LLMRouter()
     agent = CleaningAgent(router_instance)
@@ -1716,7 +1717,7 @@ async def apply_cleaning_operations(
     ds_svc = DatasetService(db)
     df = await ds_svc.load_dataframe(d)
 
-    agent = CleaningAgent(None)  # Router not needed for apply
+    agent = CleaningAgent()  # applying needs no AI
     try:
         df_cleaned = agent.apply_operations(df, req.operations)
     except pl.exceptions.PolarsError as e:
@@ -1744,6 +1745,8 @@ async def apply_cleaning_operations(
         new_path = dataset_storage_path(d.tenant_id, f"{stem}.csv")
         file_bytes = write_dataframe(df_cleaned, "csv")
         d.file_type = "csv"
+    if file_bytes is None:
+        raise HTTPException(status_code=500, detail="Could not save the cleaned data.")
 
     await upload_file(DATASETS_BUCKET, file_bytes, new_path)
     d.file_url = new_path

@@ -2,10 +2,10 @@ import enum
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
-    Column,
     DateTime,
     Enum,
     Float,
@@ -16,7 +16,7 @@ from sqlalchemy import (
     Text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
 
@@ -31,22 +31,22 @@ class ProviderStatus(str, enum.Enum):
 class AIProvider(Base):
     __tablename__ = "ai_providers"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
-    name = Column(String, index=True, nullable=False, unique=True)
-    logo_url = Column(String, nullable=True)
-    base_url = Column(String, nullable=False)
-    api_key_secret = Column(
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    name: Mapped[str] = mapped_column(String, index=True, nullable=False, unique=True)
+    logo_url: Mapped[str | None] = mapped_column(String, nullable=True)
+    base_url: Mapped[str] = mapped_column(String, nullable=False)
+    api_key_secret: Mapped[str | None] = mapped_column(
         String, nullable=True,
     )  # Will store standard string for MVP, can upgrade to Fernet later
-    status = Column(Enum(ProviderStatus), default=ProviderStatus.ONLINE)
-    health_score = Column(Float, default=100.0)
-    latency_ms = Column(Integer, default=0)
-    is_active = Column(Boolean, default=True)
-    environment = Column(String, default="production")
-    created_at = Column(
+    status: Mapped[ProviderStatus | None] = mapped_column(Enum(ProviderStatus), default=ProviderStatus.ONLINE)
+    health_score: Mapped[float | None] = mapped_column(Float, default=100.0)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool | None] = mapped_column(Boolean, default=True)
+    environment: Mapped[str | None] = mapped_column(String, default="production")
+    created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
     )
-    updated_at = Column(
+    updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
@@ -72,21 +72,21 @@ class ModelType(str, enum.Enum):
 class AIModel(Base):
     __tablename__ = "ai_models"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
-    provider_id = Column(
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    provider_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("ai_providers.id", ondelete="CASCADE"),
         nullable=False,
     )
-    name = Column(String, index=True, nullable=False)
-    model_id_string = Column(String, nullable=False)  # e.g. "gpt-4o"
-    type = Column(Enum(ModelType), default=ModelType.CHAT)
-    context_window = Column(Integer, nullable=False)  # e.g. 128000
-    input_cost_per_1k = Column(Numeric(10, 6), nullable=False)  # Cost in USD
-    output_cost_per_1k = Column(Numeric(10, 6), nullable=False)  # Cost in USD
-    quality_score = Column(Float, default=0.0)  # 0 to 100 benchmark score
-    is_active = Column(Boolean, default=True)
-    created_at = Column(
+    name: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    model_id_string: Mapped[str] = mapped_column(String, nullable=False)  # e.g. "gpt-4o"
+    type: Mapped[ModelType | None] = mapped_column(Enum(ModelType), default=ModelType.CHAT)
+    context_window: Mapped[int] = mapped_column(Integer, nullable=False)  # e.g. 128000
+    input_cost_per_1k: Mapped[Decimal] = mapped_column(Numeric(10, 6), nullable=False)  # Cost in USD
+    output_cost_per_1k: Mapped[Decimal] = mapped_column(Numeric(10, 6), nullable=False)  # Cost in USD
+    quality_score: Mapped[float | None] = mapped_column(Float, default=0.0)  # 0 to 100 benchmark score
+    is_active: Mapped[bool | None] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
     )
 
@@ -106,27 +106,27 @@ class AIModel(Base):
 class AIRoutingRule(Base):
     __tablename__ = "ai_routing_rules"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
-    task_type = Column(
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    task_type: Mapped[str] = mapped_column(
         String, nullable=False, unique=True,
     )  # e.g., 'default_chat', 'excel_generation', 'vision_tasks'
-    primary_model_id = Column(
+    primary_model_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("ai_models.id", ondelete="SET NULL"),
         nullable=True,
     )
-    fallback_model_id = Column(
+    fallback_model_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("ai_models.id", ondelete="SET NULL"),
         nullable=True,
     )
-    timeout_ms = Column(Integer, default=30000)
-    retry_count = Column(Integer, default=3)
-    is_active = Column(Boolean, default=True)
-    created_at = Column(
+    timeout_ms: Mapped[int | None] = mapped_column(Integer, default=30000)
+    retry_count: Mapped[int | None] = mapped_column(Integer, default=3)
+    is_active: Mapped[bool | None] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
     )
-    updated_at = Column(
+    updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
@@ -147,17 +147,17 @@ class AIRoutingRule(Base):
 class AIPromptTemplate(Base):
     __tablename__ = "ai_prompt_templates"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
-    name = Column(String, nullable=False, unique=True)  # e.g. "excel_generation_v1"
-    version = Column(Integer, default=1)
-    system_prompt = Column(Text, nullable=False)
-    user_prompt_template = Column(Text, nullable=False)
-    variables = Column(JSONB, default=list)  # List of expected variable names
-    is_active = Column(Boolean, default=True)
-    created_at = Column(
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False, unique=True)  # e.g. "excel_generation_v1"
+    version: Mapped[int | None] = mapped_column(Integer, default=1)
+    system_prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    user_prompt_template: Mapped[str] = mapped_column(Text, nullable=False)
+    variables: Mapped[list[Any] | None] = mapped_column(JSONB, default=list)  # List of expected variable names
+    is_active: Mapped[bool | None] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
     )
-    updated_at = Column(
+    updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
@@ -167,28 +167,28 @@ class AIPromptTemplate(Base):
 class AIUsageLog(Base):
     __tablename__ = "ai_usage_logs"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
-    tenant_id = Column(
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False,
     )
-    model_id = Column(
+    model_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("ai_models.id", ondelete="SET NULL"),
         nullable=True,
     )
-    provider_id = Column(
+    provider_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("ai_providers.id", ondelete="SET NULL"),
         nullable=True,
     )
-    task_type = Column(String, nullable=True)
-    tokens_prompt = Column(Integer, default=0)
-    tokens_completion = Column(Integer, default=0)
-    tokens_total = Column(Integer, default=0)
-    cost_usd = Column(Numeric(10, 6), default=Decimal("0.000000"))
-    latency_ms = Column(Integer, default=0)
-    status_code = Column(Integer, default=200)  # 200, 429, 500 etc
-    error_message = Column(Text, nullable=True)
-    created_at = Column(
+    task_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    tokens_prompt: Mapped[int | None] = mapped_column(Integer, default=0)
+    tokens_completion: Mapped[int | None] = mapped_column(Integer, default=0)
+    tokens_total: Mapped[int | None] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 6), default=Decimal("0.000000"))
+    latency_ms: Mapped[int | None] = mapped_column(Integer, default=0)
+    status_code: Mapped[int | None] = mapped_column(Integer, default=200)  # 200, 429, 500 etc
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True,
     )

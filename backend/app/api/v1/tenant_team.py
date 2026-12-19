@@ -8,6 +8,7 @@ from sqlalchemy import desc, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import RequireRole, get_current_active_tenant_user, get_db
+from app.core.tenant_context import tenant_id_or_403
 from app.models.audit_log import AuditLog
 from app.models.invitation import Invitation, InvitationStatus
 from app.models.tenant import Tenant
@@ -295,11 +296,12 @@ async def create_team_role(
     db: AsyncSession = Depends(get_db),
 ):
     """A custom role is a built-in role with some permissions switched off."""
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     role = TenantRole(
         id=uuid.uuid4(),
-        tenant_id=current_user.tenant_id,
+        tenant_id=tenant_id,
         is_system=False,
-        **await _checked_role_values(body, current_user.tenant_id, db),
+        **await _checked_role_values(body, tenant_id, db),
     )
     db.add(role)
     db.add(_audit(request, current_user, "team.role.create", role))
@@ -320,9 +322,10 @@ async def update_team_role(
     db: AsyncSession = Depends(get_db),
 ):
     """Members with this role get the new permissions with their next click."""
-    role = await _get_custom_role(role_id, current_user.tenant_id, db)
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
+    role = await _get_custom_role(role_id, tenant_id, db)
     for field, value in (
-        await _checked_role_values(body, current_user.tenant_id, db, role_id)
+        await _checked_role_values(body, tenant_id, db, role_id)
     ).items():
         setattr(role, field, value)
 
@@ -355,7 +358,7 @@ async def delete_team_role(
     current_user: User = Depends(get_current_active_tenant_user),
     db: AsyncSession = Depends(get_db),
 ):
-    role = await _get_custom_role(role_id, current_user.tenant_id, db)
+    role = await _get_custom_role(role_id, tenant_id_or_403(current_user.tenant_id), db)
     in_use = await db.scalar(
         select(func.count(User.id)).where(User.custom_role_id == role.id),
     )
@@ -479,7 +482,7 @@ async def invite_team_member(
     current_user: User = Depends(get_current_active_tenant_user),
     db: AsyncSession = Depends(get_db),
 ):
-    tenant_id = current_user.tenant_id
+    tenant_id = tenant_id_or_403(current_user.tenant_id)
     if req.custom_role_id:
         req.role = (await _get_custom_role(req.custom_role_id, tenant_id, db)).base_role
     if not UserRole.can_invite(current_user.role, req.role):
@@ -495,6 +498,8 @@ async def invite_team_member(
     from app.services.entitlements import BillingResource, check_quota, get_usage
 
     tenant = await db.scalar(select(Tenant).where(Tenant.id == tenant_id))
+    if tenant is None:
+        raise HTTPException(status_code=404, detail="Organization not found.")
     usage = await get_usage(tenant, db)
     quota = check_quota(tenant, usage, BillingResource.USERS)
     if not quota.allowed:
@@ -894,7 +899,7 @@ async def change_team_member_role(
         target_user.assign_custom_role(
             await _get_custom_role(body.custom_role_id, tenant_id, db),
         )
-    else:
+    elif body.role:  # checked against allowed_roles above
         target_user.role = body.role
     new_role = target_user.custom_role_name or target_user.role
 

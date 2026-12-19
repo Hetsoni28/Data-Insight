@@ -335,6 +335,8 @@ class AdvancedPdfBuilder:
 
         # Generate PDF using WeasyPrint
         pdf_bytes = weasyprint.HTML(string=html_content).write_pdf()
+        if pdf_bytes is None:  # only happens when write_pdf is given a target
+            raise RuntimeError("WeasyPrint returned no PDF.")
         return pdf_bytes
 
 

@@ -134,4 +134,4 @@ def generate_structured_report(
                 continue  # try next model
             raise  # non-retriable — propagate immediately
 
-    raise last_exc
+    raise last_exc or RuntimeError("No AI model is configured for reports.")

@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Any
 
 import polars as pl
@@ -54,7 +55,8 @@ class DatasetCleaner:
                     # Numeric → fill with median of that column (ignores nulls)
                     non_null = df_cleaned[col].drop_nulls()
                     if len(non_null) > 0:
-                        median_val = float(non_null.median() or 0)
+                        median = non_null.median()
+                        median_val = float(median) if isinstance(median, (int, float, Decimal)) else 0.0
                         fill_val = round(median_val, 4)
                     else:
                         fill_val = 0.0

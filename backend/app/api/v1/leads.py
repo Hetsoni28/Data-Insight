@@ -248,10 +248,10 @@ async def get_pipeline_stats(
     db: AsyncSession = Depends(get_shared_db),
 ):
     result = await db.execute(
-        select(Lead.status, func.count(Lead.id).label("count")).group_by(Lead.status),
+        select(Lead.status, func.count(Lead.id).label("total")).group_by(Lead.status),
     )
     rows = result.all()
-    counts = {row.status.value: row.count for row in rows}
+    counts: dict[str, int] = {row.status.value: row.total for row in rows}
 
     # Ensure all statuses are present even if 0
     return {

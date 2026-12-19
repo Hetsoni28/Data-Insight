@@ -224,7 +224,10 @@ class ReportExportService:
             raise ValueError("Reports may not load external files.")
 
         html_content = self._build_pdf_html(_escape(blueprint), html.escape(title))
-        return HTML(string=html_content, url_fetcher=no_external_files).write_pdf()
+        pdf_bytes = HTML(string=html_content, url_fetcher=no_external_files).write_pdf()
+        if pdf_bytes is None:  # only happens when write_pdf is given a target
+            raise RuntimeError("WeasyPrint returned no PDF.")
+        return pdf_bytes
 
     def _build_pdf_html(self, blueprint: dict, title: str) -> str:
         """Build a beautiful branded HTML string that weasyprint will convert to PDF."""

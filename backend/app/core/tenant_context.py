@@ -82,6 +82,17 @@ def require_tenant_id() -> uuid.UUID:
     return tenant_id
 
 
+def tenant_id_or_403(tenant_id: uuid.UUID | None) -> uuid.UUID:
+    """A user's organization id, or a 403 for someone who has none (the platform owner).
+
+    Routes behind get_current_active_tenant_user have already checked this; calling it
+    makes the check explicit where the id is used.
+    """
+    if tenant_id is None:
+        raise ForbiddenException("You must belong to an organization to do this.")
+    return tenant_id
+
+
 @asynccontextmanager
 async def tenant_scope(
     ctx_or_id: TenantContext | uuid.UUID | str | None = None,

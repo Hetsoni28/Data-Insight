@@ -28,6 +28,7 @@ from app.services.ai.base import LLMResponse
 from app.services.ai.router import LLMRouter
 from app.services.ai.visual_sql_agent import VisualSQLAgent
 from app.services.ai.suggestions_service import SuggestionsService
+from tests.helpers import present
 from app.services.ai_service import AIService
 from app.core.security import create_access_token
 
@@ -174,7 +175,7 @@ async def test_chat_repository_crud(test_db, seeded_tenant, seeded_user, seeded_
     updated = await repo.update_session(
         session.id, seeded_tenant.id, seeded_user.id, title="Regional Revenue Deep Dive"
     )
-    assert updated.title == "Regional Revenue Deep Dive"
+    assert present(updated).title == "Regional Revenue Deep Dive"
 
     # 5. List Sessions
     sessions = await repo.list_sessions(seeded_tenant.id, seeded_user.id)

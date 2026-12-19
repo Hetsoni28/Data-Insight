@@ -379,7 +379,7 @@ export function GatewayDeveloperApps({ apps }: GatewayDeveloperAppsProps) {
         transition={{ delay: 0.6 }}
         className="bg-white dark:bg-white/5 border border-slate-200/60 dark:border-white/10 rounded-3xl overflow-hidden shadow-sm mt-6"
       >
-        <div className="p-6 border-b border-slate-200/60 dark:border-white/10 flex justify-between items-center bg-slate-50/50 dark:bg-white/[0.02]">
+        <div className="p-6 border-b border-slate-200/60 dark:border-white/10 flex justify-between items-center bg-slate-50/50 dark:bg-white/2">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center">
               <Blocks className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -405,7 +405,7 @@ export function GatewayDeveloperApps({ apps }: GatewayDeveloperAppsProps) {
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-white/5">
               {paginatedApps.map((app) => (
-                <tr key={app.id} className="hover:bg-slate-50/50 dark:hover:bg-white/[0.02] transition-colors group">
+                <tr key={app.id} className="hover:bg-slate-50/50 dark:hover:bg-white/2 transition-colors group">
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-white/10 flex items-center justify-center border border-slate-200/60 dark:border-white/5">
@@ -413,7 +413,7 @@ export function GatewayDeveloperApps({ apps }: GatewayDeveloperAppsProps) {
                       </div>
                       <div>
                         <p className="font-medium text-slate-900 dark:text-white">{app.name}</p>
-                        <p className="text-xs text-slate-400 mt-0.5 font-mono truncate max-w-[160px]">{app.id}</p>
+                        <p className="text-xs text-slate-400 mt-0.5 font-mono truncate max-w-40">{app.id}</p>
                       </div>
                     </div>
                   </td>

@@ -94,7 +94,7 @@ def downgrade() -> None:
         server_default=sa.text("'individual'::character varying"),
         existing_nullable=False,
     )
-    op.drop_constraint(None, "tenants", type_="unique")
+    # The unique constraint on custom_domain has no name; dropping the column below drops it too
     op.drop_column("tenants", "custom_domain_status")
     op.drop_column("tenants", "custom_domain")
     op.drop_column("tenants", "sso_config")

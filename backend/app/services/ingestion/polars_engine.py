@@ -134,6 +134,8 @@ class PolarsEngine:
 
                 wb = openpyxl.load_workbook(_io.BytesIO(file_bytes), read_only=True, data_only=True)
                 ws = wb[sheet_name] if sheet_name and sheet_name in wb.sheetnames else wb.active
+                if ws is None:
+                    raise ValueError("The workbook has no sheets.")
 
                 rows_iter = ws.iter_rows(values_only=True)
                 try:
@@ -170,11 +172,11 @@ class PolarsEngine:
         else:
             # ── Standard path for small/medium Excel files ────────────────────
             try:
-                return pl.read_excel(
-                    io.BytesIO(file_bytes),
-                    sheet_name=sheet_name or 0,
-                    read_options={"n_rows": n_rows} if n_rows else None,
-                )
+                options = {"n_rows": n_rows} if n_rows else None
+                if sheet_name:
+                    return pl.read_excel(io.BytesIO(file_bytes), sheet_name=sheet_name, read_options=options)
+                # polars counts sheets from 1; sheet_name takes names only
+                return pl.read_excel(io.BytesIO(file_bytes), sheet_id=1, read_options=options)
             except Exception as exc:
                 logger.warning(f"Polars read_excel failed, falling back to pandas: {exc}")
                 import pandas as pd

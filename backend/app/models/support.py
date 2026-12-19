@@ -1,20 +1,13 @@
 import enum
 import uuid
 from datetime import datetime, timezone
+from typing import Any
 
-from sqlalchemy import (
-    JSON,
-    Column,
-    DateTime,
-    ForeignKey,
-    Integer,
-    String,
-    Text,
-)
-from sqlalchemy import (
-    Enum as SQLEnum,
-)
+from sqlalchemy import JSON, DateTime
+from sqlalchemy import Enum as SQLEnum
+from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
 
@@ -45,66 +38,66 @@ class TicketPriority(str, enum.Enum):
 class SupportTicket(Base):
     __tablename__ = "support_tickets"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    tenant_id = Column(
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False,
     )
-    requester_id = Column(
+    requester_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False,
     )
-    assigned_to_id = Column(
+    assigned_to_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True,
     )
 
-    subject = Column(String(255), nullable=False)
-    description = Column(Text, nullable=False)
-    status = Column(
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[TicketStatus] = mapped_column(
         SQLEnum(TicketStatus, name="ticketstatus_enum", create_type=False),
         default=TicketStatus.OPEN,
         nullable=False,
     )
-    priority = Column(
+    priority: Mapped[TicketPriority] = mapped_column(
         SQLEnum(TicketPriority, name="ticketpriority_enum", create_type=False),
         default=TicketPriority.MEDIUM,
         nullable=False,
     )
-    category = Column(String(100), nullable=True)
+    category: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
-    tags = Column(JSON, default=list)
-    metadata_ = Column("metadata", JSON, default=dict)
+    tags: Mapped[list[Any] | None] = mapped_column(JSON, default=list)
+    metadata_: Mapped[dict[str, Any] | None] = mapped_column("metadata", JSON, default=dict)
 
-    created_at = Column(DateTime, default=utcnow_naive, nullable=False)
-    updated_at = Column(
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime,
         default=utcnow_naive,
         onupdate=utcnow_naive,
         nullable=False,
     )
-    resolved_at = Column(DateTime, nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Tracks when a support agent first responded (moved ticket to IN_PROGRESS)
-    first_response_at = Column(DateTime, nullable=True)
+    first_response_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Customer satisfaction score (1–5) submitted after ticket resolution
-    csat_score = Column(Integer, nullable=True)
+    csat_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class PlatformIncident(Base):
     __tablename__ = "platform_incidents"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    title = Column(String(255), nullable=False)
-    description = Column(Text, nullable=False)
-    status = Column(
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
         String(50), default="investigating", nullable=False,
     )  # investigating, identified, monitoring, resolved
-    severity = Column(
+    severity: Mapped[str] = mapped_column(
         String(50), default="minor", nullable=False,
     )  # minor, major, critical
 
-    started_at = Column(DateTime, default=utcnow_naive, nullable=False)
-    resolved_at = Column(DateTime, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, nullable=False)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
-    created_at = Column(DateTime, default=utcnow_naive, nullable=False)
-    updated_at = Column(
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime,
         default=utcnow_naive,
         onupdate=utcnow_naive,

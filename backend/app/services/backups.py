@@ -23,6 +23,7 @@ from collections import Counter
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta, timezone
 from pathlib import PurePosixPath
+from typing import cast
 
 from loguru import logger
 from sqlalchemy import Table, delete, select, update
@@ -68,6 +69,13 @@ class BackupError(Exception):
     """Something the owner should read, e.g. that another backup is running."""
 
 
+def _tenant_of(backup: StorageBackup) -> uuid.UUID:
+    """The backup's organization. Deleting an organization clears it on its backups."""
+    if backup.tenant_id is None:
+        raise BackupError("This organization does not exist any more.")
+    return backup.tenant_id
+
+
 # ─── Rows as JSON ─────────────────────────────────────────────────────────────
 def _encode(value):
     if isinstance(value, bytes):
@@ -84,7 +92,7 @@ def _decode_row(table: Table, row: dict) -> dict:
         if column.name not in row:
             default = column.default
             decoded[column.name] = (
-                default.arg if default is not None and default.is_scalar else None
+                getattr(default, "arg", None) if default is not None and default.is_scalar else None
             )
             continue
         value = row[column.name]
@@ -122,7 +130,7 @@ async def _file_index(backup: StorageBackup) -> list[dict]:
 
 
 def _workspaces() -> Table:
-    return Workspace.__table__
+    return cast(Table, Workspace.__table__)
 
 
 # ─── Create ───────────────────────────────────────────────────────────────────
@@ -198,10 +206,11 @@ async def run_backup(backup_id: uuid.UUID) -> None:
         backup.status = BackupStatus.in_progress.value
         await db.commit()
         try:
+            tenant_id = _tenant_of(backup)
             await ensure_private_bucket(BACKUPS_BUCKET)
-            async with tenant_route(backup.tenant_id, db) as route:
+            async with tenant_route(tenant_id, db) as route:
                 engine = (route and route.engine) or shared_engine
-            previous = await _latest(db, backup.tenant_id)
+            previous = await _latest(db, tenant_id)
             known = {}
             if previous:
                 known = {
@@ -210,8 +219,8 @@ async def run_backup(backup_id: uuid.UUID) -> None:
                 }
             await db.commit()  # do not keep a transaction open while copying files
 
-            rows, files, counts = await _collect_rows(engine, backup.tenant_id)
-            index, details = await _store_files(backup.tenant_id, files, known)
+            rows, files, counts = await _collect_rows(engine, tenant_id)
+            index, details = await _store_files(tenant_id, files, known)
             packed_index = gzip.compress(json.dumps(index).encode())
             await upload_file(
                 BACKUPS_BUCKET, packed_index, _index_path(backup), "application/gzip",
@@ -328,12 +337,12 @@ async def check_restore(db: AsyncSession, backup: StorageBackup) -> None:
     await fail_stale_backups(db)
     if backup.status != BackupStatus.completed or not backup.file_path:
         raise BackupError("Only a completed backup can be restored.")
-    tenant = await db.get(Tenant, backup.tenant_id)
+    tenant = await db.get(Tenant, _tenant_of(backup))
     if not tenant or tenant.is_deleted:
         raise BackupError("This organization does not exist any more.")
     if tenant.provisioning_status == "migrating":
         raise BackupError("The organization's data is being moved right now.")
-    if await _is_busy(db, backup.tenant_id):
+    if await _is_busy(db, tenant.id):
         raise BackupError("Another backup of this organization is running.")
 
 
@@ -346,11 +355,15 @@ async def run_restore(backup_id: uuid.UUID, actor_id: uuid.UUID) -> dict:
         backup = await db.get(StorageBackup, backup_id)
         if not backup:
             raise BackupError("This backup does not exist any more.")
-        tenant_id, rows_path = backup.tenant_id, backup.file_path
+        tenant_id = backup.tenant_id  # for the audit log, also when the checks fail
         error = None
         summary: dict = {}
         try:
             await check_restore(db, backup)
+            tenant_id = _tenant_of(backup)
+            rows_path = backup.file_path
+            if not rows_path:
+                raise BackupError("Only a completed backup can be restored.")
             # So the restore itself can be undone
             await create_backup(tenant_id, name=f"Before restoring: {backup.name}")
             backup.status = BackupStatus.restoring.value
@@ -420,7 +433,7 @@ async def _restore_files(backup: StorageBackup) -> int:
             if not is_missing_file_error(exc):
                 raise
         content = await download_file_bytes(
-            BACKUPS_BUCKET, _object_path(backup.tenant_id, entry["sha256"]),
+            BACKUPS_BUCKET, _object_path(_tenant_of(backup), entry["sha256"]),
         )
         await upload_file(entry["bucket"], content, entry["path"])
         restored += 1
@@ -509,6 +522,8 @@ async def _restore_table(
 # ─── Download ─────────────────────────────────────────────────────────────────
 async def write_zip(backup: StorageBackup, target) -> None:
     """The whole backup as a normal ZIP file: rows as JSON, and the files."""
+    if not backup.file_path:
+        raise BackupError("Only a completed backup can be downloaded.")
     tables: dict[str, list[dict]] = {}
     lines = _read_lines(await download_file_bytes(BACKUPS_BUCKET, backup.file_path))
     next(lines)
@@ -529,7 +544,7 @@ async def write_zip(backup: StorageBackup, target) -> None:
             archive.writestr(
                 "/".join(["files", entry["bucket"], *parts]),
                 await download_file_bytes(
-                    BACKUPS_BUCKET, _object_path(backup.tenant_id, entry["sha256"]),
+                    BACKUPS_BUCKET, _object_path(_tenant_of(backup), entry["sha256"]),
                 ),
             )
 
@@ -578,8 +593,10 @@ async def delete_backup(db: AsyncSession, backup: StorageBackup) -> None:
     )
     await db.commit()
     if has_files:
-        for sha256 in unused:
-            await delete_file(BACKUPS_BUCKET, _object_path(tenant_id, sha256))
+        # Without its organization the shared files' paths are unknown; they stay
+        if tenant_id is not None:
+            for sha256 in unused:
+                await delete_file(BACKUPS_BUCKET, _object_path(tenant_id, sha256))
         await delete_file(BACKUPS_BUCKET, rows_path)
         await delete_file(BACKUPS_BUCKET, index_path)
 

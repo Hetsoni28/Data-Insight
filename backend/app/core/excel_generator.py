@@ -5,6 +5,15 @@ from openpyxl import Workbook
 from openpyxl.chart import AreaChart, BarChart, LineChart, PieChart, Reference
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils.dataframe import dataframe_to_rows
+from openpyxl.worksheet.worksheet import Worksheet
+
+
+def _first_sheet(wb: Workbook) -> Worksheet:
+    """The sheet a new workbook starts with."""
+    ws = wb.active
+    if not isinstance(ws, Worksheet):
+        raise RuntimeError("A new workbook should start with one sheet.")
+    return ws
 
 
 def generate_excel_from_blueprint(blueprint: dict, title: str) -> io.BytesIO:
@@ -16,7 +25,7 @@ def generate_excel_from_blueprint(blueprint: dict, title: str) -> io.BytesIO:
 
     # Check if this is a BI Dashboard (contains "charts")
     if "charts" in blueprint and isinstance(blueprint["charts"], list):
-        ws = wb.active
+        ws = _first_sheet(wb)
         ws.title = "Dashboard Summary"
 
         # Add Dashboard Title and Summary
@@ -111,7 +120,7 @@ def generate_excel_from_blueprint(blueprint: dict, title: str) -> io.BytesIO:
                 xl_chart = BarChart()  # Fallback
 
             xl_chart.title = chart.get("title", "")
-            if chart_type != "pie":
+            if not isinstance(xl_chart, PieChart):
                 xl_chart.y_axis.title = chart.get("yAxisKey", "Value")
                 xl_chart.x_axis.title = chart.get("xAxisKey", "Category")
 
@@ -125,7 +134,7 @@ def generate_excel_from_blueprint(blueprint: dict, title: str) -> io.BytesIO:
         blueprint["predictedTrendline"], list,
     ):
         # ── ML Trend Forecast Report ──
-        ws = wb.active
+        ws = _first_sheet(wb)
         ws.title = "Forecast Summary"
 
         # Title
@@ -212,7 +221,7 @@ def generate_excel_from_blueprint(blueprint: dict, title: str) -> io.BytesIO:
 
     elif "missingValues" in blueprint or "aiInsights" in blueprint:
         # This is an Executive Summary / AI Analysis
-        ws = wb.active
+        ws = _first_sheet(wb)
         ws.title = "Executive Summary"
 
         ws.merge_cells("A1:B1")
@@ -258,7 +267,7 @@ def generate_excel_from_blueprint(blueprint: dict, title: str) -> io.BytesIO:
 
     else:
         # Generic fallback
-        ws = wb.active
+        ws = _first_sheet(wb)
         ws.title = "Report Data"
         df_data = []
         for key, value in blueprint.items():

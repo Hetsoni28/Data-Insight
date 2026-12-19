@@ -16,6 +16,7 @@ from app.core.exceptions import (
     ForbiddenException,
     ValidationException,
 )
+from app.core.tenant_context import tenant_id_or_403
 from app.db.router import TenantDatabaseRouter
 from app.models.tenant import PlanType
 from app.models.user import User
@@ -57,7 +58,7 @@ async def get_my_tenant(
     db: AsyncSession = Depends(get_db),
 ):
     svc = TenantService(db)
-    return await svc.get_tenant(current_user.tenant_id)
+    return await svc.get_tenant(tenant_id_or_403(current_user.tenant_id))
 
 
 @router.patch("/me", response_model=TenantResponse, summary="Update my organization")
@@ -67,7 +68,7 @@ async def update_my_tenant(
     db: AsyncSession = Depends(get_db),
 ):
     svc = TenantService(db)
-    tenant = await svc.get_tenant(current_user.tenant_id)
+    tenant = await svc.get_tenant(tenant_id_or_403(current_user.tenant_id))
     return await svc.update_tenant(
         tenant, body.model_dump(exclude_none=True), actor=current_user,
     )
@@ -86,7 +87,7 @@ async def get_tenant_usage(
 ):
     """Returns storage (MB/GB), monthly AI token consumption, and seat allocation analytics."""
     quota_svc = QuotaService(db, redis)
-    return await quota_svc.get_usage_summary(current_user.tenant_id)
+    return await quota_svc.get_usage_summary(tenant_id_or_403(current_user.tenant_id))
 
 
 # ─── Database Isolation & Routing Endpoints ───────────────────────────────────
@@ -128,7 +129,7 @@ async def configure_tenant_database(
     The organization keeps using the shared database until its data is migrated.
     """
     svc = TenantService(db)
-    tenant = await svc.get_tenant(current_user.tenant_id)
+    tenant = await svc.get_tenant(tenant_id_or_403(current_user.tenant_id))
 
     if body.db_connection_type == "dedicated":
         if not body.dedicated_db_url:

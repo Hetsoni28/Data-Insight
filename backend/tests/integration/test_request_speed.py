@@ -14,6 +14,7 @@ from app.models.user import User
 from app.models.user_session import UserSession
 from redis.asyncio import Connection, Redis
 from redis.exceptions import ConnectionError
+from tests.helpers import present
 from sqlalchemy import event
 
 pytestmark = pytest.mark.asyncio
@@ -65,7 +66,7 @@ async def test_login_check_uses_one_query(client, test_db, device):
 
 async def test_login_check_still_refuses(test_db, device):
     user, session, token = device
-    assert (await deps.authenticate_token(test_db, token))[1].id == session.id
+    assert present((await deps.authenticate_token(test_db, token))[1]).id == session.id
 
     # A session that does not exist, and an invalid id
     for sid in (str(uuid.uuid4()), "not-an-id"):

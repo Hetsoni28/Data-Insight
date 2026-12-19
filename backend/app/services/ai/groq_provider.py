@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from groq import AsyncGroq
+from groq.types.chat import ChatCompletionMessageParam
 
 from app.core.config import settings
 from app.core.exceptions import AIServiceException
@@ -75,24 +76,22 @@ class GroqProvider(BaseLLMProvider):
         client = self._get_client()
         target_model = model or settings.GROQ_DEFAULT_MODEL or self.default_model
 
-        messages: list[dict[str, str]] = []
+        messages: list[ChatCompletionMessageParam] = []
         if system_instruction:
             messages.append({"role": "system", "content": system_instruction})
         messages.append({"role": "user", "content": prompt})
 
-        response_format = {"type": "json_object"} if json_mode else None
+        kwargs: dict[str, Any] = {
+            "model": target_model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        if json_mode:
+            kwargs["response_format"] = {"type": "json_object"}
 
         start_time = time.perf_counter()
         try:
-            kwargs: dict[str, Any] = {
-                "model": target_model,
-                "messages": messages,
-                "temperature": temperature,
-                "max_tokens": max_tokens,
-            }
-            if response_format:
-                kwargs["response_format"] = response_format
-
             resp = await client.chat.completions.create(**kwargs)
             latency_ms = (time.perf_counter() - start_time) * 1000.0
 
@@ -170,7 +169,7 @@ class GroqProvider(BaseLLMProvider):
         client = self._get_client()
         target_model = model or settings.GROQ_DEFAULT_MODEL or self.default_model
 
-        messages: list[dict[str, str]] = []
+        messages: list[ChatCompletionMessageParam] = []
         if system_instruction:
             messages.append({"role": "system", "content": system_instruction})
         messages.append({"role": "user", "content": prompt})

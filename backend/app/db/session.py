@@ -4,6 +4,7 @@ import time
 import uuid
 from contextvars import ContextVar
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import event
 from sqlalchemy.exc import DisconnectionError
@@ -26,7 +27,7 @@ from app.db.content import is_content, tables_in
 # "Future attached to a different loop" errors when connections are reused.
 is_celery = "celery" in sys.argv[0]
 
-engine_kwargs = {"echo": settings.DB_ECHO}
+engine_kwargs: dict[str, Any] = {"echo": settings.DB_ECHO}
 
 _is_sqlite = "sqlite" in str(settings.DATABASE_URL).lower()
 

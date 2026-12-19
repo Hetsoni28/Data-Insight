@@ -5,6 +5,7 @@ from typing import Any, AsyncIterator
 import polars as pl
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.tenant_context import tenant_id_or_403
 from app.models.user import User
 from app.services.ai_service import AIService
 from app.services.dataset import DatasetService
@@ -31,13 +32,13 @@ class ExcelAIService:
         """One AI call for an Excel feature; checks and counts the organization's AI quota."""
         from app.services.quota_service import QuotaService
 
-        await QuotaService(self.session).check_ai_quota(user.tenant_id, estimated_tokens=max_tokens)
+        await QuotaService(self.session).check_ai_quota(tenant_id_or_403(user.tenant_id), estimated_tokens=max_tokens)
         response = await self.ai_service.router.generate(
             prompt=prompt, task_type="quick_insight", temperature=0.0 if not json_mode else 0.2,
             max_tokens=max_tokens, json_mode=json_mode,
         )
         await self.ai_service._track_tokens(
-            tenant_id=user.tenant_id,
+            tenant_id=tenant_id_or_403(user.tenant_id),
             user_id=user.id,
             provider=response.provider,
             model=response.model,

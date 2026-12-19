@@ -441,7 +441,7 @@ Generate the executive workbook blueprint in valid JSON."""
     async def write_executive_summary(
         self,
         blueprint: dict[str, Any],
-        data_insights: dict[str, Any],
+        data_insights: dict[str, Any] | str,
         tenant_id: uuid.UUID,
         user_id: uuid.UUID,
         report_id: uuid.UUID,
@@ -492,7 +492,7 @@ SECTION 3 — RECOMMENDATIONS"""
     async def write_ai_insights(
         self,
         blueprint: dict[str, Any],
-        data_insights: dict[str, Any],
+        data_insights: dict[str, Any] | str,
         tenant_id: uuid.UUID,
         user_id: uuid.UUID,
         report_id: uuid.UUID,
@@ -537,7 +537,7 @@ Write structured analytical insights with WHAT, WHY, and SO WHAT breakdown."""
     async def write_recommendations(
         self,
         blueprint: dict[str, Any],
-        data_insights: dict[str, Any],
+        data_insights: dict[str, Any] | str,
         tenant_id: uuid.UUID,
         user_id: uuid.UUID,
         report_id: uuid.UUID,
@@ -601,9 +601,7 @@ Provide prioritized recommendations with PRIORITY, IMPACT, WHAT TO DO, WHY IT MA
 
         ext_from_url = Path(file_url).suffix.lower().lstrip(".")
         ext_from_name = Path(original_filename).suffix.lower().lstrip(".")
-        ext_from_db = str(
-            raw_type.value if hasattr(raw_type, "value") else raw_type
-        ).lower().replace("datasetfiletype.", "")
+        ext_from_db = str(raw_type).lower().replace("datasetfiletype.", "")
 
         file_type_str = ext_from_url or ext_from_name or ext_from_db
 

@@ -5,9 +5,12 @@ import { Button, Text, makeStyles, MessageBar, MessageBarBody, MessageBarTitle }
 // The client's IT dept must provide: clientId and tenantId
 // Until those are provided, App.tsx still uses LoginPanel (email+password)
 
+// webpack does not define `process`, so read the IDs only if a build injects them
+const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
+
 const MSAL_CONFIG = {
-  clientId: process.env.REACT_APP_AZURE_CLIENT_ID || '', // Set by client IT dept
-  tenantId: process.env.REACT_APP_AZURE_TENANT_ID || 'common',
+  clientId: env.REACT_APP_AZURE_CLIENT_ID || '', // Set by client IT dept
+  tenantId: env.REACT_APP_AZURE_TENANT_ID || 'common',
 };
 
 // TODO: Run `npm install @azure/msal-browser` when enabling this

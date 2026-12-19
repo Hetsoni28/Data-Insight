@@ -44,11 +44,11 @@ router = APIRouter(prefix="/datasets", tags=["Datasets"])
     dependencies=[Depends(RequirePermission("DATASET_UPLOAD"))],
 )
 async def upload_dataset(
+    background_tasks: BackgroundTasks,
     workspace_id: uuid.UUID = Form(...),
     file: UploadFile = File(...),
     name: str | None = Form(None),
     description: str | None = Form(None),
-    background_tasks: BackgroundTasks = None,
     current_user: User = Depends(get_current_active_tenant_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -112,13 +112,13 @@ async def upload_chunk(
     dependencies=[Depends(RequirePermission("DATASET_UPLOAD"))],
 )
 async def upload_finalize(
+    background_tasks: BackgroundTasks,
     upload_id: str = Form(...),
     total_chunks: int = Form(...),
     filename: str = Form(...),
     workspace_id: uuid.UUID = Form(...),
     name: str | None = Form(None),
     description: str | None = Form(None),
-    background_tasks: BackgroundTasks = None,
     current_user: User = Depends(get_current_active_tenant_user),
     db: AsyncSession = Depends(get_db),
 ):

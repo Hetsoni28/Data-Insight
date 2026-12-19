@@ -375,7 +375,7 @@ async def get_revenue_analytics(
     now = datetime.now(timezone.utc)
 
     start_date = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    for _ in range(11):
+    for _month in range(11):
         start_date = (start_date - timedelta(days=1)).replace(day=1)
 
     revenue_stmt = (
@@ -456,7 +456,7 @@ async def get_user_analytics(
     now = datetime.now(timezone.utc)
 
     start_date = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    for _ in range(11):
+    for _month in range(11):
         start_date = (start_date - timedelta(days=1)).replace(day=1)
 
     new_users_stmt = (
@@ -544,7 +544,7 @@ async def get_predictive_forecast(
     now = datetime.now(timezone.utc)
 
     start_date = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    for _ in range(5):
+    for _month in range(5):
         start_date = (start_date - timedelta(days=1)).replace(day=1)
 
     actuals_stmt = (

@@ -37,7 +37,8 @@ Output pure JSON only, as an object with an "operations" list:
 ]}
 """
 
-    def __init__(self, router: LLMRouter):
+    def __init__(self, router: LLMRouter | None = None):
+        # Only suggest_cleaning asks the AI; applying operations needs no router
         self.router = router
         self.last_response = None  # the AI call behind the last suggestions, for usage tracking
 
@@ -58,6 +59,8 @@ Sample Data:
 
 Suggest 3 to 5 cleaning operations."""
 
+        if self.router is None:
+            raise RuntimeError("CleaningAgent needs an LLMRouter to suggest cleaning.")
         response = await self.router.generate(
             prompt=prompt,
             task_type="cleaning",

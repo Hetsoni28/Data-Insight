@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_org_admin, get_db
 from app.core.config import settings
+from app.core.exceptions import found
 from app.models.ai_token_usage import AITokenUsage
 from app.models.billing_activity import BillingActivity
 from app.models.dataset import Dataset
@@ -386,7 +387,7 @@ async def get_usage(
     usage_map = await entitlements.get_usage(tenant, db)
     limits = entitlements.get_plan_limits(tenant.plan)
 
-    def _format_meter(used: int, limit: int | None):
+    def _format_meter(used: float, limit: float | None):
         pct = (used / limit * 100) if limit and limit > 0 else 0
         if pct >= 100:
             state = "limit"
@@ -511,7 +512,7 @@ async def get_invoices(
         select(func.count(Invoice.id)).where(
             Invoice.tenant_id == current_user.tenant_id,
         ),
-    )
+    ) or 0
 
     result = await db.execute(
         select(Invoice)
@@ -617,7 +618,7 @@ async def get_payments(
         select(func.count(BillingActivity.id)).where(
             BillingActivity.tenant_id == current_user.tenant_id,
         ),
-    )
+    ) or 0
 
     result = await db.execute(
         select(BillingActivity)
@@ -713,7 +714,9 @@ async def create_portal(
     current_user: User = Depends(get_current_org_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    tenant = await db.scalar(select(Tenant).where(Tenant.id == current_user.tenant_id))
+    tenant = found(
+        await db.scalar(select(Tenant).where(Tenant.id == current_user.tenant_id)), "Organization",
+    )
     try:
         url = await billing_service.get_customer_portal_url(tenant, current_user.email)
     except stripe.StripeError:
@@ -737,7 +740,9 @@ async def create_checkout(
     current_user: User = Depends(get_current_org_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    tenant = await db.scalar(select(Tenant).where(Tenant.id == current_user.tenant_id))
+    tenant = found(
+        await db.scalar(select(Tenant).where(Tenant.id == current_user.tenant_id)), "Organization",
+    )
     try:
         url = await billing_service.create_checkout_session(
             tenant, current_user.email, body.plan,

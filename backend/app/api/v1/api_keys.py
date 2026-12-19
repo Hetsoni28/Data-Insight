@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import RequireRole, get_current_user, get_db
-from app.core.exceptions import ForbiddenException, ResourceNotFoundException
+from app.core.exceptions import ForbiddenException, ResourceNotFoundException, found
 from app.models.api_key import ApiKey
 from app.models.audit_log import AuditLog
 from app.models.tenant import Tenant
@@ -85,7 +85,9 @@ async def create_api_key(
     if not current_user.tenant_id or current_user.is_owner:
         raise ForbiddenException("API keys are for members of an organization.")
 
-    tenant = await db.scalar(select(Tenant).where(Tenant.id == current_user.tenant_id))
+    tenant = found(
+        await db.scalar(select(Tenant).where(Tenant.id == current_user.tenant_id)), "Organization",
+    )
     if not can_use_feature(tenant, BillingFeature.API_ACCESS):
         raise HTTPException(
             status_code=403,
@@ -94,7 +96,7 @@ async def create_api_key(
     existing = await db.scalar(
         select(func.count(ApiKey.id)).where(ApiKey.user_id == current_user.id),
     )
-    if existing >= MAX_KEYS_PER_USER:
+    if (existing or 0) >= MAX_KEYS_PER_USER:
         raise HTTPException(
             status_code=409,
             detail=f"You already have {MAX_KEYS_PER_USER} API keys. Revoke one first.",
@@ -133,7 +135,7 @@ async def delete_api_key(
 ):
     """Members revoke their own keys, organization admins any key of the organization."""
     api_key = await db.scalar(select(ApiKey).where(ApiKey.id == key_id))
-    allowed = api_key and (
+    allowed = api_key is not None and (
         api_key.user_id == current_user.id
         or (
             current_user.role == "org_admin"
@@ -141,7 +143,7 @@ async def delete_api_key(
             and api_key.tenant_id == current_user.tenant_id
         )
     )
-    if not allowed:
+    if api_key is None or not allowed:
         raise ResourceNotFoundException("API Key not found.")
 
     db.add(_audit(request, current_user, "api_key.revoke", api_key))

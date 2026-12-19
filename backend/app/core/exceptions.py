@@ -1,6 +1,7 @@
 # app/core/exceptions.py
 import uuid
 from datetime import datetime, timezone
+from typing import TypeVar
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -29,6 +30,16 @@ class ResourceNotFoundException(DataInsightException):
             ),
             code="DI-BE-GLOBAL-404",
         )
+
+
+T = TypeVar("T")
+
+
+def found(obj: T | None, resource: str) -> T:
+    """The object a lookup returned, or a 404 when there was none."""
+    if obj is None:
+        raise ResourceNotFoundException(resource)
+    return obj
 
 
 class UnauthorizedException(DataInsightException):

@@ -31,6 +31,8 @@ async def _route_of(tenant_id: uuid.UUID) -> TenantRoute | None:
 @task_prerun.connect
 def use_tenant_database(task=None, **_):
     current_route.set(None)
+    if task is None:
+        return
     request = task.request
     raw = getattr(request, HEADER, None) or (request.headers or {}).get(HEADER)
     if not raw:

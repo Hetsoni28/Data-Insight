@@ -56,7 +56,7 @@ async def _process_ai_report(
             if not ext and dataset.original_filename:
                 ext = _Path(dataset.original_filename).suffix.lower().lstrip(".")
             if not ext:
-                ext = str(dataset.file_type.value if hasattr(dataset.file_type, "value") else dataset.file_type).lower()
+                ext = str(dataset.file_type).lower()
 
             try:
                 if ext in ["xlsx", "xls", "excel"]:
@@ -79,6 +79,8 @@ async def _process_ai_report(
             total_cols = len(df.columns)
 
             # 3. Choose the appropriate AI schema and prompt
+            prompt = ""
+            schema: dict = {}
             if report_category == "executive":
                 prompt = f"""
                 You are an elite Enterprise Business Analyst.

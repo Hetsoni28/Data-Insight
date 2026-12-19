@@ -6,6 +6,7 @@ that the legitimate version of the same action still does.
 import uuid
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from typing import Any, cast
 
 import polars as pl
 import pytest
@@ -409,7 +410,7 @@ async def test_old_owner_invitation_cannot_be_accepted(client, test_db, world):
 
 @pytest.mark.asyncio
 async def test_owner_role_cannot_be_requested_or_approved(client, test_db, world):
-    service = AuthService(test_db, None)
+    service = AuthService(test_db, cast(Any, None))
     with pytest.raises(DataInsightException):
         await service.request_access("a@x.com", PASSWORD, "A", "owner")
     pending = await service.request_access("b@x.com", PASSWORD, "B", "viewer")

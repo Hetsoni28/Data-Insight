@@ -369,8 +369,8 @@ class DataProfiler:
         if len(clean) == 0:
             return {"min_date": None, "max_date": None, "span_days": 0}
 
-        min_d = clean.min()
-        max_d = clean.max()
+        min_d: Any = clean.min()
+        max_d: Any = clean.max()
         span_days = 0
 
         min_str = min_d.isoformat() if hasattr(min_d, "isoformat") else str(min_d)
