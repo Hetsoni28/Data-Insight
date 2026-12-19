@@ -45,7 +45,7 @@ function SidebarBody({ user, workspaces = [], activeWs = null, loadingWs = false
             onClick={onToggle}
             aria-label="Collapse sidebar"
             title="Collapse sidebar"
-            className="ml-auto rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-white/25 outline-none"
+            className="ml-auto rounded-md p-1.5 text-emerald-100/50 transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-emerald-300/60 outline-none"
           >
             <PanelLeftClose className="h-4 w-4" />
           </button>
@@ -55,7 +55,7 @@ function SidebarBody({ user, workspaces = [], activeWs = null, loadingWs = false
             type="button"
             onClick={onClose}
             aria-label="Close menu"
-            className="ml-auto rounded-md p-1.5 text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-white/25 outline-none"
+            className="ml-auto rounded-md p-1.5 text-emerald-100/60 transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-emerald-300/60 outline-none"
           >
             <X className="h-5 w-5" />
           </button>
@@ -78,7 +78,7 @@ function SidebarBody({ user, workspaces = [], activeWs = null, loadingWs = false
             onClick={onToggle}
             aria-label="Expand sidebar"
             title="Expand sidebar"
-            className="rounded-md p-2 text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-white/25 outline-none"
+            className="rounded-md p-2 text-emerald-100/50 transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-emerald-300/60 outline-none"
           >
             <PanelLeftOpen className="h-4 w-4" />
           </button>
@@ -105,7 +105,7 @@ export default function Sidebar(props: DashboardSidebarProps) {
     <>
       <aside
         className={cn(
-          "hidden md:flex h-screen shrink-0 flex-col bg-[#0b0c0f] border-r border-white/[0.06] transition-[width] duration-200 ease-out",
+          "hidden md:flex h-screen shrink-0 flex-col bg-[#0b3d2b] border-r border-black/10 transition-[width] duration-200 ease-out",
           collapsed ? "w-[68px]" : "w-[248px]",
         )}
       >
@@ -113,7 +113,7 @@ export default function Sidebar(props: DashboardSidebarProps) {
       </aside>
 
       <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-        <SheetContent side="left" showCloseButton={false} className="w-[284px] max-w-[85vw] border-r-0 bg-[#0b0c0f] dark:bg-[#0b0c0f] p-0 text-white">
+        <SheetContent side="left" showCloseButton={false} className="w-[284px] max-w-[85vw] border-r-0 bg-[#0b3d2b] dark:bg-[#0b3d2b] p-0 text-white">
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <SidebarBody
             {...props}
