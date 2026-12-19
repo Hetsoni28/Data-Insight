@@ -1,11 +1,15 @@
 "use client"
-import { Plus, ChevronsUpDown, Check, X, Loader2 } from "lucide-react"
+import { Check, ChevronsUpDown, Loader2, Plus, X } from "lucide-react"
 import type { Workspace } from "@/types"
-import { useState, useRef, useEffect } from "react"
+import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import api from "@/lib/api"
 import { useWorkspaceStore } from "@/store/workspaceStore"
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { cn } from "@/lib/utils"
 
 interface WorkspacePickerProps {
   workspaces: Workspace[]
@@ -14,74 +18,56 @@ interface WorkspacePickerProps {
   isCollapsed?: boolean
 }
 
+const FALLBACK_COLOR = "#10B981"
+
+/** The workspace's own icon on a tint of its own color. */
+function WorkspaceTile({ ws, size = 28, onDark = false }: { ws: Workspace | null; size?: number; onDark?: boolean }) {
+  const color = ws?.color || FALLBACK_COLOR
+  return (
+    <span
+      aria-hidden
+      className="flex shrink-0 items-center justify-center rounded-md font-emoji leading-none"
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.round(size * 0.52),
+        backgroundColor: `${color}${onDark ? "33" : "1f"}`,
+        boxShadow: `inset 0 0 0 1px ${color}${onDark ? "55" : "33"}`,
+      }}
+    >
+      {ws?.icon || (ws?.name?.[0] ?? "W").toUpperCase()}
+    </span>
+  )
+}
+
 export function WorkspacePicker({ workspaces, activeWs, loadingWs, isCollapsed = false }: WorkspacePickerProps) {
-  const [isOpen, setIsOpen] = useState(false)
-  const [showCreateModal, setShowCreateModal] = useState(false)
+  const [showCreate, setShowCreate] = useState(false)
   const [newWsName, setNewWsName] = useState("")
   const [isCreating, setIsCreating] = useState(false)
-  const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0, width: 0 })
   const [mounted, setMounted] = useState(false)
-
   const { setWorkspaces, setActiveWs } = useWorkspaceStore()
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const dropdownRef = useRef<HTMLDivElement>(null)
 
-  // Only render portal on client side
   useEffect(() => { setMounted(true) }, [])
 
-  // Recompute dropdown position whenever it opens
+  // Escape closes the form
   useEffect(() => {
-    if (isOpen && triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect()
-      setDropdownPos({
-        top: rect.bottom + 8,
-        left: rect.left,
-        width: rect.width,
-      })
-    }
-  }, [isOpen])
-
-  // Close on outside click
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      const target = event.target as Node
-      if (
-        triggerRef.current && !triggerRef.current.contains(target) &&
-        dropdownRef.current && !dropdownRef.current.contains(target)
-      ) {
-        setIsOpen(false)
-      }
-    }
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside)
-      return () => document.removeEventListener("mousedown", handleClickOutside)
-    }
-  }, [isOpen])
-
-  // Close dropdown on scroll / resize
-  useEffect(() => {
-    if (!isOpen) return
-    const close = () => setIsOpen(false)
-    window.addEventListener("scroll", close, true)
-    window.addEventListener("resize", close)
-    return () => {
-      window.removeEventListener("scroll", close, true)
-      window.removeEventListener("resize", close)
-    }
-  }, [isOpen])
+    if (!showCreate) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowCreate(false) }
+    document.addEventListener("keydown", onKey)
+    return () => document.removeEventListener("keydown", onKey)
+  }, [showCreate])
 
   const handleCreateWorkspace = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newWsName.trim()) return
     setIsCreating(true)
     try {
-      const res = await api.post("/workspaces", { name: newWsName, icon: "📊" })
+      const res = await api.post("/workspaces", { name: newWsName.trim(), icon: "📊" })
       const newWs = res.data
       setWorkspaces([...workspaces, newWs])
       setActiveWs(newWs)
-      setShowCreateModal(false)
+      setShowCreate(false)
       setNewWsName("")
-      setIsOpen(false)
       window.location.reload()
     } catch {
       toast.error("The workspace could not be created.")
@@ -91,160 +77,166 @@ export function WorkspacePicker({ workspaces, activeWs, loadingWs, isCollapsed =
   }
 
   const handleSelectWorkspace = (ws: Workspace) => {
+    if (ws.id === activeWs?.id) return
     setActiveWs(ws)
-    setIsOpen(false)
     window.location.reload()
   }
 
   if (loadingWs) {
-    return <div className={`w-full h-12 rounded-xl bg-white/5 animate-pulse border border-white/10 ${isCollapsed ? 'h-10 w-10 mx-auto' : ''}`} />
+    return (
+      <div
+        aria-hidden
+        className={cn("animate-pulse rounded-lg bg-white/6", isCollapsed ? "mx-auto h-9 w-9" : "h-11 w-full")}
+      />
+    )
   }
 
-  const dropdown = isOpen && mounted ? createPortal(
+  const createForm = showCreate && mounted && createPortal(
     <div
-      ref={dropdownRef}
-      style={{
-        position: "fixed",
-        top: dropdownPos.top,
-        left: dropdownPos.left,
-        width: isCollapsed ? 224 : dropdownPos.width,
-        zIndex: 9999,
-      }}
-      className="bg-white dark:bg-[#0d1618] border border-slate-200 dark:border-white/10 rounded-xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150"
+      className="fixed inset-0 z-9999 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px] animate-in fade-in duration-150"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) setShowCreate(false) }}
     >
-      <div className="px-2 py-2">
-        <div className="px-2 pb-2 text-[10px] font-bold text-slate-500 dark:text-emerald-100/50 uppercase tracking-widest">
-          Switch Workspace
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="new-ws-title"
+        className="w-full max-w-sm overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl shadow-slate-950/20 animate-in fade-in zoom-in-[0.98] duration-150 dark:border-white/10 dark:bg-[#0f1b1e]"
+      >
+        <div className="flex items-center justify-between px-5 pt-5">
+          <h3 id="new-ws-title" className="text-[15px] font-semibold text-slate-900 dark:text-white">New workspace</h3>
+          <button
+            type="button"
+            onClick={() => setShowCreate(false)}
+            aria-label="Close"
+            className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/5 dark:hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
-        <div className="flex flex-col gap-1 max-h-[200px] overflow-y-auto">
-          {workspaces.map((ws) => (
+        <form onSubmit={handleCreateWorkspace} className="px-5 pb-5 pt-3">
+          <p className="text-[13px] text-slate-500 dark:text-slate-400">
+            A workspace keeps one team&apos;s datasets, dashboards and reports together.
+          </p>
+          <label htmlFor="wsName" className="mt-4 block text-[13px] font-medium text-slate-700 dark:text-slate-300">
+            Name
+          </label>
+          <input
+            id="wsName"
+            type="text"
+            value={newWsName}
+            onChange={(e) => setNewWsName(e.target.value)}
+            placeholder="e.g. Marketing"
+            maxLength={80}
+            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder-slate-400 outline-none transition-[border-color,box-shadow] focus:border-emerald-500 focus:ring-3 focus:ring-emerald-500/15 dark:border-white/10 dark:bg-black/20 dark:text-white dark:placeholder-white/30"
+            autoFocus
+          />
+          <div className="mt-5 flex justify-end gap-2">
             <button
-              key={ws.id}
-              onClick={() => handleSelectWorkspace(ws)}
-              className={`flex items-center justify-between w-full text-left px-2 py-2 text-sm rounded-lg transition-colors ${
-                activeWs?.id === ws.id
-                  ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-900 dark:text-emerald-100'
-                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white'
-              }`}
+              type="button"
+              onClick={() => setShowCreate(false)}
+              className="h-9 rounded-lg px-3.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white"
             >
-              <div className="flex items-center gap-2 truncate">
-                <span className="w-5 h-5 flex items-center justify-center bg-slate-100 dark:bg-white/5 rounded font-emoji text-xs">{ws.icon}</span>
-                <span className="truncate">{ws.name}</span>
-              </div>
-              {activeWs?.id === ws.id && <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />}
+              Cancel
             </button>
-          ))}
-        </div>
-
-        <div className="h-px bg-slate-200 dark:bg-white/10 my-2" />
-
-        <button
-          onClick={() => {
-            setIsOpen(false)
-            setShowCreateModal(true)
-          }}
-          className="flex items-center gap-2 w-full text-left px-2 py-2 text-sm rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          Create new workspace
-        </button>
+            <button
+              type="submit"
+              disabled={!newWsName.trim() || isCreating}
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-50 disabled:hover:bg-emerald-600"
+            >
+              {isCreating && <Loader2 className="h-4 w-4 animate-spin" />}
+              Create
+            </button>
+          </div>
+        </form>
       </div>
     </div>,
-    document.body
-  ) : null
+    document.body,
+  )
+
+  // No workspace yet: one clear way to make the first
+  if (workspaces.length === 0) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => setShowCreate(true)}
+          aria-label={isCollapsed ? "Create workspace" : undefined}
+          title={isCollapsed ? "Create workspace" : undefined}
+          className={cn(
+            "flex items-center gap-2 rounded-lg border border-dashed border-white/20 text-[13px] font-medium text-emerald-50/80 outline-none transition-colors hover:border-white/35 hover:bg-white/4 hover:text-white focus-visible:ring-2 focus-visible:ring-emerald-300/60",
+            isCollapsed ? "mx-auto h-9 w-9 justify-center" : "h-11 w-full px-3",
+          )}
+        >
+          <Plus className="h-4 w-4 shrink-0" /> {!isCollapsed && "Create workspace"}
+        </button>
+        {createForm}
+      </>
+    )
+  }
 
   return (
-    <div className="relative w-full">
-      {workspaces.length === 0 ? (
-        <button
-          onClick={() => setShowCreateModal(true)}
-          title={isCollapsed ? "Create workspace" : undefined}
-          className={`flex items-center justify-center gap-2 rounded-xl text-sm font-medium text-white bg-emerald-500/20 hover:bg-emerald-500/30 transition-all border border-emerald-400/30 shadow-sm ${
-            isCollapsed ? 'w-10 h-10 mx-auto' : 'w-full px-3 py-3'
-          }`}
-        >
-          <Plus className="h-4 w-4" /> {!isCollapsed && "Create workspace"}
-        </button>
-      ) : (
-        <button
-          ref={triggerRef}
-          onClick={() => setIsOpen(!isOpen)}
-          title={isCollapsed ? activeWs?.name : undefined}
-          className={`w-full flex items-center justify-between rounded-xl hover:bg-white/10 border border-white/5 hover:border-white/20 transition-all group shadow-sm bg-white/5 backdrop-blur-sm ${
-            isCollapsed ? 'p-1.5 justify-center' : 'px-3 py-3'
-          } ${isOpen ? 'border-white/20 bg-white/10' : ''}`}
-        >
-          <div className={`flex items-center gap-3 min-w-0 ${isCollapsed ? 'justify-center w-full' : ''}`}>
-            <span className="text-xl bg-[#082f22] text-white rounded-lg shadow-inner w-8 h-8 flex items-center justify-center border border-white/10 flex-shrink-0 font-emoji">
-              {activeWs?.icon ?? "📊"}
-            </span>
-            {!isCollapsed && (
-              <div className="flex flex-col items-start truncate">
-                <span className="text-[10px] font-bold text-emerald-100/60 uppercase tracking-[0.15em] mb-0.5">Workspace</span>
-                <span className="text-[14px] font-bold text-white tracking-wide truncate">{activeWs?.name}</span>
-              </div>
+    <>
+      <DropdownMenu className={isCollapsed ? "flex w-full justify-center" : "block w-full"}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={isCollapsed ? `Workspace: ${activeWs?.name ?? ""}. Switch workspace` : "Switch workspace"}
+            title={isCollapsed ? activeWs?.name : undefined}
+            className={cn(
+              "group flex items-center rounded-lg text-left outline-none transition-colors",
+              "hover:bg-white/6 focus-visible:ring-2 focus-visible:ring-emerald-300/60 aria-expanded:bg-white/8",
+              isCollapsed ? "mx-auto h-9 w-9 justify-center" : "h-11 w-full gap-2.5 px-2",
             )}
-          </div>
-          {!isCollapsed && (
-            <ChevronsUpDown className={`h-4 w-4 flex-shrink-0 transition-all ${isOpen ? 'text-emerald-300 rotate-180' : 'text-emerald-200/50 group-hover:text-emerald-100'}`} />
-          )}
-        </button>
-      )}
-
-      {/* Portal-based dropdown — renders at document.body, escapes all clipping contexts */}
-      {dropdown}
-
-      {/* Create Workspace Modal */}
-      {showCreateModal && mounted && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-[#0f1b1e] border border-slate-200 dark:border-white/10 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/5">
-              <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Create Workspace</h3>
-              <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateWorkspace} className="p-6">
-              <div className="space-y-4">
-                <div>
-                  <label htmlFor="wsName" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Workspace Name
-                  </label>
-                  <input
-                    id="wsName"
-                    type="text"
-                    value={newWsName}
-                    onChange={(e) => setNewWsName(e.target.value)}
-                    placeholder="e.g. Marketing Team"
-                    className="w-full bg-white dark:bg-black/20 border border-slate-200 dark:border-white/10 rounded-xl px-4 py-3 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all"
-                    autoFocus
-                  />
-                </div>
-              </div>
-
-              <div className="mt-8 flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 hover:bg-slate-100 dark:hover:text-white dark:hover:bg-white/5 rounded-xl transition-colors"
+          >
+            <WorkspaceTile ws={activeWs} size={isCollapsed ? 26 : 28} onDark />
+            {!isCollapsed && (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13.5px] font-semibold leading-tight text-white">
+                    {activeWs?.name ?? "Choose a workspace"}
+                  </span>
+                  <span className="block truncate text-[11.5px] leading-tight text-emerald-100/50">
+                    {workspaces.length === 1 ? "Workspace" : `${workspaces.length} workspaces`}
+                  </span>
+                </span>
+                <ChevronsUpDown className="h-4 w-4 shrink-0 text-emerald-100/40 transition-colors group-hover:text-emerald-50/80" />
+              </>
+            )}
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side={isCollapsed ? "right" : "bottom"} className="w-60 p-1">
+          <DropdownMenuLabel className="px-2 pb-1 pt-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            Workspaces
+          </DropdownMenuLabel>
+          <div className="max-h-60 overflow-y-auto">
+            {workspaces.map((ws) => {
+              const current = ws.id === activeWs?.id
+              return (
+                <DropdownMenuItem
+                  key={ws.id}
+                  onClick={() => handleSelectWorkspace(ws)}
+                  aria-current={current || undefined}
+                  className="gap-2.5 px-2 py-1.5"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={!newWsName.trim() || isCreating}
-                  className="px-6 py-2.5 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl transition-all disabled:opacity-50 disabled:hover:bg-emerald-600 flex items-center gap-2"
-                >
-                  {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                  Create Workspace
-                </button>
-              </div>
-            </form>
+                  <WorkspaceTile ws={ws} size={24} />
+                  <span className={cn("min-w-0 flex-1 truncate", current && "font-medium text-slate-900 dark:text-white")}>
+                    {ws.name}
+                  </span>
+                  {current && <Check className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />}
+                </DropdownMenuItem>
+              )
+            })}
           </div>
-        </div>,
-        document.body
-      )}
-    </div>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => setShowCreate(true)} className="gap-2.5 px-2 py-1.5 text-slate-600 dark:text-slate-300">
+            <span className="flex h-6 w-6 items-center justify-center rounded-md border border-dashed border-slate-300 dark:border-white/20">
+              <Plus className="h-3.5 w-3.5" />
+            </span>
+            New workspace
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {createForm}
+    </>
   )
 }

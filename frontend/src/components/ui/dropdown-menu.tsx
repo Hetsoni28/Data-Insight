@@ -28,7 +28,7 @@ const DropdownContext = React.createContext<DropdownContextValue>({
 // ---------------------------------------------------------------------------
 // Root • tracks trigger + content elements for outside-click detection
 // ---------------------------------------------------------------------------
-export function DropdownMenu({ children }: { children: React.ReactNode }) {
+export function DropdownMenu({ children, className }: { children: React.ReactNode; className?: string }) {
   const [open, setOpen] = React.useState(false)
   const [triggerEl, setTriggerEl] = React.useState<HTMLElement | null>(null)
   const [contentEl, setContentEl] = React.useState<HTMLElement | null>(null)
@@ -51,17 +51,21 @@ export function DropdownMenu({ children }: { children: React.ReactNode }) {
     }
   }, [open, triggerEl, contentEl])
 
-  // Close on Escape
+  // Close on Escape and give focus back to the button that opened the menu
   React.useEffect(() => {
     if (!open) return
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false) }
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      setOpen(false)
+      triggerEl?.focus()
+    }
     document.addEventListener("keydown", handler)
     return () => document.removeEventListener("keydown", handler)
-  }, [open])
+  }, [open, triggerEl])
 
   return (
     <DropdownContext.Provider value={{ open, setOpen, triggerEl, setTriggerEl, contentEl, setContentEl }}>
-      <div className="relative inline-block text-left">
+      <div className={cn("relative inline-block text-left", className)}>
         {children}
       </div>
     </DropdownContext.Provider>
@@ -78,7 +82,7 @@ export function DropdownMenuTrigger({
   children: React.ReactNode
   asChild?: boolean
 }) {
-  const { setOpen, setTriggerEl } = React.useContext(DropdownContext)
+  const { open, setOpen, setTriggerEl } = React.useContext(DropdownContext)
 
   const refCallback = React.useCallback(
     (el: HTMLElement | null) => setTriggerEl(el),
@@ -90,21 +94,36 @@ export function DropdownMenuTrigger({
     setOpen((prev) => !prev)
   }
 
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault()
+      setOpen(true)
+    }
+  }
+  const a11y = { "aria-haspopup": "menu" as const, "aria-expanded": open }
+
   if (asChild && React.isValidElement(children)) {
     return React.cloneElement(children as React.ReactElement<any>, {
+      ...a11y,
       ref: refCallback,
       onClick: (e: React.MouseEvent) => {
         ;(children as any).props?.onClick?.(e)
         handleClick(e)
+      },
+      onKeyDown: (e: React.KeyboardEvent) => {
+        ;(children as any).props?.onKeyDown?.(e)
+        handleKeyDown(e)
       },
     })
   }
 
   return (
     <button
+      {...a11y}
       ref={refCallback as React.RefCallback<HTMLButtonElement>}
       type="button"
       onClick={handleClick}
+      onKeyDown={handleKeyDown}
     >
       {children}
     </button>
@@ -117,14 +136,18 @@ export function DropdownMenuTrigger({
 export function DropdownMenuContent({
   className,
   align = "start",
+  side = "bottom",
   children,
   sideOffset = 6,
   ...props
 }: React.HTMLAttributes<HTMLDivElement> & {
   align?: "start" | "end" | "center"
+  /** Below the button (default), or beside it, e.g. from a folded sidebar */
+  side?: "bottom" | "right"
   sideOffset?: number
 }) {
-  const { open, triggerEl, setContentEl } = React.useContext(DropdownContext)
+  const { open, setOpen, triggerEl, setContentEl } = React.useContext(DropdownContext)
+  const boxRef = React.useRef<HTMLDivElement | null>(null)
   const [mounted, setMounted] = React.useState(false)
   const [rect, setRect] = React.useState<DOMRect | null>(null)
 
@@ -137,7 +160,26 @@ export function DropdownMenuContent({
     }
   }, [open, triggerEl])
 
+  // Focus the menu itself so the arrow keys work straight away
+  React.useEffect(() => {
+    if (open && rect) boxRef.current?.focus({ preventScroll: true })
+  }, [open, rect])
+
   if (!mounted || !open || !rect) return null
+
+  const items = () =>
+    Array.from(boxRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])') ?? [])
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const list = items()
+    if (!list.length) return
+    const at = list.indexOf(document.activeElement as HTMLElement)
+    const go = (i: number) => { e.preventDefault(); list[(i + list.length) % list.length].focus() }
+    if (e.key === "ArrowDown") go(at + 1)
+    else if (e.key === "ArrowUp") go(at < 0 ? list.length - 1 : at - 1)
+    else if (e.key === "Home") go(0)
+    else if (e.key === "End") go(list.length - 1)
+    else if (e.key === "Tab") setOpen(false)
+  }
 
   // position: fixed uses viewport coords • getBoundingClientRect is already viewport-relative,
   // so we must NOT add window.scrollY / window.scrollX here.
@@ -156,16 +198,28 @@ export function DropdownMenuContent({
   if (align === "end")    left = rect.right
   else if (align === "center") left = rect.left + rect.width / 2
 
-  const transformY = openUpward ? "-100%" : "0%"
-  const transformX =
+  let transformY = openUpward ? "-100%" : "0%"
+  let transformX =
     align === "end" ? "-100%" : align === "center" ? "-50%" : "0%"
+  let topPx = top
+  if (side === "right") {
+    // Beside the button, lined up with its top (or its bottom near the screen's end)
+    left = rect.right + sideOffset
+    transformX = "0%"
+    const fitsBelow = viewportHeight - rect.top >= Math.min(maxDropdownHeight, 240)
+    topPx = fitsBelow ? rect.top : rect.bottom
+    transformY = fitsBelow ? "0%" : "-100%"
+  }
 
   return createPortal(
     <div
-      ref={(el) => setContentEl(el)}
+      ref={(el) => { boxRef.current = el; setContentEl(el) }}
+      role="menu"
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
       style={{
         position: "fixed",
-        top,
+        top: topPx,
         left,
         transform: `translateX(${transformX}) translateY(${transformY})`,
         zIndex: 99999,
@@ -173,7 +227,7 @@ export function DropdownMenuContent({
         overflowY: "auto",
       }}
       className={cn(
-        "min-w-[10rem] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-1.5 shadow-xl shadow-slate-900/10",
+        "min-w-[10rem] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-1.5 shadow-xl shadow-slate-900/10 outline-none",
         className
       )}
       onClick={(e) => e.stopPropagation()}
@@ -195,15 +249,16 @@ export function DropdownMenuItem({
   disabled,
   ...props
 }: React.HTMLAttributes<HTMLDivElement> & { disabled?: boolean }) {
-  const { setOpen } = React.useContext(DropdownContext)
+  const { setOpen, triggerEl } = React.useContext(DropdownContext)
 
   return (
     <div
       role="menuitem"
       tabIndex={disabled ? -1 : 0}
+      aria-disabled={disabled || undefined}
       className={cn(
         "flex cursor-pointer select-none items-center rounded-lg px-3 py-2.5 text-sm outline-none transition-all",
-        "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800",
+        "text-slate-700 dark:text-slate-300 hover:bg-slate-100 focus-visible:bg-slate-100 dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800",
         disabled && "pointer-events-none opacity-40",
         className
       )}
@@ -219,6 +274,7 @@ export function DropdownMenuItem({
           if (!disabled) {
             onClick?.(e as any)
             setOpen(false)
+            triggerEl?.focus()
           }
         }
       }}

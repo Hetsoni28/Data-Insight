@@ -37,32 +37,34 @@ export function SidebarUserMenu({ user, handleLogout, isCollapsed = false }: Sid
   const router = useRouter()
 
   return (
-    <div className={cn("border-t border-white/10 p-2.5", isCollapsed && "flex justify-center")}>
-      <DropdownMenu>
+    <div className={cn("border-t border-white/8 p-3", isCollapsed && "px-2")}>
+      <DropdownMenu className={isCollapsed ? "flex w-full justify-center" : "block w-full"}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            aria-label="Account menu"
+            aria-label={isCollapsed ? `Account: ${name}` : "Account menu"}
+            title={isCollapsed ? name : undefined}
             className={cn(
-              "flex w-full items-center gap-2.5 rounded-md p-1.5 text-left outline-none transition-colors hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-emerald-300/60",
-              isCollapsed && "w-auto",
+              "group flex items-center gap-2.5 rounded-lg text-left outline-none transition-colors",
+              "hover:bg-white/6 focus-visible:ring-2 focus-visible:ring-emerald-300/60 aria-expanded:bg-white/8",
+              isCollapsed ? "h-10 w-10 justify-center" : "w-full p-1.5",
             )}
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/90 text-xs font-semibold text-white">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-400 text-[11.5px] font-semibold tracking-wide text-[#06281c] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.25)]">
               {initials}
             </span>
             {!isCollapsed && (
               <>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium text-white">{name}</span>
-                  <span className="block truncate text-[11.5px] text-emerald-100/55">{ROLE_LABEL[roleKey] ?? roleKey}</span>
+                  <span className="block truncate text-[13px] font-medium leading-tight text-white">{name}</span>
+                  <span className="block truncate text-[11.5px] leading-tight text-emerald-100/50">{ROLE_LABEL[roleKey] ?? roleKey}</span>
                 </span>
-                <ChevronsUpDown className="h-4 w-4 shrink-0 text-emerald-100/45" />
+                <ChevronsUpDown className="h-4 w-4 shrink-0 text-emerald-100/40 transition-colors group-hover:text-emerald-50/80" />
               </>
             )}
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-60">
+        <DropdownMenuContent align="start" side={isCollapsed ? "right" : "bottom"} className="w-60">
           <div className="px-3 py-2">
             <p className="truncate text-sm font-medium text-slate-900 dark:text-white">{name}</p>
             {user?.email && user.email !== name && (
