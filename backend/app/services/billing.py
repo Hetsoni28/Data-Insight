@@ -201,8 +201,11 @@ async def get_customer_portal_url(tenant: Tenant, user_email: str) -> str:
         )
         return f"{settings.FRONTEND_URL}/dashboard?billing=portal_stub"
 
-    # Look up or create the Stripe customer for this tenant
+    # Look up or create the Stripe customer for this tenant, and remember it on the
+    # organization (the caller commits) so every admin opens the same customer
     customer_id = await _get_or_create_customer(tenant, user_email)
+    if tenant.stripe_customer_id != customer_id:
+        tenant.stripe_customer_id = customer_id
 
     try:
         session = await asyncio.to_thread(

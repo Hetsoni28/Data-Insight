@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
+import stripe
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -713,7 +714,10 @@ async def create_portal(
     db: AsyncSession = Depends(get_db),
 ):
     tenant = await db.scalar(select(Tenant).where(Tenant.id == current_user.tenant_id))
-    url = await billing_service.get_customer_portal_url(tenant, current_user.email)
+    try:
+        url = await billing_service.get_customer_portal_url(tenant, current_user.email)
+    except stripe.StripeError:
+        raise HTTPException(status_code=502, detail="The payment provider could not open the billing portal. Please try again.")
 
     activity = BillingActivity(
         tenant_id=tenant.id,
@@ -752,6 +756,8 @@ async def create_checkout(
         return {"checkout_url": url}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except stripe.StripeError:
+        raise HTTPException(status_code=502, detail="The payment provider could not start checkout. Please try again.")
 
 
 @router.post("/cancel", summary="Cancel subscription")

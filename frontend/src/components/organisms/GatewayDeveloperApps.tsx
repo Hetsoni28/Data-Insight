@@ -1,5 +1,5 @@
 "use client"
-import { useState, useMemo } from "react"
+import { useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Blocks, Key, Settings2, Trash2, X, Copy, Check, Loader2, AlertTriangle, Eye, EyeOff, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -12,18 +12,30 @@ interface GatewayDeveloperAppsProps {
   apps: any[]
 }
 
-// ─── View Secret Modal ──────────────────────────────────────────────────────
-function ViewSecretModal({ app, onClose }: { app: any; onClose: () => void }) {
-  const [copied, setCopied] = useState(false)
+// ─── Credentials Modal ──────────────────────────────────────────────────────
+// The secret is stored hashed: it can only be shown right after it is issued.
+function ViewSecretModal({ app, secret: initialSecret, onClose }: { app: any; secret?: string; onClose: () => void }) {
+  const [secret, setSecret] = useState<string | undefined>(initialSecret)
   const [show, setShow] = useState(false)
-  // We don't expose the secret unless generating a new one
-  const secretDisplay = "cs_********************"
+  const [rotating, setRotating] = useState(false)
+  const clientId = app.client_id || app.id
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(secretDisplay)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-    toast.success("Client secret copied to clipboard")
+  const copy = (text: string, label: string) => {
+    navigator.clipboard?.writeText(text).then(() => toast.success(`${label} copied`)).catch(() => toast.error("Couldn't copy"))
+  }
+
+  const rotate = async () => {
+    setRotating(true)
+    try {
+      const res = await api.post(`/owner/api-gateway/oauth-clients/${app.id}/rotate-secret`)
+      setSecret(res.data.client_secret)
+      setShow(true)
+      toast.success("New secret issued. The old one no longer works.")
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Failed to issue a new secret")
+    } finally {
+      setRotating(false)
+    }
   }
 
   return (
@@ -39,20 +51,20 @@ function ViewSecretModal({ app, onClose }: { app: any; onClose: () => void }) {
             </div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">Client Credentials</h2>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"><X className="w-5 h-5" /></button>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors" aria-label="Close"><X className="w-5 h-5" /></button>
         </div>
 
         <div className="space-y-4">
-            <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-              <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">Application</p>
-              <p className="font-semibold text-slate-900 dark:text-white">{app.name}</p>
+          <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">Application</p>
+            <p className="font-semibold text-slate-900 dark:text-white">{app.name}</p>
           </div>
 
           <div>
             <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-2">Client ID</label>
             <div className="flex items-center gap-2 bg-slate-50 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 rounded-lg px-3 py-2.5 font-mono text-xs text-slate-700 dark:text-slate-300">
-              <span className="flex-1 break-all">{app.id}</span>
-              <button onClick={() => { navigator.clipboard.writeText(app.id); toast.success("Client ID copied") }}
+              <span className="flex-1 break-all">{clientId}</span>
+              <button onClick={() => copy(clientId, "Client ID")} aria-label="Copy client ID"
                 className="text-slate-500 hover:text-slate-900 dark:hover:text-white shrink-0 transition-colors">
                 <Copy className="w-3.5 h-3.5" />
               </button>
@@ -61,19 +73,30 @@ function ViewSecretModal({ app, onClose }: { app: any; onClose: () => void }) {
 
           <div>
             <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-2">Client Secret</label>
-            <div className="flex items-center gap-2 bg-slate-50 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 rounded-lg px-3 py-2.5 font-mono text-xs">
-              <span className="flex-1 text-emerald-600 dark:text-emerald-300 break-all">{secretDisplay}</span>
-              <button onClick={() => setShow(!show)} className="text-slate-500 hover:text-slate-900 dark:hover:text-white shrink-0 transition-colors">
-                {show ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              </button>
-              <button onClick={handleCopy} className="text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 shrink-0 transition-colors">
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              </button>
-            </div>
-            <p className="text-xs text-amber-500 dark:text-amber-400 flex items-center gap-1 mt-2">
-              <AlertTriangle className="w-3 h-3" />
-              Store this securely — never expose in client-side code
-            </p>
+            {secret ? (
+              <>
+                <div className="flex items-center gap-2 bg-slate-50 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 rounded-lg px-3 py-2.5 font-mono text-xs">
+                  <span className="flex-1 text-emerald-600 dark:text-emerald-300 break-all">{show ? secret : "•".repeat(24)}</span>
+                  <button onClick={() => setShow(!show)} aria-label={show ? "Hide secret" : "Show secret"} className="text-slate-500 hover:text-slate-900 dark:hover:text-white shrink-0 transition-colors">
+                    {show ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                  <button onClick={() => copy(secret, "Client secret")} aria-label="Copy secret" className="text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 shrink-0 transition-colors">
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <p className="text-xs text-amber-500 dark:text-amber-400 flex items-center gap-1 mt-2">
+                  <AlertTriangle className="w-3 h-3" />
+                  Copy it now: it won&apos;t be shown again. Never put it in client-side code.
+                </p>
+              </>
+            ) : (
+              <div className="rounded-lg border border-dashed border-slate-200 dark:border-white/10 p-3 text-xs text-slate-500 dark:text-slate-400">
+                The secret was shown once when it was issued and is stored encrypted. If it was lost, issue a new one.
+                <Button onClick={rotate} disabled={rotating} size="sm" variant="outline" className="mt-3 w-full">
+                  {rotating ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />Issuing...</> : <><Key className="w-3.5 h-3.5 mr-2" />Generate new secret</>}
+                </Button>
+              </div>
+            )}
           </div>
 
           <Button onClick={onClose} className="w-full bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 text-slate-700 dark:text-white border border-slate-200/60 dark:border-white/10 mt-2">Close</Button>
@@ -85,6 +108,7 @@ function ViewSecretModal({ app, onClose }: { app: any; onClose: () => void }) {
 
 // ─── Settings Modal ─────────────────────────────────────────────────────────
 function SettingsModal({ app, onClose }: { app: any; onClose: () => void }) {
+  const queryClient = useQueryClient()
   const [name, setName] = useState(app.name)
   const [active, setActive] = useState(app.is_active)
   const [saving, setSaving] = useState(false)
@@ -92,11 +116,12 @@ function SettingsModal({ app, onClose }: { app: any; onClose: () => void }) {
   const handleSave = async () => {
     setSaving(true)
     try {
-      await api.put(`/owner/api-gateway/oauth-clients/${app.id}`, { name, active })
-      toast.success(`Application "${name}" settings saved`)
+      await api.put(`/owner/api-gateway/oauth-clients/${app.id}`, { name: name.trim(), active })
+      queryClient.invalidateQueries({ queryKey: ['api-gateway', 'oauth-clients'] })
+      toast.success(`Application "${name.trim()}" settings saved`)
       onClose()
-    } catch {
-      toast.error("Failed to save application settings")
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Failed to save application settings")
     } finally {
       setSaving(false)
     }
@@ -148,7 +173,7 @@ function SettingsModal({ app, onClose }: { app: any; onClose: () => void }) {
 
           <div className="flex gap-3 pt-2">
             <Button variant="outline" onClick={onClose} className="flex-1 bg-slate-50 dark:bg-white/5 border-slate-200/60 dark:border-white/10 text-slate-700 dark:text-white hover:bg-slate-100 dark:hover:bg-white/10">Cancel</Button>
-            <Button onClick={handleSave} disabled={saving} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white">
+            <Button onClick={handleSave} disabled={saving || !name.trim()} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white">
               {saving ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : "Save Changes"}
             </Button>
           </div>
@@ -160,17 +185,19 @@ function SettingsModal({ app, onClose }: { app: any; onClose: () => void }) {
 
 // ─── Delete Confirm Modal ────────────────────────────────────────────────────
 function DeleteModal({ app, onClose, onConfirm }: { app: any; onClose: () => void; onConfirm: () => void }) {
+  const queryClient = useQueryClient()
   const [deleting, setDeleting] = useState(false)
 
   const handleDelete = async () => {
     setDeleting(true)
     try {
       await api.delete(`/owner/api-gateway/oauth-clients/${app.id}`)
+      queryClient.invalidateQueries({ queryKey: ['api-gateway', 'oauth-clients'] })
       toast.success(`Application "${app.name}" has been revoked`)
       onConfirm()
       onClose()
-    } catch {
-      toast.error("Failed to revoke application")
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Failed to revoke application")
     } finally {
       setDeleting(false)
     }
@@ -202,13 +229,12 @@ function DeleteModal({ app, onClose, onConfirm }: { app: any; onClose: () => voi
 }
 
 // ─── Register App Modal ─────────────────────────────────────────────────────
-function RegisterAppModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+function RegisterAppModal({ open, onClose, onRegistered }: { open: boolean; onClose: () => void; onRegistered: (app: any, secret: string) => void }) {
   const queryClient = useQueryClient()
   const [name, setName] = useState("")
   const [redirectUri, setRedirectUri] = useState("")
   const [scopes, setScopes] = useState<string[]>(["read:datasets"])
   const [registering, setRegistering] = useState(false)
-  const [done, setDone] = useState(false)
 
   const scopeOptions = ["read:all", "write:all", "read:datasets", "write:datasets", "read:reports", "write:reports"]
   const toggleScope = (s: string) => setScopes(prev => prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s])
@@ -216,15 +242,17 @@ function RegisterAppModal({ open, onClose }: { open: boolean; onClose: () => voi
   const handleRegister = async () => {
     if (!name.trim()) { toast.error("Application name is required"); return }
     if (!redirectUri.trim()) { toast.error("Redirect URI is required"); return }
+    if (scopes.length === 0) { toast.error("Choose at least one scope"); return }
     setRegistering(true)
     try {
-      await api.post("/owner/api-gateway/oauth-clients", { name, redirect_uri: redirectUri, scopes })
-      setDone(true)
+      const res = await api.post("/owner/api-gateway/oauth-clients", { name: name.trim(), redirect_uri: redirectUri.trim(), scopes })
       queryClient.invalidateQueries({ queryKey: ['api-gateway', 'oauth-clients'] })
-      toast.success(`Application "${name}" registered successfully`)
-      setTimeout(() => { setDone(false); setName(""); setRedirectUri(""); setScopes(["read:datasets"]); onClose() }, 1500)
-    } catch {
-      toast.error("Failed to register application")
+      toast.success(`Application "${name.trim()}" registered`)
+      setName(""); setRedirectUri(""); setScopes(["read:datasets"])
+      onClose()
+      onRegistered(res.data, res.data.client_secret) // show the secret once
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Failed to register application")
     } finally {
       setRegistering(false)
     }
@@ -275,10 +303,9 @@ function RegisterAppModal({ open, onClose }: { open: boolean; onClose: () => voi
 
               <div className="flex gap-3 pt-2">
                 <Button variant="outline" onClick={onClose} className="flex-1 bg-slate-50 dark:bg-white/5 border-slate-200/60 dark:border-white/10 text-slate-700 dark:text-white hover:bg-slate-100 dark:hover:bg-white/10">Cancel</Button>
-                <Button onClick={handleRegister} disabled={registering || done} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white">
-                  {done ? <><Check className="w-4 h-4 mr-2" />Registered!</>
-                    : registering ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Registering...</>
-                      : <><Plus className="w-4 h-4 mr-2" />Register App</>}
+                <Button onClick={handleRegister} disabled={registering} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white">
+                  {registering ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Registering...</>
+                    : <><Plus className="w-4 h-4 mr-2" />Register App</>}
                 </Button>
               </div>
             </div>
@@ -292,21 +319,13 @@ function RegisterAppModal({ open, onClose }: { open: boolean; onClose: () => voi
 // ─── Main Component ──────────────────────────────────────────────────────────
 export function GatewayDeveloperApps({ apps }: GatewayDeveloperAppsProps) {
   const [registerOpen, setRegisterOpen] = useState(false)
-  const [secretApp, setSecretApp] = useState<any>(null)
+  const [secretApp, setSecretApp] = useState<{ app: any; secret?: string } | null>(null)
   const [settingsApp, setSettingsApp] = useState<any>(null)
   const [deleteApp, setDeleteApp] = useState<any>(null)
-  const [localApps, setLocalApps] = useState<any[]>(apps || [])
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
-
-  // Sync with parent prop
-  if (apps && apps !== localApps && !secretApp && !settingsApp && !deleteApp) {
-    setLocalApps(apps)
-  }
-
-  const handleDelete = (id: string) => {
-    setLocalApps(prev => prev.filter(a => a.id !== id))
-  }
+  const localApps = apps || []
+  const registered = (app: any, secret: string) => setSecretApp({ app, secret })
 
   if (!localApps || localApps.length === 0) {
     return (
@@ -316,7 +335,10 @@ export function GatewayDeveloperApps({ apps }: GatewayDeveloperAppsProps) {
         transition={{ delay: 0.6 }}
         className="bg-white dark:bg-white/5 border border-slate-200/60 dark:border-white/10 rounded-3xl overflow-hidden shadow-sm mt-6"
       >
-        <RegisterAppModal open={registerOpen} onClose={() => setRegisterOpen(false)} />
+        <RegisterAppModal open={registerOpen} onClose={() => setRegisterOpen(false)} onRegistered={registered} />
+        <AnimatePresence>
+          {secretApp && <ViewSecretModal app={secretApp.app} secret={secretApp.secret} onClose={() => setSecretApp(null)} />}
+        </AnimatePresence>
         <div className="p-6 border-b border-slate-200/60 dark:border-white/10 flex justify-between items-center">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center">
@@ -344,11 +366,11 @@ export function GatewayDeveloperApps({ apps }: GatewayDeveloperAppsProps) {
   return (
     <>
       {/* Modals */}
-      <RegisterAppModal open={registerOpen} onClose={() => setRegisterOpen(false)} />
+      <RegisterAppModal open={registerOpen} onClose={() => setRegisterOpen(false)} onRegistered={registered} />
       <AnimatePresence>
-        {secretApp && <ViewSecretModal app={secretApp} onClose={() => setSecretApp(null)} />}
+        {secretApp && <ViewSecretModal app={secretApp.app} secret={secretApp.secret} onClose={() => setSecretApp(null)} />}
         {settingsApp && <SettingsModal app={settingsApp} onClose={() => setSettingsApp(null)} />}
-        {deleteApp && <DeleteModal app={deleteApp} onClose={() => setDeleteApp(null)} onConfirm={() => handleDelete(deleteApp.id)} />}
+        {deleteApp && <DeleteModal app={deleteApp} onClose={() => setDeleteApp(null)} onConfirm={() => setCurrentPage(1)} />}
       </AnimatePresence>
 
       <motion.div
@@ -431,7 +453,7 @@ export function GatewayDeveloperApps({ apps }: GatewayDeveloperAppsProps) {
                         variant="ghost"
                         size="icon"
                         title="View client credentials"
-                        onClick={() => setSecretApp(app)}
+                        onClick={() => setSecretApp({ app })}
                         className="h-8 w-8 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 cursor-pointer"
                       >
                         <Key className="w-4 h-4" />

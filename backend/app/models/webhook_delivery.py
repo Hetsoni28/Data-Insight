@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, backref, mapped_column, relationship
 
 from app.db.session import Base
 
@@ -37,5 +37,5 @@ class WebhookDeliveryLog(Base):
     )
 
     # Relationship
-    webhook = relationship("Webhook", backref="delivery_logs")
+    webhook = relationship("Webhook", backref=backref("delivery_logs", passive_deletes="all"))
     tenant = relationship("Tenant")

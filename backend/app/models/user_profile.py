@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import JSON, Date, DateTime, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, backref, mapped_column, relationship
 
 from app.db.session import Base
 
@@ -64,4 +64,4 @@ class UserProfile(Base):
     )
 
     # Relationships
-    user: Mapped["User"] = relationship("User", backref="profile", lazy="noload")  # type: ignore[name-defined]
+    user: Mapped["User"] = relationship("User", backref=backref("profile", passive_deletes="all"), lazy="noload")  # type: ignore[name-defined]

@@ -11,7 +11,7 @@ from loguru import logger
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_current_org_admin, get_db
 from app.models.user import User
 from app.repositories.tenant import TenantRepository
 from app.services import billing as billing_service
@@ -45,7 +45,7 @@ class PortalResponse(BaseModel):
 )
 async def create_checkout(
     body: CheckoutRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_org_admin),  # only admins change the plan
     db: AsyncSession = Depends(get_db),
 ) -> CheckoutResponse:
     """Create a Stripe checkout session for the requested plan."""
@@ -83,7 +83,7 @@ async def create_checkout(
     description="Returns a Stripe customer portal URL for the current user to manage their subscription.",
 )
 async def billing_portal(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_org_admin),  # only admins manage payment
     db: AsyncSession = Depends(get_db),
 ) -> PortalResponse:
     """Create a Stripe customer portal session for the current user."""
@@ -101,16 +101,7 @@ async def billing_portal(
         url = await billing_service.get_customer_portal_url(
             tenant=tenant, user_email=current_user.email,
         )
-
-        # If the service created a new Stripe customer, update the Tenant in our DB
-        if not tenant.stripe_customer_id:
-            from app.services.billing import _get_or_create_customer
-
-            customer_id = await _get_or_create_customer(tenant, current_user.email)
-            if tenant.stripe_customer_id != customer_id:
-                tenant.stripe_customer_id = customer_id
-                await tenant_repo.save(tenant)
-
+        await tenant_repo.save(tenant)  # keeps the Stripe customer id the service found or created
         return PortalResponse(portal_url=url)
     except stripe.StripeError as exc:
         logger.error(f"[API /billing/portal] Stripe error: {exc}")

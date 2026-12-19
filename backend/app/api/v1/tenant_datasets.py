@@ -1,4 +1,5 @@
 import io
+import logging
 import uuid
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
@@ -37,6 +38,7 @@ from app.services.dataset_query_service import (
 from app.services.ingestion.duckdb_engine import DuckDBEngine, quote_identifier
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 class UploadDatasetRequest(BaseModel):
@@ -391,7 +393,12 @@ async def get_dataset_insights(
 ):
     import json
 
+    from app.repositories.dataset import DatasetRepository
     from app.services.ai_service import AIService
+
+    # Only this organization's datasets; otherwise the AI would "analyse" nothing
+    if not await DatasetRepository(db).get_tenant_dataset(current_user.tenant_id, dataset_id):
+        raise HTTPException(status_code=404, detail="Dataset not found")
 
     try:
         ai = AIService(db)
@@ -422,11 +429,11 @@ async def get_dataset_insights(
             }
 
         return {"status": "success", "data": data}
-    except Exception as e:
-        import traceback
-
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+    except DataInsightException:
+        raise  # quota, AI unavailable, not found: their own status codes
+    except Exception:
+        logger.exception("Dataset insights failed")
+        raise HTTPException(status_code=500, detail="Could not generate insights for this dataset.")
 
 
 @router.get(
@@ -445,9 +452,11 @@ async def get_dataset_charts(
 
     ds_repo = DatasetRepository(db)
     dataset = await ds_repo.get_tenant_dataset(current_user.tenant_id, dataset_id)
+    if not dataset:
+        raise HTTPException(status_code=404, detail="Dataset not found")
 
     charts = []
-    if dataset and dataset.profile:
+    if dataset.profile:
         row_count = dataset.profile.get("row_count", 0)
         charts.append(
             {
@@ -507,11 +516,11 @@ async def get_dataset_preview(
                 "preview_count": len(data["preview_rows"]),
             },
         }
-    except Exception as e:
-        import traceback
-
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Failed to load preview: {e!s}")
+    except DataInsightException:
+        raise  # e.g. dataset not found -> 404
+    except Exception:
+        logger.exception("Dataset preview failed")
+        raise HTTPException(status_code=500, detail="Failed to load the dataset preview.")
 
 
 @router.get(

@@ -4,14 +4,16 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from loguru import logger
 from redis.asyncio import Redis
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import RequirePermission, get_current_workspace, get_db
 from app.db.redis import get_redis_pool
 from app.models.user import User
+from app.models.user_profile import UserProfile
 from app.models.workspace import Workspace
 from app.schemas.viewer_analytics import (
     ViewerAnalyticsAIChatRequest,
@@ -175,15 +177,38 @@ async def chat_ai(
     return {"response": await service.chat_ai(current_user, req.message, req.context)}
 
 
-# Saved Views (stored in user preferences)
+# Saved Views (stored in the user's profile preferences)
+SAVED_VIEWS_KEY = "saved_analytics_views"
+MAX_SAVED_VIEWS = 50
+
+
+async def _profile(db: AsyncSession, user: User, create: bool = False) -> UserProfile | None:
+    profile = (
+        await db.execute(select(UserProfile).where(UserProfile.user_id == user.id))
+    ).scalars().first()
+    if not profile and create:
+        profile = UserProfile(user_id=user.id, preferences={})
+        db.add(profile)
+    return profile
+
+
+def _views(profile: UserProfile | None) -> list[dict]:
+    prefs = (profile.preferences if profile else None) or {}
+    views = prefs.get(SAVED_VIEWS_KEY) or []
+    return [v for v in views if isinstance(v, dict) and v.get("id")]
+
+
+def _store_views(profile: UserProfile, views: list[dict]) -> None:
+    # A new dict, so the JSON column is seen as changed
+    profile.preferences = {**(profile.preferences or {}), SAVED_VIEWS_KEY: views}
+
+
 @router.get("/saved-views", response_model=ViewerAnalyticsSavedViewsResponse)
 async def get_saved_views(
     current_user: User = Depends(RequirePermission("DATASET_VIEW")),
     db: AsyncSession = Depends(get_db),
 ):
-    prefs = current_user.preferences or {}
-    views = prefs.get("saved_analytics_views", [])
-    return {"views": views}
+    return {"views": _views(await _profile(db, current_user))}
 
 
 @router.post("/saved-views", response_model=ViewerAnalyticsSavedView)
@@ -192,18 +217,20 @@ async def create_saved_view(
     current_user: User = Depends(RequirePermission("DATASET_VIEW")),
     db: AsyncSession = Depends(get_db),
 ):
-    prefs = current_user.preferences or {}
-    views = prefs.get("saved_analytics_views", [])
+    name = (view_in.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Give the view a name")
+    profile = await _profile(db, current_user, create=True)
+    views = _views(profile)
+    if len(views) >= MAX_SAVED_VIEWS:
+        raise HTTPException(status_code=400, detail=f"You can keep up to {MAX_SAVED_VIEWS} saved views")
     new_view = {
         "id": str(uuid.uuid4()),
-        "name": view_in.name,
+        "name": name[:120],
         "filters": view_in.filters,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
-    views.append(new_view)
-    prefs["saved_analytics_views"] = views
-    current_user.preferences = prefs
-    db.add(current_user)
+    _store_views(profile, [*views, new_view])
     await db.commit()
     return new_view
 
@@ -214,11 +241,11 @@ async def delete_saved_view(
     current_user: User = Depends(RequirePermission("DATASET_VIEW")),
     db: AsyncSession = Depends(get_db),
 ):
-    prefs = current_user.preferences or {}
-    views = prefs.get("saved_analytics_views", [])
-    filtered = [v for v in views if v["id"] != view_id]
-    prefs["saved_analytics_views"] = filtered
-    current_user.preferences = prefs
-    db.add(current_user)
+    profile = await _profile(db, current_user)
+    views = _views(profile)
+    remaining = [v for v in views if v["id"] != view_id]
+    if not profile or len(remaining) == len(views):
+        raise HTTPException(status_code=404, detail="Saved view not found")
+    _store_views(profile, remaining)
     await db.commit()
     return {"status": "success"}

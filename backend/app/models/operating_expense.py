@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import DateTime, Float, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, backref, mapped_column, relationship
 
 from app.db.session import Base
 
@@ -35,4 +35,4 @@ class OperatingExpense(Base):
     )
 
     # Relationship
-    tenant = relationship("Tenant", backref="operating_expenses")
+    tenant = relationship("Tenant", backref=backref("operating_expenses", passive_deletes="all"))

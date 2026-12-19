@@ -178,11 +178,6 @@ export interface PaymentPage {
   pages: number
 }
 
-export interface Entitlements {
-  features: Record<string, boolean>
-  limits: Record<string, number | null>
-}
-
 // ── Service ──────────────────────────────────────────────────────────────────
 
 export const billingService = {
@@ -246,11 +241,6 @@ export const billingService = {
     return res.data
   },
 
-  async getEntitlements(): Promise<Entitlements> {
-    const res = await api.get<Entitlements>("/org/billing/entitlements")
-    return res.data
-  },
-
   async openPortal(): Promise<{ portal_url: string }> {
     const res = await api.post<{ portal_url: string }>("/org/billing/portal")
     return res.data
@@ -258,11 +248,6 @@ export const billingService = {
 
   async startCheckout(plan: string): Promise<{ checkout_url: string }> {
     const res = await api.post<{ checkout_url: string }>("/org/billing/checkout", { plan })
-    return res.data
-  },
-
-  async validateCoupon(code: string): Promise<{ valid: boolean; discount_pct: number | null; description: string | null }> {
-    const res = await api.post("/org/billing/coupon/validate", { code })
     return res.data
   },
 
