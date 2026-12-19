@@ -215,7 +215,6 @@ The tests use SQLite and never touch the database in your `.env`. GitHub Actions
 │   ├── app/worker/      Celery jobs and schedules
 │   └── tests/           unit, API and integration tests
 ├── excel-addin/         Microsoft Excel add-in     → excel-addin/README.md
-├── docs/                product specification
 ├── docker-compose.yml
 └── start_everything.bat
 ```
@@ -235,7 +234,6 @@ Found a security problem? Please report it privately to the maintainers. Do not 
 
 - [`SETUP.md`](SETUP.md): Docker setup and common errors
 - [`frontend/README.md`](frontend/README.md), [`backend/README.md`](backend/README.md), [`excel-addin/README.md`](excel-addin/README.md): one guide for each part
-- [`docs/`](docs): the product specification
 - `http://localhost:8000/docs`: the live API reference
 
 ## License
