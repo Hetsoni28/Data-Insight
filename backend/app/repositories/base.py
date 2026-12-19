@@ -23,11 +23,6 @@ class BaseRepository(Generic[ModelType]):
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
-    async def list_all(self, limit: int = 100, offset: int = 0) -> list[ModelType]:
-        stmt = select(self.model).limit(limit).offset(offset)
-        result = await self.session.execute(stmt)
-        return list(result.scalars().all())
-
     async def count(self) -> int:
         stmt = select(func.count()).select_from(self.model)
         result = await self.session.execute(stmt)

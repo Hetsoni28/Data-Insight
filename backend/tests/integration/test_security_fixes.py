@@ -200,7 +200,7 @@ async def test_123456_does_not_reset_a_password(client, world):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("kind", ["email_verification", "password_reset", "login"])
+@pytest.mark.parametrize("kind", ["email_verification", "password_reset"])
 async def test_universal_code_is_gone_everywhere(monkeypatch, kind):
     monkeypatch.setattr(otp_service, "_generate_otp", lambda: "654321")
     create = getattr(otp_service, f"create_{kind}_otp")

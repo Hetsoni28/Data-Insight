@@ -33,10 +33,6 @@ class MFASetupResponse(BaseModel):
     recovery_codes: list[str]
 
 
-class MFAVerifyRequest(BaseModel):
-    code: str = Field(..., min_length=6, max_length=6)
-
-
 class MFADisableRequest(BaseModel):
     password: str
 

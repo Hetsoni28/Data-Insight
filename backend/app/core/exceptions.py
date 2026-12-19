@@ -120,11 +120,6 @@ class AIServiceException(DataInsightException):
         super().__init__(message=message, code="DI-AI-GLOBAL-001")
 
 
-class JobNotFoundException(DataInsightException):
-    def __init__(self, job_id: str):
-        super().__init__(message=f"Job '{job_id}' not found.", code="DI-BE-GLOBAL-404")
-
-
 # ═══════════════════════════════════════
 # EXCEPTION HANDLERS
 # Register these in main.py

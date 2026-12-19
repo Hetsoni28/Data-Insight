@@ -19,16 +19,6 @@ class UserCreate(UserBase):
     org_name: str | None = None
 
 
-class UserRead(UserBase):
-    id: uuid.UUID
-    is_active: bool
-    is_superuser: bool
-    created_at: datetime
-    updated_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
-
-
 # Alias used in endpoint responses — includes all RBAC fields
 class UserResponse(UserBase):
     id: uuid.UUID

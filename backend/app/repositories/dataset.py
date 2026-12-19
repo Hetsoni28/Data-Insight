@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.dataset import Dataset, DatasetStatus
@@ -45,14 +45,6 @@ class DatasetRepository(BaseRepository[Dataset]):
         )
         result = await self.session.execute(stmt)
         return result.scalars().first()
-
-    async def get_tenant_storage_used(self, tenant_id: uuid.UUID) -> int:
-        """Returns total file_size_bytes for all non-deleted datasets of this tenant."""
-        stmt = select(func.coalesce(func.sum(Dataset.file_size_bytes), 0)).where(
-            Dataset.tenant_id == tenant_id, Dataset.is_deleted == False,
-        )
-        result = await self.session.execute(stmt)
-        return int(result.scalar_one() or 0)
 
     async def update_status(
         self, dataset: Dataset, status: str, error_message: str | None = None,

@@ -29,11 +29,6 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def generate_secure_token(length: int = 48) -> str:
-    """Generate a high-entropy URL-safe token."""
-    return secrets.token_urlsafe(length)
-
-
 def create_access_token(
     subject: str | Any,
     role: str,

@@ -2,7 +2,7 @@
 
 import json
 import logging
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
 import polars as pl
 from app.services.ai.router import LLMRouter
 

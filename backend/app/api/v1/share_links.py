@@ -17,13 +17,13 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import RequirePermission, get_db
 from app.db.router import from_dedicated_databases, load_route
 from app.db.session import current_route
-from app.models.dataset import Dataset, DatasetStatus
+from app.models.dataset import Dataset
 from app.models.dataset_share_link import DatasetShareLink
 from app.models.user import User
 

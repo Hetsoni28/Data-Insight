@@ -24,7 +24,6 @@ from app.core.exceptions import (
     ResourceNotFoundException,
     ForbiddenException,
     ValidationException,
-    StorageQuotaExceededException,
 )
 
 ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".xls", ".json", ".parquet", ".tsv"}
@@ -250,26 +249,6 @@ class DatasetService:
             "columns": columns,
             "preview_rows": preview_rows,
         }
-
-    async def get_dataset_profile(self, dataset_id: uuid.UUID, actor: User) -> dict:
-        """Return cached profile or re-profile dataset on demand."""
-        from app.services.ingestion.profiler import DataProfiler
-
-        ds = await self.get_dataset(dataset_id, actor)
-        if ds.profile and ds.status == DatasetStatus.ready:
-            return ds.profile
-
-        df = await self.load_dataframe(ds)
-        profile = DataProfiler.profile_dataframe(df)
-        await self.dataset_repo.update_profile(
-            ds,
-            profile=profile,
-            row_count=profile["row_count"],
-            column_count=profile["column_count"],
-            quality_score=profile["quality_score"],
-        )
-        await self.session.commit()
-        return profile
 
     async def get_correlations(self, dataset_id: uuid.UUID, actor: User) -> dict:
         """Return numeric correlation matrix for dataset."""

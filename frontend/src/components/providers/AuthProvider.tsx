@@ -90,8 +90,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     )
   }
 
-  // 4. If token exists, fetch succeeded, and we are on a public route -> Show nothing while redirecting
-  if (token && isSuccess && isPublicRoute) {
+  // 4. Signed in on a public page we send them away from -> show nothing while redirecting
+  if (token && isSuccess && sendsSignedInAway) {
     return null
   }
 

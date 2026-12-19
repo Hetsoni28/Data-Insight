@@ -77,13 +77,6 @@ class PlatformIncidentCreate(PlatformIncidentBase):
     pass
 
 
-class PlatformIncidentUpdate(BaseModel):
-    title: str | None = Field(None, max_length=255)
-    description: str | None = None
-    status: str | None = Field(None, max_length=50)
-    severity: str | None = Field(None, max_length=50)
-
-
 class PlatformIncidentResponse(PlatformIncidentBase):
     id: UUID
     started_at: datetime

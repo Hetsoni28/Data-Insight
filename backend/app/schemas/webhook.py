@@ -14,13 +14,6 @@ class WebhookCreate(WebhookBase):
     pass
 
 
-class WebhookUpdate(BaseModel):
-    name: str | None = None
-    url: str | None = None
-    events: list[str] | None = None
-    is_active: bool | None = None
-
-
 class WebhookResponse(WebhookBase):
     id: uuid.UUID
     tenant_id: uuid.UUID

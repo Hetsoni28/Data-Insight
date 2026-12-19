@@ -8,16 +8,6 @@ from celery import shared_task
 from loguru import logger
 
 
-@shared_task(bind=True, name="dataset.profile", max_retries=3, default_retry_delay=30)
-def profile_dataset_task(self, dataset_id: str):
-    """Phase 3: Ingest dataset using Polars engine, run comprehensive
-    DuckDB & statistical profiling, and persist results.
-    """
-    import asyncio
-
-    asyncio.run(_profile_dataset(self, dataset_id))
-
-
 async def _profile_dataset(task, dataset_id: str):
     import httpx
 

@@ -59,20 +59,6 @@ class PolarsEngine:
         return "utf-8"
 
     @classmethod
-    def get_excel_sheet_names(cls, file_bytes: bytes) -> list[str]:
-        """Extract sheet names from an Excel file in-memory."""
-        try:
-            import openpyxl
-
-            wb = openpyxl.load_workbook(io.BytesIO(file_bytes), read_only=True)
-            sheet_names = wb.sheetnames
-            wb.close()
-            return sheet_names
-        except Exception as exc:
-            logger.warning(f"Could not extract Excel sheets with openpyxl: {exc}")
-            return ["Sheet1"]
-
-    @classmethod
     def read_csv_from_bytes(
         cls,
         file_bytes: bytes,
@@ -280,19 +266,6 @@ class PolarsEngine:
         ft = file_type or p.suffix.lstrip(".")
         return cls.load_from_bytes(
             p.read_bytes(), file_type=ft, sheet_name=sheet_name, n_rows=n_rows,
-        )
-
-    @classmethod
-    def read_file(
-        cls,
-        path_or_url: str | Path,
-        file_type: str | None = None,
-        sheet_name: str | None = None,
-        n_rows: int | None = None,
-    ) -> pl.DataFrame:
-        """Load dataframe from path or file URL."""
-        return cls.load_from_path(
-            path_or_url, file_type=file_type, sheet_name=sheet_name, n_rows=n_rows,
         )
 
     @staticmethod

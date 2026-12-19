@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.report import Report, ReportStatus
+from app.models.report import Report
 from app.repositories.base import BaseRepository
 
 
@@ -43,11 +43,6 @@ class ReportRepository(BaseRepository[Report]):
             Report.tenant_id == tenant_id,
             Report.is_deleted == False,
         )
-        result = await self.session.execute(stmt)
-        return result.scalars().first()
-
-    async def get_by_celery_task(self, task_id: str) -> Report | None:
-        stmt = select(Report).where(Report.celery_task_id == task_id)
         result = await self.session.execute(stmt)
         return result.scalars().first()
 

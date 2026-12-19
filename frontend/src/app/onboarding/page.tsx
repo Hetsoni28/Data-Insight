@@ -193,7 +193,10 @@ function OnboardingContent() {
   const home = dashboardPathFor(user.role)
   const railSkipped: StepId[] = flow.includes("team") ? [] : ["team"]
   const you = initials(user.full_name || user.email) || "Y"
-  const invitees = rows.filter(r => EMAIL_RE.test(r.email.trim())).map(r => r.email.trim().toLowerCase())
+  // While typing, show everyone entered; once done, only the people who were actually invited
+  const invitees = rows
+    .filter(r => EMAIL_RE.test(r.email.trim()) && (step !== "ready" || r.status === "sent"))
+    .map(r => r.email.trim().toLowerCase())
 
   return (
     <MotionConfig reducedMotion="user">

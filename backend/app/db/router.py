@@ -25,7 +25,6 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import NullPool
 
-from app.core.config import settings
 from app.db.session import (
     AsyncSessionLocal as SharedAsyncSessionLocal,
 )

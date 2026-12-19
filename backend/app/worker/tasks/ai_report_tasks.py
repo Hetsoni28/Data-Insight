@@ -7,7 +7,7 @@ from asgiref.sync import async_to_sync
 from app.core.ai import generate_structured_report
 from app.core.storage import DATASETS_BUCKET, download_file_bytes
 from app.db.session import AsyncSessionLocal
-from app.models.dataset import Dataset, DatasetFileType
+from app.models.dataset import Dataset
 from app.models.report import Report, ReportStatus
 from app.worker.celery_app import celery_app
 

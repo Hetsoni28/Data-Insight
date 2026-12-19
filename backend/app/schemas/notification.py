@@ -17,11 +17,6 @@ class NotificationBase(BaseModel):
     icon: str | None = None
 
 
-class NotificationCreate(NotificationBase):
-    tenant_id: uuid.UUID | None = None
-    user_id: uuid.UUID | None = None
-
-
 class NotificationUpdate(BaseModel):
     is_read: bool | None = None
     is_pinned: bool | None = None

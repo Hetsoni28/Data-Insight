@@ -236,24 +236,6 @@ async def verify_password_reset_otp(redis, email: str, otp: str) -> bool:
     return True
 
 
-async def create_login_otp(redis, email: str) -> str:
-    """Create + store a 6-digit login OTP for 2FA (TTL: 5 min)."""
-    otp = _generate_otp()
-    await _store_otp(
-        redis, _login_key(email), otp, int(timedelta(minutes=5).total_seconds()),
-    )
-    _log_otp_for_dev("Login 2FA", email, otp)
-    return otp
-
-
-async def verify_login_otp(redis, email: str, otp: str) -> bool:
-    """Verify login OTP — single use."""
-    if not await _check_otp(redis, _login_key(email), otp):
-        return False
-    logger.info(f"[OTP] Login 2FA OTP verified for {email}")
-    return True
-
-
 async def check_resend_rate_limit(redis, email: str, max_per_hour: int = 5) -> bool:
     """Returns True if resend is allowed, False if rate limit exceeded.
     Limit raised to 5/hour for better dev experience.

@@ -16,11 +16,6 @@ class TenantRepository(BaseRepository[Tenant]):
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
-    async def get_by_domain(self, domain: str) -> Tenant | None:
-        stmt = select(Tenant).where(Tenant.domain == domain, Tenant.is_deleted == False)
-        result = await self.session.execute(stmt)
-        return result.scalars().first()
-
     async def create(
         self,
         name: str,

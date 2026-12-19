@@ -31,9 +31,6 @@ class WebSocketManager:
                 del self.active_connections[tenant_id]
         logger.debug(f"WebSocket disconnected for tenant {tenant_id}.")
 
-    async def send_personal_message(self, message: str, websocket: WebSocket):
-        await websocket.send_text(message)
-
     async def broadcast_to_tenant(self, tenant_id: str, message: dict):
         """Broadcast directly to connected clients for a tenant (local in-memory)."""
         if tenant_id in self.active_connections:
