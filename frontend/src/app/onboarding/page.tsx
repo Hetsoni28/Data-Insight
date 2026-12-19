@@ -291,7 +291,9 @@ function OnboardingContent() {
           </main>
 
           <footer className="flex items-center justify-between text-[11px] text-slate-400">
-            <span>Need a hand? Write to us from Help once you&apos;re in.</span>
+            <a href="https://www.hntech.in/" target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-slate-600">
+              Designed &amp; developed by HN Tech
+            </a>
             <span className="hidden font-mono sm:inline">{flow.indexOf(step) + 1} / {flow.length}</span>
           </footer>
         </div>

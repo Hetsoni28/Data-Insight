@@ -65,6 +65,4 @@ src/
 
 <br>
 
-<div align="center">
-<a href="https://www.hntech.in/"><img src="../.github/assets/readme/hn-tech.svg" alt="Designed and developed by HN Tech" width="100%"></a>
-</div>
+<p align="center">Designed and developed by <a href="https://www.hntech.in/">HN Tech</a></p>
