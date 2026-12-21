@@ -30,18 +30,7 @@ export function HeroSection() {
     <section className="relative isolate overflow-hidden bg-white pb-20 pt-32 text-slate-950 sm:pt-36 lg:pb-28 lg:pt-40">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-3xl text-center">
-          <motion.div {...rise(0.05)}>
-            <Link
-              href="/#excel-studio"
-              className="group inline-flex items-center gap-2 rounded-full border border-emerald-200/80 bg-white/80 py-1 pl-1 pr-3 text-[12.5px] text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur transition-colors hover:border-emerald-300 hover:text-slate-900"
-            >
-              <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white">AI Excel</span>
-              A finished workbook from any dataset
-              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-            </Link>
-          </motion.div>
-
-          <h1 className="mt-7 text-[2.6rem] font-semibold leading-[1.04] tracking-[-0.035em] sm:text-6xl lg:text-[4.5rem]">
+          <h1 className="text-[2.6rem] font-semibold leading-[1.04] tracking-[-0.035em] sm:text-6xl lg:text-[4.5rem]">
             {LINES.map((line, li) => (
               <span key={li} className={cn("block", li === 1 && "text-emerald-600")}>
                 {line.map((word, wi) => {

@@ -155,7 +155,7 @@ const COLUMNS = [
   { name: "revenue", type: "Currency", missing: "0%", bars: [2, 3, 5, 8, 7, 5, 3] },
   { name: "sales_rep", type: "Text · 61 values", missing: "2.1%", bars: [5, 5, 4, 5, 4, 5, 4] },
 ]
-const FIXES = ["12 empty cells filled", "3 duplicate rows removed", "Dates put in one format"]
+const FIXES = ["12 empty cells filled", "3 duplicate rows removed", "1 empty row removed"]
 
 function ProfilePanel({ run }: { run: boolean }) {
   const score = useCountUp(98, run, 1300, 1400)
@@ -560,7 +560,7 @@ export function HeroProductDemo() {
               )
             })}
             <div className="mt-auto flex items-center gap-2 rounded-md border border-slate-200 bg-white px-2 py-1.5">
-              <span className="flex h-5 w-5 items-center justify-center rounded bg-emerald-50 text-[10px]">📊</span>
+              <span className="flex h-5 w-5 items-center justify-center rounded bg-emerald-50 text-[10px] font-semibold text-emerald-700">M</span>
               <span className="text-[11.5px] font-medium text-slate-700">Main</span>
             </div>
           </div>

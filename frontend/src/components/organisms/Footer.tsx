@@ -16,10 +16,9 @@ const COLUMNS = [
   {
     title: "Platform",
     links: [
-      { label: "Architecture", href: "/#architecture" },
-      { label: "Security & compliance", href: "/#security" },
-      { label: "White-label", href: "/#whitelabel" },
-      { label: "Comparison", href: "/#comparison" },
+      { label: "Where data lives", href: "/#architecture" },
+      { label: "Security", href: "/#security" },
+      { label: "Before and after", href: "/#comparison" },
       { label: "FAQ", href: "/#faq" },
     ],
   },

@@ -5,9 +5,8 @@ import { useMutation } from "@tanstack/react-query"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   X, Building2, User, Mail, Phone, Users,
-  Briefcase, HardDrive, Database, Cpu, Clock,
-  MessageSquare, ChevronRight, CheckCircle2, Loader2,
-  ArrowRight, Shield, Zap
+  Briefcase, HardDrive, Cpu,
+  CheckCircle2, Loader2, ArrowRight
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -320,20 +319,6 @@ export function BookDemoModal({ isOpen, onClose }: Props) {
                       className="rounded-xl border-slate-200 text-sm resize-none h-16"
                     />
                   </Field>
-                </div>
-
-                {/* Trust badges */}
-                <div className="flex flex-wrap gap-3">
-                  {[
-                    { icon: Shield, text: "SOC2 Type II" },
-                    { icon: Zap, text: "Response in 24hrs" },
-                    { icon: Database, text: "Dedicated Infrastructure" },
-                  ].map(({ icon: Icon, text }) => (
-                    <div key={text} className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 bg-slate-50 border border-slate-200 rounded-full px-3 py-1">
-                      <Icon className="h-3 w-3 text-emerald-500" />
-                      {text}
-                    </div>
-                  ))}
                 </div>
 
                 {/* Submit */}
