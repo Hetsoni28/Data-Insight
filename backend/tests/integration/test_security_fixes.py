@@ -148,39 +148,43 @@ async def new_invite(db, tenant, role):
     return invite
 
 
-# ─── 1. Verify-email must not log people in ───────────────────────────────────
+# ─── 1. Nobody can join without an invitation or the owner's approval ─────────
 
 
 @pytest.mark.asyncio
-async def test_verify_email_is_not_a_login_for_verified_users(client, world):
+async def test_there_is_no_open_sign_up(client, test_db):
+    email = "stranger@public.com"
+    body = {"email": email, "password": PASSWORD, "full_name": "Stranger", "otp": "654321"}
+    for path in ("register", "verify-email", "resend-otp"):
+        res = await client.post(f"{API}/auth/{path}", json=body)
+        assert res.status_code in (404, 405), path
+    assert await test_db.scalar(select(User).where(User.email == email)) is None
+
+
+@pytest.mark.asyncio
+async def test_requested_access_works_only_after_approval(client, test_db):
+    email = "buyer@bigcompany.com"
     res = await client.post(
-        f"{API}/auth/verify-email", json={"email": "org_admin@acme.com", "otp": "000000"},
+        f"{API}/auth/request-access",
+        json={
+            "email": email, "password": PASSWORD, "full_name": "Buyer",
+            "requested_role": "org_admin",
+        },
     )
-    assert res.status_code >= 400
+    assert res.status_code == 200, res.text
+
+    login = {"email": email, "password": PASSWORD}
+    res = await client.post(f"{API}/auth/login", json=login)
+    assert res.status_code == 403
     assert "access_token" not in res.json()
 
-
-@pytest.mark.asyncio
-async def test_verified_user_cannot_use_even_a_valid_code(client, world):
-    email = "org_admin@acme.com"
-    code = await otp_service.create_email_verification_otp(None, email)
-    res = await client.post(
-        f"{API}/auth/verify-email", json={"email": email, "otp": code},
-    )
-    assert res.status_code >= 400
-
-
-@pytest.mark.asyncio
-async def test_new_user_can_still_verify_email(client, test_db):
-    email = "new@user.com"
-    test_db.add(User(email=email, hashed_password="x", role="viewer", is_active=True))
+    user = await test_db.scalar(select(User).where(User.email == email))
+    assert not user.is_active
+    user.is_active = True  # what the owner's Approve button does
     await test_db.commit()
-    code = await otp_service.create_email_verification_otp(None, email)
 
-    res = await client.post(
-        f"{API}/auth/verify-email", json={"email": email, "otp": code},
-    )
-    assert res.status_code == 200
+    res = await client.post(f"{API}/auth/login", json=login)
+    assert res.status_code == 200, res.text
     assert res.json()["access_token"]
 
 
@@ -200,14 +204,10 @@ async def test_123456_does_not_reset_a_password(client, world):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("kind", ["email_verification", "password_reset"])
-async def test_universal_code_is_gone_everywhere(monkeypatch, kind):
+async def test_universal_code_is_gone(monkeypatch):
     monkeypatch.setattr(otp_service, "_generate_otp", lambda: "654321")
-    create = getattr(otp_service, f"create_{kind}_otp")
-    verify = getattr(
-        otp_service,
-        "verify_email_otp" if kind == "email_verification" else f"verify_{kind}_otp",
-    )
+    create = otp_service.create_password_reset_otp
+    verify = otp_service.verify_password_reset_otp
     await create(None, "a@b.com")
     assert not await verify(None, "a@b.com", "123456")
     assert await verify(None, "a@b.com", "654321")

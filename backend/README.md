@@ -47,7 +47,7 @@ The API runs on http://localhost:8000. When `APP_ENV=development`, the API refer
 Background jobs need Redis (`docker compose up -d redis` from the project folder) and two more processes:
 
 ```bash
-celery -A app.worker.celery_app worker -P threads -Q celery,datasets,reports,emails,ai
+celery -A app.worker.celery_app worker -P threads -Q celery,datasets,reports,ai
 celery -A app.worker.celery_app beat
 ```
 
@@ -55,7 +55,6 @@ celery -A app.worker.celery_app beat
 |:--|:--|
 | `dataset_tasks` | Reads and profiles uploaded files |
 | `ai_report_tasks`, `report_tasks`, `excel_tasks` | Writes reports and builds PDF and Excel files |
-| `email_tasks` | Sends sign-in codes, invitations and reports |
 | `schedule_tasks` | Every minute: sends reports that are due |
 | `backup_tasks` | Every day at 02:00 UTC: backs up every company |
 | `tenancy_tasks` | Moves a company to or from its own database |

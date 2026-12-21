@@ -75,21 +75,6 @@ export interface RequestAccessPayload {
   requested_role: string
 }
 
-export interface VerifyLoginPayload {
-  email: string
-  password: string
-  otp: string
-}
-
-export interface VerifyEmailPayload {
-  email: string
-  otp: string
-}
-
-export interface ResendOTPPayload {
-  email: string
-}
-
 export interface ValidateInviteResult {
   valid: boolean
   email?: string
@@ -107,18 +92,6 @@ export async function validateInvite(token: string): Promise<ValidateInviteResul
 /** POST /auth/accept-invite → returns { access_token, token_type } */
 export async function acceptInvite(payload: AcceptInvitePayload): Promise<AuthTokens> {
   const { data } = await api.post<AuthTokens>("/auth/accept-invite", payload)
-  return data
-}
-
-/** POST /auth/verify-email → returns { access_token, token_type } */
-export async function verifyEmailOTP(payload: VerifyEmailPayload): Promise<AuthTokens> {
-  const { data } = await api.post<AuthTokens>("/auth/verify-email", payload)
-  return data
-}
-
-/** POST /auth/resend-otp → returns { message } */
-export async function resendOTP(payload: ResendOTPPayload): Promise<{ message: string }> {
-  const { data } = await api.post<{ message: string }>("/auth/resend-otp", payload)
   return data
 }
 

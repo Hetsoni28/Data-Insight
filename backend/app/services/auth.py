@@ -100,7 +100,7 @@ class AuthService:
         self.redis = redis
         self.user_repo = UserRepository(session)
 
-    # ── Request Access & Registration ─────────────────────────────────────────
+    # ── Request Access ────────────────────────────────────────────────────────
 
     async def request_access(
         self, email: str, password: str, full_name: str, requested_role: str,
@@ -147,83 +147,6 @@ class AuthService:
         await self.session.refresh(user)
         logger.info(f"[Auth] Access request submitted for {email} as {requested_role}")
         return user
-
-    async def register(self, user_in: UserCreate) -> User:
-        """Create a new user account with email verification OTP."""
-        if (
-            settings.OWNER_EMAIL
-            and user_in.email.lower() == settings.OWNER_EMAIL.lower()
-        ):
-            raise ConflictException("This email address is reserved.")
-
-        existing = await self.user_repo.get_by_email(user_in.email)
-        if existing:
-            if existing.is_email_verified:
-                raise ConflictException("An account with this email already exists.")
-
-            existing.hashed_password = get_password_hash(user_in.password)
-            if user_in.full_name:
-                existing.full_name = user_in.full_name
-            await self.session.commit()
-            new_user = existing
-        else:
-            new_user = await self.user_repo.create(user_in)
-
-        new_user.token_version = 1
-        self.session.add(new_user)
-        await self.session.commit()
-
-        verification_otp = await otp_service.create_email_verification_otp(
-            self.redis, new_user.email,
-        )
-        logger.info(f"[Auth] New user registered: {new_user.email}")
-
-        await email_service.send_email_verification(
-            to_email=new_user.email,
-            full_name=new_user.full_name,
-            otp=verification_otp,
-        )
-        return new_user
-
-    async def verify_email_otp(self, email: str, otp: str) -> dict[str, Any]:
-        """Validate OTP on registration, mark verified, and issue tokens."""
-        user = await self.user_repo.get_by_email(email)
-
-        # This endpoint issues login tokens, so it must only ever work for an
-        # unverified account with a valid code. Everyone else signs in normally
-        # (password + MFA). One message for all cases: don't reveal which emails exist.
-        if (
-            not user
-            or user.is_email_verified
-            or not user.is_active
-            or not await otp_service.verify_email_otp(self.redis, email, otp)
-        ):
-            raise ValidationException("Invalid or expired verification code.")
-
-        user.is_email_verified = True
-        await self.session.commit()
-        await self.session.refresh(user)
-
-        return await self._create_tokens_and_session(user=user)
-
-    async def resend_verification_otp(self, email: str) -> None:
-        """Resend OTP with rate limit."""
-        user = await self.user_repo.get_by_email(email)
-        if not user or user.is_email_verified:
-            return
-
-        allowed = await otp_service.check_resend_rate_limit(
-            self.redis, email, max_per_hour=3,
-        )
-        if not allowed:
-            raise ForbiddenException(
-                "Too many resend requests. Please wait before requesting a new code.",
-            )
-
-        new_otp = await otp_service.create_email_verification_otp(self.redis, email)
-        await email_service.send_email_verification(
-            to_email=email, full_name=user.full_name, otp=new_otp,
-        )
 
     # ── Enterprise Authentication & Lockout ──────────────────────────────────
 
@@ -302,7 +225,7 @@ class AuthService:
 
         if not user.is_email_verified:
             raise ForbiddenException(
-                "Please verify your email address before logging in.",
+                "This account was never activated. Please contact the platform owner.",
             )
 
         if not user.is_active:

@@ -22,7 +22,7 @@ import {
 import { cn } from "@/lib/utils"
 import { EASE } from "./AuthUI"
 
-export type ShowcaseVariant = "login" | "register" | "forgot-password" | "reset-password" | "verify-email" | "invite"
+export type ShowcaseVariant = "login" | "register" | "forgot-password" | "reset-password" | "invite"
 
 const rise = (delay: number, reduced: boolean | null) =>
   reduced
@@ -205,7 +205,6 @@ const COPY: Record<ShowcaseVariant, { title: string; text: string }> = {
   register: { title: "Start with one spreadsheet.", text: "Ask for access once. After the platform owner approves it, you sign in with this email and password." },
   "forgot-password": { title: "Back in, in under a minute.", text: "Instead of a reset link, you get a short code by email that only works for 10 minutes." },
   "reset-password": { title: "Back in, in under a minute.", text: "Instead of a reset link, you get a short code by email that only works for 10 minutes." },
-  "verify-email": { title: "One quick check.", text: "Confirming your email keeps your workspace and reports going to the right person." },
   invite: { title: "Your team saved you a seat.", text: "Set your name and a password and you go straight to your dashboard. No extra setup." },
 }
 
@@ -219,12 +218,6 @@ const REGISTER_STEPS: Step[] = [
   { icon: Upload, title: "Upload a spreadsheet", text: "Excel, CSV, JSON or Parquet." },
   { icon: MessageSquareText, title: "Ask in plain English", text: "Get answers and charts in seconds." },
   { icon: FileSpreadsheet, title: "Share and schedule", text: "Live dashboards and reports for your team." },
-]
-
-const VERIFY_STEPS: Step[] = [
-  { icon: Mail, title: "Check your inbox", text: "The code is valid for 5 minutes." },
-  { icon: KeyRound, title: "Enter the 6 digits", text: "Paste works too." },
-  { icon: BarChart3, title: "Open your dashboard", text: "You're signed in straight away." },
 ]
 
 export function AuthShowcase({ variant, orgName, role }: { variant: ShowcaseVariant; orgName?: string; role?: string }) {
@@ -243,7 +236,6 @@ export function AuthShowcase({ variant, orgName, role }: { variant: ShowcaseVari
           {variant === "login" && <DashboardGlimpse />}
           {variant === "register" && <StepList steps={REGISTER_STEPS} />}
           {(variant === "forgot-password" || variant === "reset-password") && <StepList steps={RESET_STEPS} />}
-          {variant === "verify-email" && <StepList steps={VERIFY_STEPS} />}
           {variant === "invite" && <InviteCard orgName={orgName} role={role} />}
         </div>
       </div>

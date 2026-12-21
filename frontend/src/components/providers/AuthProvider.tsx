@@ -12,7 +12,6 @@ const PUBLIC_ROUTES = [
   "/register",
   "/forgot-password",
   "/reset-password",
-  "/verify-email",
   "/onboarding",
 ]
 

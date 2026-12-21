@@ -17,7 +17,6 @@ export function Providers({ children, tenantDomain }: { children: React.ReactNod
     pathname?.startsWith("/register") || 
     pathname?.startsWith("/forgot-password") || 
     pathname?.startsWith("/reset-password") || 
-    pathname?.startsWith("/verify-email") || 
     pathname?.startsWith("/invite") || 
     pathname?.startsWith("/onboarding");
 

@@ -6,14 +6,14 @@ Provides:
 - Session and Active Device Management (List, Revoke, Logout All)
 - MFA Configuration (QR setup, verification, recovery codes, disable)
 - Login History Auditing
-- Email OTP verification & Password Reset
+- Access requests & Password Reset
 - Invitation Acceptance
 """
 
 import datetime
 import uuid
 
-from fastapi import APIRouter, Depends, Header, Request, status
+from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from redis.asyncio import Redis
 from sqlalchemy import select
@@ -37,7 +37,7 @@ from app.schemas.auth import (
     UserSessionResponse,
 )
 from app.schemas.invitation import AcceptInvitationRequest, ValidateInviteResponse
-from app.schemas.user import UserCreate, UserResponse
+from app.schemas.user import UserResponse
 from app.services.auth import AuthService
 from app.services.custom_roles import lock_custom_role
 
@@ -52,23 +52,6 @@ class RequestAccessPayload(BaseModel):
     password: str
     full_name: str
     requested_role: str
-
-
-class VerifyEmailPayload(BaseModel):
-    email: EmailStr
-    otp: str
-
-    @field_validator("otp")
-    @classmethod
-    def otp_must_be_6_digits(cls, v: str) -> str:
-        v = v.strip()
-        if not v.isdigit() or len(v) != 6:
-            raise ValueError("OTP must be a 6-digit number.")
-        return v
-
-
-class ResendOTPPayload(BaseModel):
-    email: EmailStr
 
 
 class ForgotPasswordPayload(BaseModel):
@@ -216,25 +199,9 @@ async def refresh_tokens(
     )
 
 
-# ── Registration & Email Verification ─────────────────────────────────────────
-
-
-@router.post(
-    "/register",
-    response_model=UserResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Register a new user and dispatch email verification OTP",
-)
-@limiter.limit("10/hour")
-async def register(
-    request: Request,
-    user_in: UserCreate,
-    db: AsyncSession = Depends(get_db),
-    redis: Redis = Depends(get_redis),
-):
-    auth_service = AuthService(db, redis)
-    new_user = await auth_service.register(user_in)
-    return new_user
+# ── Access Requests ───────────────────────────────────────────────────────────
+# There is no open sign-up: people join by invitation, or ask here and wait for
+# the platform owner to approve them.
 
 
 @router.post(
@@ -258,51 +225,6 @@ async def request_access(
     )
     return MessageResponse(
         message="Your access request has been submitted and is pending approval from the Platform Owner.",
-    )
-
-
-@router.post(
-    "/verify-email",
-    response_model=LoginResponse,
-    summary="Verify registration OTP and receive login tokens",
-)
-async def verify_email(
-    payload: VerifyEmailPayload,
-    db: AsyncSession = Depends(get_db),
-    redis: Redis = Depends(get_redis),
-):
-    auth_service = AuthService(db, redis)
-    result = await auth_service.verify_email_otp(
-        email=payload.email,
-        otp=payload.otp,
-    )
-    user_obj = result.get("user")
-    user_resp = UserResponse.model_validate(user_obj) if user_obj else None
-    return LoginResponse(
-        access_token=result["access_token"],
-        refresh_token=result["refresh_token"],
-        token_type="bearer",
-        mfa_required=False,
-        user=user_resp,
-    )
-
-
-@router.post(
-    "/resend-otp",
-    response_model=MessageResponse,
-    summary="Resend registration verification OTP",
-)
-@limiter.limit("3/hour")
-async def resend_otp(
-    request: Request,
-    payload: ResendOTPPayload,
-    db: AsyncSession = Depends(get_db),
-    redis: Redis = Depends(get_redis),
-):
-    auth_service = AuthService(db, redis)
-    await auth_service.resend_verification_otp(email=payload.email)
-    return MessageResponse(
-        message="A new verification code has been sent to your email.",
     )
 
 

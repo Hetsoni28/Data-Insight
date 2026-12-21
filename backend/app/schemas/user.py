@@ -15,8 +15,6 @@ class UserCreate(UserBase):
     # "individual" → auto-assigned viewer role
     # "organization" → auto-assigned org_admin role after onboarding
     account_type: Literal["individual", "organization"] = "individual"
-    # For organization registrations, the org name is passed here
-    org_name: str | None = None
 
 
 # Alias used in endpoint responses — includes all RBAC fields

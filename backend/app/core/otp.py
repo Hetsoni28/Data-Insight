@@ -4,9 +4,7 @@ Uses Redis for storage with TTL-based expiry.
 Falls back to an in-memory dict INSTANTLY when Redis is unavailable.
 
 Keys:
-  otp:verify:{email}   -> email verification (5 min TTL)
   otp:reset:{email}    -> password reset     (10 min TTL)
-  otp:rate:{email}     -> resend rate limit  (1 hour TTL)
   <otp key>:attempts   -> wrong guesses against the current code
 """
 
@@ -140,20 +138,8 @@ async def _incr(redis, key: str, ex: int) -> int:
 
 
 # ── Key helpers ───────────────────────────────────────────────────────────────
-def _verify_key(email: str) -> str:
-    return f"otp:verify:{email.lower()}"
-
-
 def _reset_key(email: str) -> str:
     return f"otp:reset:{email.lower()}"
-
-
-def _login_key(email: str) -> str:
-    return f"otp:login:{email.lower()}"
-
-
-def _resend_rate_key(email: str) -> str:
-    return f"otp:rate:{email.lower()}"
 
 
 # ── Core ──────────────────────────────────────────────────────────────────────
@@ -200,24 +186,6 @@ async def _check_otp(redis, key: str, otp: str) -> bool:
     return False
 
 
-async def create_email_verification_otp(redis, email: str) -> str:
-    """Create + store a 6-digit email verification OTP (TTL: 5 min)."""
-    otp = _generate_otp()
-    await _store_otp(
-        redis, _verify_key(email), otp, int(timedelta(minutes=5).total_seconds()),
-    )
-    _log_otp_for_dev("Verification", email, otp)
-    return otp
-
-
-async def verify_email_otp(redis, email: str, otp: str) -> bool:
-    """Verify OTP — single use (deleted on success)."""
-    if not await _check_otp(redis, _verify_key(email), otp):
-        return False
-    logger.info(f"[OTP] Email verified for {email}")
-    return True
-
-
 async def create_password_reset_otp(redis, email: str) -> str:
     """Create + store a 6-digit password reset OTP (TTL: 10 min)."""
     otp = _generate_otp()
@@ -233,17 +201,4 @@ async def verify_password_reset_otp(redis, email: str, otp: str) -> bool:
     if not await _check_otp(redis, _reset_key(email), otp):
         return False
     logger.info(f"[OTP] Password reset OTP verified for {email}")
-    return True
-
-
-async def check_resend_rate_limit(redis, email: str, max_per_hour: int = 5) -> bool:
-    """Returns True if resend is allowed, False if rate limit exceeded.
-    Limit raised to 5/hour for better dev experience.
-    """
-    key = _resend_rate_key(email)
-    count = await _get(redis, key)
-    if count and int(count) >= max_per_hour:
-        logger.warning(f"[OTP] Resend rate limit hit for {email}")
-        return False
-    await _incr(redis, key, int(timedelta(hours=1).total_seconds()))
     return True

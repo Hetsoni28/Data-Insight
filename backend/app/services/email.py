@@ -174,26 +174,6 @@ def _otp_template(
 # ── Public send functions ─────────────────────────────────────────────────────
 
 
-async def send_email_verification(
-    to_email: str, full_name: str | None, otp: str,
-) -> None:
-    """Send the 5-minute email verification OTP."""
-    name = full_name.split()[0] if full_name else "there"
-    html = _otp_template(
-        greeting=f"Confirm your email, {name}",
-        purpose="Enter this code to confirm your email address and open your Data Insight account.",
-        otp=otp,
-        expiry="5 minutes",
-        button_url=f"{settings.FRONTEND_URL}/verify-email?email={quote(to_email)}",
-        button_label="Enter code",
-    )
-    await _send(
-        to=to_email,
-        subject=f"Your Data Insight verification code: {otp}",
-        html=html,
-    )
-
-
 async def send_password_reset(to_email: str, otp: str) -> None:
     """Send the 10-minute password reset OTP."""
     html = _otp_template(

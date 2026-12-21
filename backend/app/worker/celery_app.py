@@ -21,7 +21,6 @@ celery_app = Celery(
         "app.worker.tasks.excel_tasks",
         "app.worker.tasks.report_tasks",
         "app.worker.tasks.ai_report_tasks",
-        "app.worker.tasks.email_tasks",
         "app.worker.tasks.schedule_tasks",
         "app.worker.tasks.backup_tasks",
         "app.worker.tasks.tenancy_tasks",
@@ -45,13 +44,11 @@ celery_app.conf.update(
         "app.worker.tasks.dataset_tasks.*": {"rate_limit": "20/m"},
         "app.worker.tasks.excel_tasks.*": {"rate_limit": "5/m"},
         "app.worker.tasks.report_tasks.*": {"rate_limit": "5/m"},
-        "app.worker.tasks.email_tasks.*": {"rate_limit": "30/m"},
     },
     task_routes={
         "app.worker.tasks.dataset_tasks.*": {"queue": "datasets"},
         "app.worker.tasks.excel_tasks.*": {"queue": "datasets"},
         "app.worker.tasks.report_tasks.*": {"queue": "reports"},
-        "app.worker.tasks.email_tasks.*": {"queue": "emails"},
         "app.worker.tasks.schedule_tasks.*": {"queue": "reports"},
     },
     beat_schedule={
