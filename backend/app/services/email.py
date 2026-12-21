@@ -233,13 +233,21 @@ async def send_team_invite(
           </tr>"""
         for i, (k, v) in enumerate(rows)
     )
+    intro = _paragraph(
+        f"<strong style='color:{_INK};'>{inviter}</strong> invited you to the "
+        f"<strong style='color:{_INK};'>{org}</strong> workspace. Accept to set your "
+        "name and password, and you'll go straight to your team's dashboards."
+    )
+    expiry = _paragraph(
+        f"This invitation expires in <strong style='color:{_INK};'>7 days</strong>. "
+        "If you weren't expecting it, you can ignore this email.",
+        margin="0",
+    )
 
     html = _base_html(
         f"""
       {_heading(f"Join {org} on Data Insight")}
-      {_paragraph(f"<strong style='color:{_INK};'>{inviter}</strong> invited you to the "
-                  f"<strong style='color:{_INK};'>{org}</strong> workspace. Accept to set your "
-                  "name and password, and you'll go straight to your team's dashboards.")}
+      {intro}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
              style="margin:0 0 24px;border:1px solid {_LINE};border-radius:10px;border-collapse:separate;">
         {details}
@@ -249,8 +257,7 @@ async def send_team_invite(
       <p style="margin:0 0 24px;font-size:13px;line-height:1.6;word-break:break-all;">
         <a href="{escape(invite_url, quote=True)}" style="color:{_GREEN};text-decoration:underline;">{escape(invite_url)}</a>
       </p>
-      {_paragraph("This invitation expires in <strong style='color:" + _INK + ";'>7 days</strong>. "
-                  "If you weren't expecting it, you can ignore this email.", margin="0")}
+      {expiry}
     """,
         preheader=f"{invited_by} invited you to {org_name} on Data Insight.",
     )
