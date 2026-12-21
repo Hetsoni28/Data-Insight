@@ -89,6 +89,13 @@
   --chart-4: oklch(0.88 0.09 162);
   --chart-5: oklch(0.95 0.05 162);
 
+  /* Series and pie slices in this order, checked for color blindness */
+  --series-1: #047857;
+  --series-2: #d97706;
+  --series-3: #2a78d6;
+  --series-4: #a63d7a;
+  --series-5: #6d5bd0;
+
   --radius: 0px;
   --sidebar: oklch(0.98 0.005 160);
   --sidebar-foreground: oklch(0.13 0.015 265);
@@ -127,6 +134,12 @@
   --chart-3: #34D399;
   --chart-4: #6EE7B7;
   --chart-5: #A7F3D0;
+
+  --series-1: #10b981;
+  --series-2: #d97706;
+  --series-3: #3987e5;
+  --series-4: #d55181;
+  --series-5: #9085e9;
 
   --sidebar: #000000;
   --sidebar-foreground: #F8FAFC;

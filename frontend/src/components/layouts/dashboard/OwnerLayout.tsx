@@ -15,7 +15,7 @@ import type { User as UserType } from "@/types"
 import { 
   LayoutDashboard, Users, Building, Database, Brain, FileSpreadsheet, Receipt, 
   Settings, Activity, User, CreditCard, PieChart, Code, HardDrive, ShieldCheck, 
-  LifeBuoy, Bell, ToggleLeft, ActivitySquare, Link, Zap, LayoutTemplate, Palette, Filter
+  LifeBuoy, Bell, ToggleLeft, ActivitySquare, Link, Zap, LayoutTemplate, Filter
 } from "lucide-react"
 
 export interface NavItem {
@@ -47,7 +47,7 @@ const OWNER_NAV_GROUPS: NavGroup[] = [
     title: "Management",
     items: [
       { icon: Building, label: "Organizations", href: "/owner/dashboard/organizations" },
-      { icon: Filter, label: "Leads Pipeline", href: "/owner/dashboard/leads" },
+      { icon: Filter, label: "Leads", href: "/owner/dashboard/leads" },
       { icon: Users, label: "Users", href: "/owner/dashboard/users" },
       { icon: CreditCard, label: "Subscriptions", href: "/owner/dashboard/subscriptions" },
     ]
@@ -63,10 +63,10 @@ const OWNER_NAV_GROUPS: NavGroup[] = [
   {
     title: "Platform",
     items: [
-      { icon: Code, label: "API Management", href: "/owner/dashboard/api" },
+      { icon: Code, label: "API", href: "/owner/dashboard/api" },
       { icon: HardDrive, label: "Storage", href: "/owner/dashboard/storage" },
       { icon: Brain, label: "AI Providers", href: "/owner/dashboard/ai-providers" },
-      { icon: Link, label: "Integrations", href: "/owner/dashboard/integrations" },
+      { icon: Link, label: "Webhooks", href: "/owner/dashboard/integrations" },
     ]
   },
   {
@@ -80,17 +80,16 @@ const OWNER_NAV_GROUPS: NavGroup[] = [
   {
     title: "Settings",
     items: [
-      { icon: Palette, label: "Design System", href: "/owner/dashboard/design-system" },
       { icon: Bell, label: "Notifications", href: "/owner/dashboard/notifications" },
       { icon: LifeBuoy, label: "Support Center", href: "/owner/dashboard/support" },
-      { icon: Settings, label: "System Settings", href: "/owner/dashboard/settings" },
+      { icon: Settings, label: "Settings", href: "/owner/dashboard/settings" },
       { icon: User, label: "Profile", href: "/owner/dashboard/profile" },
     ]
   }
 ]
 
 /** Pages that work with the data of one's own organization. Most owners have none. */
-const ORGANIZATION_PAGES = ["upload-dataset", "builder", "charts", "ai", "settings"].map(
+const ORGANIZATION_PAGES = ["upload-dataset", "datasets", "reports", "builder", "charts", "ai", "settings"].map(
   page => `/owner/dashboard/${page}`
 )
 

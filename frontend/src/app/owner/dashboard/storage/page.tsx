@@ -1,169 +1,43 @@
 "use client"
-import { PageSkeleton } from "@/components/organisms/PageSkeleton"
-import dynamic from "next/dynamic"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useState, useCallback, useMemo } from "react"
-import { motion } from "framer-motion"
-import { toast } from "sonner"
 
-import { isBackupRunning, storageService } from "@/lib/storageService"
+import { useOwnerData, useTab } from "@/components/owner/data"
+import { bytes, money, plural } from "@/components/owner/format"
+import { Backups } from "@/components/owner/storage/Backups"
+import { Files } from "@/components/owner/storage/Files"
+import { StorageHistory } from "@/components/owner/storage/StorageHistory"
+import { StorageUse } from "@/components/owner/storage/StorageUse"
+import { OwnerPage, RefreshButton, StatStrip, TabBar } from "@/components/owner/ui"
 
+interface Overview {
+  total_bytes: number; monthly_cost_usd: number; cost_per_gb: number
+  datasets: { count: number; bytes: number }
+  files: { count: number; bytes: number }
+  backups: { count: number; bytes: number }
+}
 
+const TABS = [
+  { value: "use", label: "Use" },
+  { value: "backups", label: "Backups" },
+  { value: "files", label: "Files" },
+  { value: "activity", label: "History" },
+] as const
 
-const StorageHeroBanner = dynamic(() => import('@/components/organisms/StorageHeroBanner').then(m => m.StorageHeroBanner), { ssr: false })
-const StorageLiveKpis = dynamic(() => import('@/components/organisms/StorageLiveKpis').then(m => m.StorageLiveKpis), { ssr: false })
-const StorageExecutiveSummary = dynamic(() => import('@/components/organisms/StorageExecutiveSummary').then(m => m.StorageExecutiveSummary), { ssr: false })
-const StorageAnalyticsCharts = dynamic(() => import('@/components/organisms/StorageAnalyticsCharts').then(m => m.StorageAnalyticsCharts), { ssr: false })
-const StorageOrganizationUsage = dynamic(() => import('@/components/organisms/StorageOrganizationUsage').then(m => m.StorageOrganizationUsage), { ssr: false })
-const StorageBucketManagement = dynamic(() => import('@/components/organisms/StorageBucketManagement').then(m => m.StorageBucketManagement), { ssr: false })
-const StorageFileExplorer = dynamic(() => import('@/components/organisms/StorageFileExplorer').then(m => m.StorageFileExplorer), { ssr: false })
-const StorageBackupCenter = dynamic(() => import('@/components/organisms/StorageBackupCenter').then(m => m.StorageBackupCenter), { ssr: false })
-const StorageSecurityCenter = dynamic(() => import('@/components/organisms/StorageSecurityCenter').then(m => m.StorageSecurityCenter), { ssr: false })
-const StorageActivityTimeline = dynamic(() => import('@/components/organisms/StorageActivityTimeline').then(m => m.StorageActivityTimeline), { ssr: false })
-
-export default function StorageCommandCenterPage() {
-  const queryClient = useQueryClient()
-  const [searchQuery, setSearchQuery] = useState("")
-  const [activeFilter, setActiveFilter] = useState("All Files")
-  const [isRefreshing, setIsRefreshing] = useState(false)
-
-  // Fetch Overview (KPIs)
-  const { data: overview, isLoading: loadingOverview } = useQuery({
-    queryKey: ['owner-storage', 'overview'],
-    queryFn: storageService.getOverview,
-    refetchInterval: 30000
-  })
-
-  // Fetch Analytics
-  const { data: analytics, isLoading: loadingAnalytics } = useQuery({
-    queryKey: ['owner-storage', 'analytics'],
-    queryFn: storageService.getAnalytics
-  })
-
-  // Fetch Organizations
-  const { data: organizations } = useQuery({
-    queryKey: ['owner-storage', 'organizations'],
-    queryFn: storageService.getOrganizations
-  })
-
-  // Fetch Buckets
-  const { data: buckets } = useQuery({
-    queryKey: ['owner-storage', 'buckets'],
-    queryFn: storageService.getBuckets
-  })
-
-  // Fetch Files with active search query
-  const { data: filesData } = useQuery({
-    queryKey: ['owner-storage', 'files', searchQuery],
-    queryFn: () => storageService.getFiles({ q: searchQuery, limit: 100 })
-  })
-
-  // Fetch Backups
-  const { data: backups } = useQuery({
-    queryKey: ['owner-storage', 'backups'],
-    queryFn: storageService.getBackups,
-    // Show the progress of a running backup
-    refetchInterval: (query) => (query.state.data?.backups?.some(isBackupRunning) ? 3000 : false),
-  })
-
-  // Fetch Security
-  const { data: security } = useQuery({
-    queryKey: ['owner-storage', 'security'],
-    queryFn: storageService.getSecurity
-  })
-
-  // Fetch Activity
-  const { data: activity } = useQuery({
-    queryKey: ['owner-storage', 'activity'],
-    queryFn: storageService.getActivity
-  })
-
-  // Filter buckets based on search query if applicable
-  const filteredBuckets = useMemo(() => {
-    if (!buckets?.buckets) return []
-    if (!searchQuery.trim()) return buckets.buckets
-    const q = searchQuery.toLowerCase()
-    return buckets.buckets.filter((b: any) => 
-      b.name?.toLowerCase().includes(q) || 
-      b.type?.toLowerCase().includes(q) ||
-      b.region?.toLowerCase().includes(q)
-    )
-  }, [buckets, searchQuery])
-
-  // Global refresh with active indicator and feedback toast
-  const handleRefresh = useCallback(async () => {
-    setIsRefreshing(true)
-    try {
-      await queryClient.refetchQueries({ queryKey: ['owner-storage'] })
-      toast.success("Storage metrics & file lists refreshed")
-    } catch {
-      toast.error("Failed to refresh storage data")
-    } finally {
-      setTimeout(() => {
-        setIsRefreshing(false)
-      }, 400)
-    }
-  }, [queryClient])
-
-  // Loading State
-  if (loadingOverview || loadingAnalytics) return <PageSkeleton variant="analytics" />
-
+export default function StoragePage() {
+  const [tab, setTab] = useTab(TABS.map((t) => t.value))
+  const { data: o, error, refetch } = useOwnerData<Overview>("/owner/storage/overview")
   return (
-    <motion.div 
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="p-4 md:p-8 max-w-[1600px] mx-auto space-y-6 min-h-screen pb-24 bg-slate-50 dark:bg-transparent"
-    >
-      {/* 1. Hero Banner */}
-      <StorageHeroBanner 
-        onSearch={setSearchQuery} 
-        onRefresh={handleRefresh} 
-        isRefreshing={isRefreshing}
-        onFilterChange={setActiveFilter} 
+    <OwnerPage title="Storage" description="Datasets, files and backups of every organization." actions={<RefreshButton />}>
+      <StatStrip
+        loading={!o} error={!o && error} onRetry={refetch}
+        stats={[
+          { label: "Everything together", value: bytes(o?.total_bytes), note: o && `About ${money(o.monthly_cost_usd)} a month at $${o.cost_per_gb} per GB` },
+          { label: "Datasets", value: bytes(o?.datasets.bytes), note: o && plural(o.datasets.count, "dataset") },
+          { label: "Files", value: bytes(o?.files.bytes), note: o && plural(o.files.count, "file") },
+          { label: "Backups", value: bytes(o?.backups.bytes), note: o && plural(o.backups.count, "backup") },
+        ]}
       />
-
-      {/* 2. KPI Dashboard */}
-      <StorageLiveKpis overview={overview} />
-
-      {/* 3. Summary */}
-      <StorageExecutiveSummary overview={overview} organizations={organizations?.organizations} backups={backups?.backups} />
-
-      {/* 4. Analytics */}
-      <StorageAnalyticsCharts trends={analytics?.trends} overview={overview} />
-
-      {/* 5. Main Content Grids */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-2 space-y-6">
-          <StorageFileExplorer 
-            files={filesData?.files} 
-            activeFilter={activeFilter} 
-            searchQuery={searchQuery}
-            onClearSearch={() => setSearchQuery("")}
-          />
-        </div>
-        <div className="space-y-6">
-          <StorageOrganizationUsage organizations={organizations?.organizations} />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-1">
-          <StorageBucketManagement buckets={filteredBuckets} />
-        </div>
-        <div className="xl:col-span-1">
-          <StorageBackupCenter backups={backups?.backups} retentionDays={backups?.retention_days} />
-        </div>
-        <div className="xl:col-span-1">
-          <StorageSecurityCenter security={security?.security} />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <div className="xl:col-span-2">
-          <StorageActivityTimeline activities={activity?.activities} />
-        </div>
-      </div>
-
-    </motion.div>
+      <TabBar label="Storage" value={tab} onChange={setTab} tabs={[...TABS]} />
+      {tab === "use" ? <StorageUse /> : tab === "backups" ? <Backups /> : tab === "files" ? <Files /> : <StorageHistory />}
+    </OwnerPage>
   )
 }

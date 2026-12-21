@@ -57,15 +57,6 @@ export interface AnalyticsAnomaly {
   possible_explanation: string;
 }
 
-export interface AnalyticsDataQuality {
-  dataset_id: string;
-  dataset_name: string;
-  completeness: number;
-  missing_values: number;
-  duplicate_records: number;
-  quality_score: number;
-}
-
 export interface AnalyticsComparison {
   id: string;
   title?: string;
@@ -109,13 +100,6 @@ export interface AnalyticsInsight {
   content?: string;
   type: "opportunity" | "risk" | "neutral";
   action_recommended?: string;
-}
-
-export interface AnalyticsSavedView {
-  id: string;
-  name: string;
-  filters: Record<string, string | number | boolean | null>;
-  created_at: string;
 }
 
 // ─── Query param shape used by every service method ──────────────────────────

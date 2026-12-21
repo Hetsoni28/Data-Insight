@@ -1,108 +1,57 @@
-"use client";
-import dynamic from "next/dynamic"
+"use client"
 
-import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Download, RefreshCcw, Settings } from "lucide-react";
-import { useState } from "react";
-import api from "@/lib/api";
+import { useState } from "react"
+import { AiOrganizations, type OrganizationUsage } from "@/components/owner/ai/AiOrganizations"
+import { AiRequests } from "@/components/owner/ai/AiRequests"
+import { AiUsageChart, type AiDay } from "@/components/owner/ai/AiUsageChart"
+import { BarList } from "@/components/owner/charts"
+import { useOwnerData } from "@/components/owner/data"
+import { change, compact, milliseconds, money, number, plural, words } from "@/components/owner/format"
+import { FilterSelect, OwnerPage, Panel, PERIODS, RefreshButton, StatStrip } from "@/components/owner/ui"
 
+interface Usage {
+  totals: { requests: number; tokens: number; cost_usd: number; avg_latency_ms: number | null; people: number; organizations: number }
+  change: Record<"requests" | "tokens" | "cost_usd" | "avg_latency_ms", number | null>
+  daily: AiDay[]
+  models: { model: string; provider: string; requests: number; cost_usd: number }[]
+  features: { feature: string; requests: number; cost_usd: number }[]
+  organizations: OrganizationUsage[]
+}
 
+const NOTHING = "No AI requests in this period."
 
-const AiKpiGrid = dynamic(() => import('@/components/organisms/AiKpiGrid').then(m => m.AiKpiGrid), { ssr: false })
-const AiExecutiveBriefing = dynamic(() => import('@/components/organisms/AiExecutiveBriefing').then(m => m.AiExecutiveBriefing), { ssr: false })
-const AiProviderAnalytics = dynamic(() => import('@/components/organisms/AiProviderAnalytics').then(m => m.AiProviderAnalytics), { ssr: false })
-const AiModelLeaderboard = dynamic(() => import('@/components/organisms/AiModelLeaderboard').then(m => m.AiModelLeaderboard), { ssr: false })
-const AiOrganizationUsage = dynamic(() => import('@/components/organisms/AiOrganizationUsage').then(m => m.AiOrganizationUsage), { ssr: false })
-const AiActivityTimeline = dynamic(() => import('@/components/organisms/AiActivityTimeline').then(m => m.AiActivityTimeline), { ssr: false })
-
-export default function OwnerAiDashboardPage() {
-  const queryClient = useQueryClient();
-  const router = useRouter();
-  const [isRefreshing, setIsRefreshing] = useState(false);
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    toast.info("Refreshing AI analytics...");
-    await queryClient.invalidateQueries({ queryKey: ["owner-ai-overview"] });
-    await queryClient.invalidateQueries({ queryKey: ["owner-ai-providers"] });
-    await queryClient.invalidateQueries({ queryKey: ["owner-ai-trends"] });
-    await queryClient.invalidateQueries({ queryKey: ["owner-ai-models"] });
-    await queryClient.invalidateQueries({ queryKey: ["owner-ai-organizations"] });
-    await queryClient.invalidateQueries({ queryKey: ["owner-ai-activity"] });
-    setIsRefreshing(false);
-    toast.success("AI Analytics are up to date.");
-  };
-
-  const handleExport = async () => {
-    toast.info("Generating AI Usage CSV...");
-    try {
-      const res = await api.get("/owner/ai/models");
-      const models = res.data?.data || [];
-      const headers = ["Model", "Requests", "Tokens", "Cost", "Latency"];
-      const csvRows = [headers.join(",")];
-      models.forEach((m: any) => {
-        csvRows.push([m.name, m.requests, m.tokens, m.cost, m.latency].join(","));
-      });
-      const blob = new Blob([csvRows.join("\n")], { type: "text/csv" });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `ai_usage_report_${new Date().toISOString().split('T')[0]}.csv`;
-      a.click();
-      toast.success("Export complete.");
-    } catch (e) {
-      toast.error("Failed to export data.");
-    }
-  };
+export default function AiUsagePage() {
+  const [days, setDays] = useState("30")
+  const { data, error, refetch } = useOwnerData<Usage>("/owner/ai/usage", { days })
+  const t = data?.totals
+  const before = `the ${days} days before`
 
   return (
-    <div className="max-w-7xl mx-auto py-8 px-6">
-      {/* Top Hero Section */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-        <div>
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">AI Usage Intelligence</h1>
-          <p className="text-slate-500 mt-1">
-            Monitor every AI request, model, provider, token, cost, and performance metric across the Data Insight platform.
-          </p>
-        </div>
-        
-        <div className="flex items-center gap-3">
-          <Button onClick={handleRefresh} variant="outline" className="bg-white border-slate-200" disabled={isRefreshing}>
-            <RefreshCcw className={`w-4 h-4 mr-2 ${isRefreshing ? 'animate-spin text-emerald-600' : ''}`} />
-            {isRefreshing ? 'Refreshing...' : 'Refresh'}
-          </Button>
-          <Button onClick={handleExport} variant="outline" className="bg-white border-slate-200">
-            <Download className="w-4 h-4 mr-2" />
-            Export Analytics
-          </Button>
-          <Button onClick={() => router.push("/owner/dashboard/settings")} className="bg-[#0A3A2A] hover:bg-[#06261c] text-white">
-            <Settings className="w-4 h-4 mr-2" />
-            AI Settings
-          </Button>
-        </div>
+    <OwnerPage
+      title="AI usage"
+      description="Every AI answer your customers received, with its tokens and cost. Requests that failed are not recorded."
+      actions={<><FilterSelect label="Period" value={days} onChange={setDays} options={PERIODS} /><RefreshButton /></>}
+    >
+      <StatStrip
+        loading={!data} error={!data && error} onRetry={refetch}
+        stats={[
+          { label: "Requests", value: number(t?.requests), note: change(data?.change.requests, before) },
+          { label: "Tokens", value: compact(t?.tokens), note: change(data?.change.tokens, before) },
+          { label: "Cost", value: money(t?.cost_usd), note: change(data?.change.cost_usd, before) },
+          { label: "Average answer time", value: milliseconds(t?.avg_latency_ms), note: t && `${plural(t.people, "person", "people")} in ${plural(t.organizations, "organization")}` },
+        ]}
+      />
+      <AiUsageChart data={data?.daily} error={error} onRetry={refetch} />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Panel title="What AI is used for">
+          <BarList empty={NOTHING} items={data?.features.map((f) => ({ key: f.feature, label: words(f.feature), value: f.requests, note: money(f.cost_usd) }))} />
+        </Panel>
+        <Panel title="Models">
+          <BarList empty={NOTHING} items={data?.models.map((m) => ({ key: `${m.provider}${m.model}`, label: `${m.model} (${m.provider})`, value: m.requests, note: money(m.cost_usd) }))} />
+        </Panel>
       </div>
-
-      {/* KPI Dashboard */}
-      <AiKpiGrid />
-
-      {/* Executive Summary */}
-      <AiExecutiveBriefing />
-
-      {/* Charts & Analytics */}
-      <AiProviderAnalytics />
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div>
-          <AiModelLeaderboard />
-          <AiOrganizationUsage />
-        </div>
-        <div>
-          <AiActivityTimeline />
-        </div>
-      </div>
-    </div>
-  );
+      <AiOrganizations rows={data?.organizations} error={error} onRetry={refetch} />
+      <AiRequests />
+    </OwnerPage>
+  )
 }

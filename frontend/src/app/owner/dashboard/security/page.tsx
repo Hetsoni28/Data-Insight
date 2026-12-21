@@ -1,58 +1,34 @@
-'use client';
-import dynamic from "next/dynamic"
+"use client"
 
-import { useQuery } from '@tanstack/react-query';
-import { securityOpsService } from '@/lib/securityOpsService';
+import { useOwnerData, useTab } from "@/components/owner/data"
+import { number, plural } from "@/components/owner/format"
+import { SecurityChecks, type SecurityOverview } from "@/components/owner/security/SecurityChecks"
+import { Sessions } from "@/components/owner/security/Sessions"
+import { SignIns } from "@/components/owner/security/SignIns"
+import { OwnerPage, RefreshButton, StatStrip, TabBar } from "@/components/owner/ui"
 
-
-
-const SecurityHeroBanner = dynamic(() => import('@/components/organisms/SecurityHeroBanner').then(m => m.SecurityHeroBanner), { ssr: false })
-const SecurityOperationsCenter = dynamic(() => import('@/components/organisms/SecurityOperationsCenter').then(m => m.SecurityOperationsCenter), { ssr: false })
+const TABS = [
+  { value: "checks", label: "Checks" },
+  { value: "sign-ins", label: "Sign-ins" },
+  { value: "sessions", label: "Open sessions" },
+] as const
 
 export default function SecurityPage() {
-    // 1. Fetch Overview KPIs
-    const { data: overview, isLoading: overviewLoading } = useQuery({
-        queryKey: ['security-overview'],
-        queryFn: securityOpsService.getOverview,
-        refetchInterval: 10000, // Poll every 10 seconds for live telemetry
-    });
-
-    // 2. Fetch Events
-    const { data: events, isLoading: eventsLoading } = useQuery({
-        queryKey: ['security-events'],
-        queryFn: () => securityOpsService.getEvents(50),
-        refetchInterval: 15000,
-    });
-
-    // 3. Fetch Threats
-    const { data: threats, isLoading: threatsLoading } = useQuery({
-        queryKey: ['security-threats'],
-        queryFn: () => securityOpsService.getThreats(50),
-        refetchInterval: 60000,
-    });
-
-    // 4. Fetch Sessions
-    const { data: sessions, isLoading: sessionsLoading } = useQuery({
-        queryKey: ['security-sessions'],
-        queryFn: () => securityOpsService.getSessions(50),
-        refetchInterval: 30000,
-    });
-
-    const isAnyLoading = overviewLoading || eventsLoading || threatsLoading || sessionsLoading;
-
-    return (
-        <div className="p-8 max-w-[1600px] mx-auto space-y-8 pb-24">
-            <SecurityHeroBanner 
-                overview={overview} 
-                isLoading={overviewLoading} 
-            />
-            
-            <SecurityOperationsCenter
-                events={events}
-                threats={threats}
-                sessions={sessions}
-                isLoading={isAnyLoading && !events}
-            />
-        </div>
-    );
+  const [tab, setTab] = useTab(TABS.map((t) => t.value))
+  const { data: o, error, refetch } = useOwnerData<SecurityOverview>("/owner/security/overview")
+  return (
+    <OwnerPage title="Security" description="Who signs in, from where, and which accounts need better protection." actions={<RefreshButton />}>
+      <StatStrip
+        loading={!o} error={!o && error} onRetry={refetch}
+        stats={[
+          { label: "Open sessions", value: number(o?.sessions.open), note: o && plural(o.sessions.people, "person", "people") },
+          { label: "With two-step sign-in", value: number(o?.two_step.protected), note: o && `of ${plural(o.two_step.users, "account")}` },
+          { label: "Failed sign-ins, 30 days", value: number(o?.failed_sign_ins_30d) },
+          { label: "Locked accounts", value: number(o?.locked_accounts.length), tone: o?.locked_accounts.length ? "warn" : undefined },
+        ]}
+      />
+      <TabBar label="Security" value={tab} onChange={setTab} tabs={[...TABS]} />
+      {tab === "checks" ? <SecurityChecks overview={o} error={error} onRetry={refetch} /> : tab === "sign-ins" ? <SignIns /> : <Sessions />}
+    </OwnerPage>
+  )
 }

@@ -549,8 +549,3 @@ export function PageSkeleton({
     </div>
   )
 }
-
-/** Kept for the dashboards' own loading files. */
-export function DashboardSkeleton({ label = "Loading your dashboard" }: { label?: string }) {
-  return <PageSkeleton variant="dashboard" label={label} />
-}

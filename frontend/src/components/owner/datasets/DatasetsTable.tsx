@@ -1,0 +1,66 @@
+"use client"
+
+import { useState } from "react"
+import { useRouter } from "next/navigation"
+import { DatasetService } from "@/lib/dataset.service"
+import { useWorkspaceStore } from "@/store/workspaceStore"
+import { useDebounced, useOwnerAction, useOwnerList } from "../data"
+import { DataTable, TwoLines, type Column } from "../DataTable"
+import { ago, bytes, number } from "../format"
+import { Empty, FormDialog, PageLink, Panel, QuietButton, SearchField, Status } from "../ui"
+
+interface Dataset {
+  id: string; name: string; description: string | null; file_type: string; file_size_bytes: number | null; status: string
+  row_count: number | null; column_count: number | null; data_quality_score: number | null; updated_at: string; owner: { name: string }
+}
+
+const BUSY = ["uploading", "profiling"]
+
+function State({ status }: { status: string }) {
+  if (BUSY.includes(status)) return <Status tone="neutral">Being read</Status>
+  return status === "error" ? <Status tone="bad">Failed</Status> : <Status tone="good">Ready</Status>
+}
+
+export function DatasetsTable() {
+  const router = useRouter()
+  const workspace = useWorkspaceStore((state) => state.activeWs)
+  const [search, setSearch] = useState("")
+  const [deleting, setDeleting] = useState<Dataset | null>(null)
+  const wanted = useDebounced(search.trim())
+  const list = useOwnerList<Dataset>("/tenant-datasets/", { search: wanted, workspace_id: workspace?.id }, {
+    offsetName: "skip", every: (page) => (page?.data.some((d) => BUSY.includes(d.status)) ? 5_000 : false),
+  })
+  const remove = useOwnerAction((dataset: Dataset) => DatasetService.delete(dataset.id), {
+    done: (_result, dataset) => `${dataset.name} is deleted.`, onDone: () => setDeleting(null),
+  })
+  const columns: Column<Dataset>[] = [
+    { key: "name", header: "Dataset", cell: (d) => <TwoLines first={d.name} second={d.description || `${d.file_type.toUpperCase()}, ${bytes(d.file_size_bytes)}`} /> },
+    { key: "state", header: "State", cell: (d) => <State status={d.status} />, hideBelow: "sm" },
+    { key: "rows", header: "Rows", align: "right", cell: (d) => number(d.row_count) },
+    { key: "columns", header: "Columns", align: "right", cell: (d) => number(d.column_count), hideBelow: "lg" },
+    { key: "quality", header: "Data quality", align: "right", cell: (d) => (d.data_quality_score == null ? "—" : `${number(d.data_quality_score)}%`), hideBelow: "md" },
+    { key: "by", header: "Uploaded by", cell: (d) => d.owner.name, hideBelow: "xl" },
+    { key: "updated", header: "Changed", align: "right", cell: (d) => ago(d.updated_at), hideBelow: "lg" },
+    { key: "actions", header: "Actions", align: "right", cell: (d) => <QuietButton size="sm" onClick={() => setDeleting(d)}>Delete</QuietButton>, hideBelow: "sm" },
+  ]
+  return (
+    <>
+      <SearchField value={search} onChange={setSearch} placeholder="Search datasets" />
+      <Panel flush className="border-t-0">
+        <DataTable
+          label="Datasets" columns={columns} rows={list.rows} total={list.total} page={list.page} pageSize={list.pageSize} onPage={list.onPage}
+          error={list.error} onRetry={list.refetch} onOpen={(d) => router.push(`/owner/dashboard/datasets/${d.id}`)}
+          empty={wanted ? <Empty title="No dataset matches" /> : (
+            <Empty title="No datasets yet" action={<PageLink href="/owner/dashboard/upload-dataset">Upload a dataset</PageLink>}>Upload a CSV, Excel, JSON or Parquet file to work with it.</Empty>
+          )}
+        />
+      </Panel>
+      {deleting && (
+        <FormDialog
+          open onClose={() => setDeleting(null)} danger busy={remove.isPending} onSubmit={() => remove.mutate(deleting)}
+          title={`Delete ${deleting.name}?`} submit="Delete dataset" description="Charts and reports that use it can no longer read its data. This cannot be undone here."
+        />
+      )}
+    </>
+  )
+}

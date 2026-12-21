@@ -38,23 +38,6 @@ export interface MFASetupResponse {
   recovery_codes: string[]
 }
 
-export interface UserSessionItem {
-  id: string
-  device_name: string
-  os: string
-  browser: string
-  location: string
-  country?: string
-  city?: string
-  ip_address: string
-  user_agent?: string
-  is_active: boolean
-  is_current?: boolean
-  expires_at: string
-  last_active_at: string
-  created_at: string
-}
-
 export interface LoginHistoryItem {
   id: string
   ip_address: string
@@ -129,12 +112,6 @@ export async function enableMFA(
 /** POST /auth/mfa/disable → deactivates MFA with password confirmation */
 export async function disableMFA(password: string): Promise<{ message: string }> {
   const { data } = await api.post<{ message: string }>("/auth/mfa/disable", { password })
-  return data
-}
-
-/** GET /auth/sessions → returns all active login sessions */
-export async function getActiveSessions(): Promise<UserSessionItem[]> {
-  const { data } = await api.get<UserSessionItem[]>("/auth/sessions")
   return data
 }
 

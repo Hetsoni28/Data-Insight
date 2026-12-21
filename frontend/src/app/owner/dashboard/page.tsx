@@ -1,95 +1,44 @@
 "use client"
-import { useQuery } from "@tanstack/react-query"
-import { useAuth } from "@/hooks/useAuth"
-import api from "@/lib/api"
-import { DashboardSkeleton } from "@/components/organisms/PageSkeleton"
 
-import dynamic from "next/dynamic"
-import {
+import { change, compact, money, number, plural } from "@/components/owner/format"
+import { useOwnerData } from "@/components/owner/data"
+import { TimeChart } from "@/components/owner/charts"
+import { Attention } from "@/components/owner/home/Attention"
+import { SystemHealth } from "@/components/owner/home/SystemHealth"
+import { OwnerPage, Panel, RefreshButton, StatStrip } from "@/components/owner/ui"
+import type { Overview } from "@/components/owner/types"
+import { LatestActivity } from "@/components/owner/home/LatestActivity"
 
-
-  DynamicPlatformHealthOverview,
-  DynamicDashboardUsageChart,
-} from "@/components/charts/dynamic"
-
-const AnalyticsGrid = dynamic(
-  () => import("@/components/organisms/AnalyticsGrid").then((mod) => mod.AnalyticsGrid),
-  { ssr: false }
-)
-
-const ExecutiveBanner = dynamic(() => import('@/components/organisms/ExecutiveBanner').then(m => m.ExecutiveBanner), { ssr: false })
-const LiveKpiGrid = dynamic(() => import('@/components/organisms/LiveKpiGrid').then(m => m.LiveKpiGrid), { ssr: false })
-const DashboardActivityFeed = dynamic(() => import('@/components/organisms/DashboardActivityFeed').then(m => m.DashboardActivityFeed), { ssr: false })
-const ExecutiveAIPanel = dynamic(() => import('@/components/organisms/ExecutiveAIPanel').then(m => m.ExecutiveAIPanel), { ssr: false })
-
-export default function DashboardPage() {
-  const { data: user } = useAuth()
-  
-
-  const { data: dashboardData, isLoading: loadingDashboard } = useQuery({
-    queryKey: ['owner-dashboard-aggregation'],
-    queryFn: async () => {
-      const res = await api.get(`/owner/analytics/dashboard-aggregation`);
-      return res.data.data;
-    }
-  });
-  
-  const analytics = { data: dashboardData?.analytics_overview };
-  const aiOverview = { data: dashboardData?.ai_overview };
-  const revenueTrend = { data: dashboardData?.revenue };
-  const usersTrend = { data: dashboardData?.users };
-  
-  const loadingAnalytics = loadingDashboard;
-  const loadingAi = loadingDashboard;
-
-
-  if (loadingAnalytics || loadingAi) {
-    return (
-      <div className="min-h-screen bg-slate-50 dark:bg-background">
-        <DashboardSkeleton label="Loading the platform overview" />
-      </div>
-    )
-  }
+export default function OwnerHomePage() {
+  const overview = useOwnerData<Overview>("/owner/analytics/overview")
+  const daily = useOwnerData<{ data: { date: string; people: number; ai_requests: number }[] }>("/owner/analytics/daily")
+  const o = overview.data
 
   return (
-    <div className="p-4 md:p-8 max-w-[1800px] mx-auto space-y-8 pb-20 bg-slate-50 dark:bg-background min-h-screen">
-      <title>Platform Owner Dashboard | Data Insight</title>
-      
-      {/* 1. Executive Welcome Banner */}
-      <ExecutiveBanner user={user} kpis={analytics?.data} onOpenAiAssistant={() => {
-        // Dispatch a custom event that ExecutiveAIPanel listens to
-        window.dispatchEvent(new CustomEvent('toggle-executive-ai'))
-      }} />
+    <OwnerPage title="Overview" description="The state of your platform right now, and what needs you." actions={<RefreshButton />}>
+      <StatStrip
+        loading={!o} error={!o && overview.error} onRetry={overview.refetch}
+        stats={[
+          { label: "Monthly recurring revenue", value: money(o?.revenue.mrr), note: o && plural(o.revenue.paying, "paying organization") },
+          { label: "Active organizations", value: number(o?.organizations.active), note: o && `${number(o.organizations.new_30d)} new in 30 days` },
+          { label: "People signed in, 30 days", value: number(o?.users.signed_in_30d), note: o && `of ${plural(o.users.total, "active account")}` },
+          { label: "AI requests, 30 days", value: compact(o?.ai.requests_30d), note: o && change(o.ai.change) },
+        ]}
+      />
 
-      {/* 2. Platform Health Overview */}
-      <DynamicPlatformHealthOverview initialData={dashboardData?.health} />
+      <Attention />
 
-      {/* 3. Executive KPI Cards */}
-      <div className="mt-8">
-        <div className="mb-6">
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">Executive Metrics</h2>
-          <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Live performance indicators across the SaaS ecosystem.</p>
-        </div>
-        <LiveKpiGrid analytics={analytics?.data} aiOverview={aiOverview} />
-      </div>
-
-      {/* 4. Main Analytics Content Grid */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 mt-8">
-        <div className="xl:col-span-2 space-y-8">
-          <AnalyticsGrid 
-            analyticsData={{
-              revenue: revenueTrend?.data,
-              organizations: usersTrend?.data
-            }} 
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <Panel title="People who signed in" description="Different people per day, all organizations">
+          <TimeChart
+            label="People who signed in per day" x="date" data={daily.data?.data} error={daily.error} onRetry={daily.refetch}
+            series={[{ key: "people", name: "People" }]} kind="bar" empty="Nobody signed in during the last 30 days."
           />
-          <DynamicDashboardUsageChart />
-        </div>
-        
-        <div className="space-y-8">
-          <DashboardActivityFeed />
-          <ExecutiveAIPanel />
-        </div>
+        </Panel>
+        <LatestActivity />
       </div>
-    </div>
+
+      <SystemHealth />
+    </OwnerPage>
   )
 }

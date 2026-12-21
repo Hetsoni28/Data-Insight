@@ -1,59 +1,39 @@
-"use client";
-import { PageSkeleton } from "@/components/organisms/PageSkeleton"
-import dynamic from "next/dynamic"
+"use client"
 
-import api from "@/lib/api";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react"
+import { useOwnerData, useTab } from "@/components/owner/data"
+import { duration, number } from "@/components/owner/format"
+import { AnnouncementDialog } from "@/components/owner/support/AnnouncementDialog"
+import { Incidents } from "@/components/owner/support/Incidents"
+import { TicketsTable } from "@/components/owner/support/TicketsTable"
+import { OwnerPage, QuietButton, RefreshButton, StatStrip, TabBar } from "@/components/owner/ui"
 
+interface Dashboard {
+  open: number; in_progress: number; critical: number; open_incidents: number
+  first_response_minutes: number | null; resolution_minutes: number | null
+}
 
-
-const SupportHero = dynamic(() => import('@/components/organisms/SupportHero').then(m => m.SupportHero), { ssr: false })
-const SupportKpiDashboard = dynamic(() => import('@/components/organisms/SupportKpiDashboard').then(m => m.SupportKpiDashboard), { ssr: false })
-const TicketManagementGrid = dynamic(() => import('@/components/organisms/TicketManagementGrid').then(m => m.TicketManagementGrid), { ssr: false })
-const PlatformIncidents = dynamic(() => import('@/components/organisms/PlatformIncidents').then(m => m.PlatformIncidents), { ssr: false })
-
-export default function SupportCenterPage() {
-  const { data: dashboardData, isLoading: loadingDashboard } = useQuery({
-    queryKey: ['support-dashboard'],
-    queryFn: async () => {
-      const res = await api.get("/support/dashboard");
-      return res.data;
-    }
-  });
-
-  const { data: tickets, isLoading: loadingTickets } = useQuery({
-    queryKey: ['support-tickets'],
-    queryFn: async () => {
-      const res = await api.get("/support/tickets");
-      return res.data;
-    }
-  });
-
-  const { data: incidents, isLoading: loadingIncidents } = useQuery({
-    queryKey: ['support-incidents'],
-    queryFn: async () => {
-      const res = await api.get("/support/incidents");
-      return res.data;
-    }
-  });
-
-  const loading = loadingDashboard || loadingTickets || loadingIncidents;
-
-  if (loading) return <PageSkeleton variant="list" />
-
+export default function SupportPage() {
+  const [tab, setTab] = useTab(["tickets", "incidents"])
+  const [announcing, setAnnouncing] = useState(false)
+  const { data: d, error, refetch } = useOwnerData<Dashboard>("/support/dashboard")
   return (
-    <div className="p-8 max-w-[1600px] mx-auto space-y-2 pb-24">
-      <SupportHero activeIncidents={dashboardData?.kpis?.activeIncidents ?? 0} />
-      <SupportKpiDashboard data={dashboardData} />
-      
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-        <div className="xl:col-span-2 space-y-8">
-          <TicketManagementGrid tickets={tickets || []} />
-        </div>
-        <div className="xl:col-span-1 space-y-8">
-          <PlatformIncidents incidents={incidents || []} />
-        </div>
-      </div>
-    </div>
-  );
+    <OwnerPage
+      title="Support" description="Problems of your customers, and announcements to them."
+      actions={<><RefreshButton /><QuietButton onClick={() => setAnnouncing(true)}>Send an announcement</QuietButton></>}
+    >
+      <StatStrip
+        loading={!d} error={!d && error} onRetry={refetch}
+        stats={[
+          { label: "Not solved yet", value: number(d && d.open + d.in_progress), note: d && `${number(d.in_progress)} being worked on` },
+          { label: "Urgent", value: number(d?.critical), tone: d?.critical ? "bad" : undefined },
+          { label: "Time to first answer", value: duration(d?.first_response_minutes), note: "On average" },
+          { label: "Time to solve", value: duration(d?.resolution_minutes), note: "On average" },
+        ]}
+      />
+      <TabBar label="Support" value={tab} onChange={setTab} tabs={[{ value: "tickets", label: "Tickets" }, { value: "incidents", label: "Incidents", count: d?.open_incidents }]} />
+      {tab === "tickets" ? <TicketsTable /> : <Incidents />}
+      {announcing && <AnnouncementDialog onClose={() => setAnnouncing(false)} />}
+    </OwnerPage>
+  )
 }

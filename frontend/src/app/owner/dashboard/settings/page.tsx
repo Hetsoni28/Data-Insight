@@ -1,116 +1,20 @@
 "use client"
-import { PageSkeleton } from "@/components/organisms/PageSkeleton"
-import dynamic from "next/dynamic"
-import { useState, useEffect } from "react"
-import { Building2, Save, Loader2, Settings2 } from "lucide-react"
-import { useAuth } from "@/hooks/useAuth"
-import { useRouter } from "next/navigation"
-import { toast } from "sonner"
-import { StateLayout } from "@/components/molecules/StateLayout"
-import { AccessRestrictedIllustration } from "@/components/molecules/AccessRestrictedIllustration"
-import { PageHeader } from "@/components/molecules/PageHeader"
-import { Button } from "@/components/ui/button"
-import { TenantService, Tenant } from "@/lib/tenant.service"
-import { getActiveUsers, getPendingUsers } from "@/lib/users.service"
-import { WebhooksService, Webhook } from "@/lib/webhooks.service"
 
-
-
-const SettingsGrid = dynamic(() => import('@/components/organisms/SettingsGrid').then(m => m.SettingsGrid), { ssr: false })
+import type { Tenant } from "@/lib/tenant.service"
+import { useOwnerData } from "@/components/owner/data"
+import { OrganizationForm, OrganizationPlan } from "@/components/owner/settings/OrganizationForm"
+import { Loading, OwnerPage, Panel, Problem } from "@/components/owner/ui"
 
 export default function SettingsPage() {
-  const router = useRouter()
-  const { data: user } = useAuth()
-  const [tenant, setTenant] = useState<Tenant | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
-  const [companyName, setCompanyName] = useState("")
-  const [domain, setDomain] = useState("")
-  const [customDomain, setCustomDomain] = useState("")
-  const [customDomainStatus, setCustomDomainStatus] = useState<string | null>(null)
-  const [industry, setIndustry] = useState("")
-  const [timezone, setTimezone] = useState("UTC")
-  const [currency, setCurrency] = useState("USD")
-  const [primaryColor, setPrimaryColor] = useState("#059669")
-  const [accentColor, setAccentColor] = useState("#10b981")
-  const [customLogoUrl, setCustomLogoUrl] = useState("")
-  const [webhooks, setWebhooks] = useState<Webhook[]>([])
-  const [newWebhookUrl, setNewWebhookUrl] = useState("")
-  const [activeMembers, setActiveMembers] = useState(0)
-  const [pendingMembers, setPendingMembers] = useState(0)
-
-  useEffect(() => {
-    if (user && !user.is_owner && user.role !== "org_admin") return router.push("/owner/dashboard")
-    if (user) loadData()
-  }, [user, router])
-
-  const loadData = async () => {
-    try {
-      const [tenantData, activeUsers, pendingUsers, webhooksData] = await Promise.all([
-        TenantService.getMe(), getActiveUsers(), getPendingUsers(), WebhooksService.getWebhooks().catch(() => [])
-      ])
-      setTenant(tenantData)
-      setCompanyName(tenantData.name)
-      setDomain(tenantData.domain || "")
-      setCustomDomain(tenantData.custom_domain || "")
-      setCustomDomainStatus(tenantData.custom_domain_status || null)
-      setIndustry(tenantData.industry || "")
-      setTimezone(tenantData.timezone || "UTC")
-      setCurrency(tenantData.currency || "USD")
-      if (tenantData.white_label_config) {
-        setPrimaryColor(tenantData.white_label_config.primaryColor || "#059669")
-        setAccentColor(tenantData.white_label_config.accentColor || "#10b981")
-        setCustomLogoUrl(tenantData.white_label_config.customLogoUrl || "")
-      }
-      setWebhooks(webhooksData)
-      setActiveMembers(activeUsers.length + 1)
-      setPendingMembers(pendingUsers.length)
-    } catch { toast.error("Failed to load organization profile.") } finally { setIsLoading(false) }
-  }
-
-  const handleSave = async () => {
-    if (!companyName.trim()) return toast.error("Company name cannot be empty.")
-    setIsSaving(true)
-    try {
-      await TenantService.updateMe({ 
-        name: companyName, domain: domain || undefined, custom_domain: customDomain || undefined, industry: industry || undefined, timezone, currency,
-        white_label_config: { primaryColor, accentColor, customLogoUrl },
-      })
-      toast.success("Settings Saved")
-    } catch { toast.error("Failed to update settings.") } finally { setIsSaving(false) }
-  }
-
-  const handleCreateWebhook = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!newWebhookUrl.trim()) return
-    try {
-      const webhook = await WebhooksService.createWebhook("Integration Webhook", newWebhookUrl, ["*"])
-      setWebhooks([webhook, ...webhooks]); setNewWebhookUrl(""); toast.success("Webhook created")
-    } catch { toast.error("Failed to create webhook") }
-  }
-
-  const handleDeleteWebhook = async (id: string) => {
-    try { await WebhooksService.deleteWebhook(id); setWebhooks(webhooks.filter(w => w.id !== id)); toast.success("Webhook deleted") } catch { toast.error("Failed to delete webhook") }
-  }
-
-  const handleDeleteOrganization = () => { if (confirm("WARNING: Irreversible!")) if (confirm("Confirm?")) toast.error("Cannot delete demo org") }
-
-  if (!user || (!user.is_owner && user.role !== "org_admin")) return (
-    <div className="p-8 max-w-3xl mx-auto min-h-[calc(100vh-100px)]">
-      <StateLayout illustration={<AccessRestrictedIllustration />} headline="Access Restricted" description="No permission." primaryAction={{ label: "Dashboard", icon: <Building2 className="w-4 h-4" />, onClick: () => router.push("/owner/dashboard") }} />
-    </div>
-  )
-  if (isLoading) return <PageSkeleton variant="settings" />
-
+  const { data, error, refetch } = useOwnerData<Tenant>("/tenants/me")
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-8 pb-24">
-      <PageHeader 
-        title="System Settings" description="Manage organization profile, branding, and security." icon={Settings2}
-        action={<Button onClick={handleSave} disabled={isSaving || !companyName.trim()} className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-md">{isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}{isSaving ? "Saving..." : "Save Changes"}</Button>}
-      />
-      <SettingsGrid 
-        tenant={tenant} companyName={companyName} setCompanyName={setCompanyName} domain={domain} setDomain={setDomain} customDomain={customDomain} setCustomDomain={setCustomDomain} customDomainStatus={customDomainStatus} industry={industry} setIndustry={setIndustry} timezone={timezone} setTimezone={setTimezone} currency={currency} setCurrency={setCurrency} customLogoUrl={customLogoUrl} setCustomLogoUrl={setCustomLogoUrl} primaryColor={primaryColor} setPrimaryColor={setPrimaryColor} accentColor={accentColor} setAccentColor={setAccentColor} webhooks={webhooks} newWebhookUrl={newWebhookUrl} setNewWebhookUrl={setNewWebhookUrl} handleCreateWebhook={handleCreateWebhook} handleDeleteWebhook={handleDeleteWebhook} activeMembers={activeMembers} pendingMembers={pendingMembers} onManageTeamClick={() => router.push("/owner/dashboard/users")} onManageBillingClick={() => router.push("/owner/dashboard/subscriptions")} handleDeleteOrganization={handleDeleteOrganization}
-      />
-    </div>
+    <OwnerPage title="Settings" description="The organization your own account belongs to.">
+      {data ? (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <OrganizationForm key={data.id} organization={data} />
+          <OrganizationPlan organization={data} />
+        </div>
+      ) : <Panel>{error ? <Problem error={error} onRetry={refetch} /> : <Loading rows={6} />}</Panel>}
+    </OwnerPage>
   )
 }

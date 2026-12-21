@@ -92,6 +92,8 @@ api.interceptors.response.use(
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
     const status = error.response?.status;
     const message = error.response?.data?.message;
+    // The owner pages show their own errors, with a button to try again
+    const ownerPage = /^\/?(owner|admin|support|leads)\//.test(originalRequest?.url ?? "");
 
     // Handle 401 Unauthorized with Refresh Token Rotation (RTR)
     if (status === 401 && originalRequest && !originalRequest._retry) {
@@ -176,7 +178,7 @@ api.interceptors.response.use(
       case 502:
       case 503:
       case 504:
-        if (!originalRequest.url?.includes("/insights") && !originalRequest.url?.includes("/charts")) {
+        if (!ownerPage && !originalRequest.url?.includes("/insights") && !originalRequest.url?.includes("/charts")) {
           showToastOnce("error", "We are experiencing technical difficulties. Please try again shortly.");
         }
         break;
@@ -184,8 +186,7 @@ api.interceptors.response.use(
       default: {
           // Suppress network error toasts for background dashboard metric calls —
           // these fail gracefully in the UI (e.g. "Metrics unavailable") without toast spam.
-          const silentPaths = ["/owner/analytics", "/owner/ai", "/owner/storage", "/owner/support", "/viewer/"];
-          const isSilent = silentPaths.some(p => originalRequest.url?.includes(p));
+          const isSilent = ownerPage || originalRequest.url?.includes("/viewer/");
           if (!error.response && !isSilent) {
             showToastOnce("error", "Network error. Please check your internet connection.");
           }

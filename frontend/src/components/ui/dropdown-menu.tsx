@@ -303,20 +303,3 @@ export function DropdownMenuLabel({ className, ...props }: React.HTMLAttributes<
     />
   )
 }
-
-// ---------------------------------------------------------------------------
-// Header • used for entity name headers (org name, user name, etc.)
-// Shows the entity name in normal case with a subtitle below it
-// ---------------------------------------------------------------------------
-export function DropdownMenuHeader({
-  title,
-  subtitle,
-  className,
-}: { title: string; subtitle?: string; className?: string }) {
-  return (
-    <div className={cn("px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 mb-1", className)}>
-      <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">{title}</p>
-      {subtitle && <p className="text-xs text-slate-400 mt-0.5 truncate">{subtitle}</p>}
-    </div>
-  )
-}

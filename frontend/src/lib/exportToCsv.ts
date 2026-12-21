@@ -14,7 +14,9 @@ export function exportToCsv(filename: string, rows: Record<string, any>[]) {
 
   const escape = (value: any): string => {
     if (value === null || value === undefined) return "";
-    const str = String(value);
+    let str = String(value);
+    // Excel would run text that starts like this as a formula
+    if (typeof value === "string" && /^[=+\-@\t\r]/.test(str)) str = `'${str}`;
     // Wrap in quotes if contains comma, newline, or quote
     if (str.includes(",") || str.includes("\n") || str.includes('"')) {
       return `"${str.replace(/"/g, '""')}"`;

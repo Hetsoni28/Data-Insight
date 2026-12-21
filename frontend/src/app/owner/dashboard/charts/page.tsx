@@ -1,13 +1,13 @@
-"use client"
-import dynamic from "next/dynamic"
-import React from "react"
+import { ChartsTable } from "@/components/owner/saved-charts/ChartsTable"
+import { OwnerPage, PrimaryLink, RefreshButton } from "@/components/owner/ui"
 
-const AnalystChartsShell = dynamic(() => import('@/components/organisms/AnalystChartsShell').then(m => m.AnalystChartsShell), { ssr: false })
-
-export default function OwnerChartsPage() {
+export default function ChartsPage() {
   return (
-    <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-slate-950 overflow-hidden">
-      <AnalystChartsShell />
-    </div>
+    <OwnerPage
+      title="Charts" description="Saved charts of the workspace that is open. Everybody in the workspace can see them."
+      actions={<><RefreshButton /><PrimaryLink href="/owner/dashboard/charts/new">Create chart</PrimaryLink></>}
+    >
+      <ChartsTable />
+    </OwnerPage>
   )
 }
