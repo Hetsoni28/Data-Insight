@@ -83,7 +83,7 @@ function SidebarBody({ user, workspaces = [], activeWs = null, loadingWs = false
             onMouseLeave={() => setTip(false)}
             onFocus={() => setTip(true)}
             onBlur={() => setTip(false)}
-            className="relative ml-auto rounded-md p-1.5 text-emerald-100/45 outline-none transition-colors hover:bg-white/6 hover:text-white focus-visible:ring-2 focus-visible:ring-emerald-300/60"
+            className="relative ml-auto rounded-md p-1.5 text-emerald-100/65 outline-none transition-colors hover:bg-white/6 hover:text-white focus-visible:ring-2 focus-visible:ring-emerald-300/60"
           >
             <PanelLeftClose className="h-4 w-4" />
             {tip && (

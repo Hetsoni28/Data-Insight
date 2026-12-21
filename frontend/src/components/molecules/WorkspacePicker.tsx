@@ -195,7 +195,7 @@ export function WorkspacePicker({ workspaces, activeWs, loadingWs, isCollapsed =
                   <span className="block truncate text-[13.5px] font-semibold leading-tight text-white">
                     {activeWs?.name ?? "Choose a workspace"}
                   </span>
-                  <span className="block truncate text-[11.5px] leading-tight text-emerald-100/50">
+                  <span className="block truncate text-[11.5px] leading-tight text-emerald-100/70">
                     {workspaces.length === 1 ? "Workspace" : `${workspaces.length} workspaces`}
                   </span>
                 </span>

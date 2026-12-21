@@ -57,7 +57,7 @@ export function SidebarUserMenu({ user, handleLogout, isCollapsed = false }: Sid
               <>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-medium leading-tight text-white">{name}</span>
-                  <span className="block truncate text-[11.5px] leading-tight text-emerald-100/50">{ROLE_LABEL[roleKey] ?? roleKey}</span>
+                  <span className="block truncate text-[11.5px] leading-tight text-emerald-100/70">{ROLE_LABEL[roleKey] ?? roleKey}</span>
                 </span>
                 <ChevronsUpDown className="h-4 w-4 shrink-0 text-emerald-100/40 transition-colors group-hover:text-emerald-50/80" />
               </>

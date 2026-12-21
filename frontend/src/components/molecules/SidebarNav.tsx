@@ -117,8 +117,8 @@ export function SidebarNav({ navGroups, isCollapsed = false, onNavigate, scope }
                   aria-controls={listId}
                   className={cn(
                     "group/head mb-1 flex h-7 w-full items-center gap-1 rounded-md px-2.5 text-left text-[11px] font-medium uppercase tracking-[0.08em] outline-none transition-colors",
-                    "text-emerald-100/45 hover:text-emerald-50/80 focus-visible:ring-2 focus-visible:ring-emerald-300/60",
-                    holdsActive && "cursor-default hover:text-emerald-100/45",
+                    "text-emerald-100/65 hover:text-emerald-50/80 focus-visible:ring-2 focus-visible:ring-emerald-300/60",
+                    holdsActive && "cursor-default hover:text-emerald-100/65",
                   )}
                 >
                   <span className="flex-1 truncate">{group.title}</span>
@@ -182,7 +182,7 @@ export function SidebarNav({ navGroups, isCollapsed = false, onNavigate, scope }
                               aria-hidden
                               className={cn(
                                 "relative h-4.25 w-4.25 shrink-0 transition-colors duration-150",
-                                active ? "text-emerald-300" : "text-emerald-100/50 group-hover:text-emerald-50",
+                                active ? "text-emerald-300" : "text-emerald-100/70 group-hover:text-emerald-50",
                               )}
                               strokeWidth={active ? 2.1 : 1.8}
                             />
