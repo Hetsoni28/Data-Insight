@@ -1,365 +1,341 @@
+import re
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from loguru import logger
-from pydantic import BaseModel
-from sqlalchemy import desc, func, select, text
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_db, require_owner
 from app.core.tenant_cache import clear_tenant_cache
 from app.models.ai_token_usage import AITokenUsage
 from app.models.billing_activity import BillingActivity
 from app.models.invoice import Invoice, InvoiceStatus
-from app.models.operating_expense import OperatingExpense
-from app.models.storage import StorageFile
+from app.models.resource_request import ResourceRequest, ResourceRequestStatus
 from app.models.tenant import PlanType, Tenant
 from app.models.user import User
+from app.services.audit_service import AuditService
 from app.services.billing import cancel_stripe_subscription
 from app.services.entitlements import apply_plan
+from app.services.notification_service import NotificationService
+from app.services.platform_stats import iso, percent_change, utc_now
 from app.services.tenant import TenantService
 
 router = APIRouter()
 
-
-async def require_owner(current_user: User = Depends(get_current_user)) -> User:
-    if getattr(current_user, "role", "") != "owner" and not getattr(
-        current_user, "is_owner", False,
-    ):
-        raise HTTPException(status_code=403, detail="Not authorized")
-    return current_user
+EXISTS = Tenant.is_deleted == False
+ACTIVE = Tenant.is_active == True
 
 
-@router.get("/kpis")
-async def get_kpis(
-    db: AsyncSession = Depends(get_db), current_user: Any = Depends(require_owner),
+@router.get("/overview")
+async def get_billing_overview(
+    db: AsyncSession = Depends(get_db), _: User = Depends(require_owner),
 ) -> Any:
-    """Get high-level revenue and subscription KPIs."""
-    # Active subscriptions
-    active_subs_count = (
+    """Subscriptions, payments and AI cost. Amounts are in dollars."""
+    now = utc_now()
+    since = now - timedelta(days=30)
+
+    async def invoices(status: InvoiceStatus, *where) -> tuple[int, float]:
+        count, amount = (
+            await db.execute(
+                select(func.count(Invoice.id), func.sum(Invoice.amount)).where(
+                    Invoice.status == status, *where,
+                ),
+            )
+        ).one()
+        return count, round(float(amount or 0), 2)
+
+    active = await db.scalar(select(func.count(Tenant.id)).where(EXISTS, ACTIVE)) or 0
+    paying, mrr = (
+        await db.execute(
+            select(func.count(Tenant.id), func.sum(Tenant.mrr)).where(
+                EXISTS, ACTIVE, Tenant.mrr > 0,
+            ),
+        )
+    ).one()
+    mrr = float(mrr or 0)
+    cancelled = (
         await db.scalar(
-            select(func.count(Tenant.id)).where(
-                Tenant.is_active == True, Tenant.is_deleted == False,
+            select(func.count(func.distinct(BillingActivity.tenant_id))).where(
+                BillingActivity.event_type == "subscription_canceled",
+                BillingActivity.created_at >= since,
             ),
         )
         or 0
     )
-
-    trial_subs_count = (
-        await db.scalar(
-            select(func.count(Tenant.id)).where(
-                Tenant.plan == PlanType.starter, Tenant.is_active == True,
-            ),
-        )
-        or 0
-    )
-
-    # Calculate MRR (sum of all tenant MRRs where active)
-    total_mrr = (
-        await db.scalar(
-            select(func.sum(Tenant.mrr)).where(
-                Tenant.is_active == True, Tenant.is_deleted == False,
-            ),
-        )
-        or 0.0
-    )
-
-    arr = total_mrr * 12
-
-    # Revenue data
-    total_revenue = (
-        await db.scalar(
-            select(func.sum(Invoice.amount)).where(Invoice.status == InvoiceStatus.paid),
-        )
-        or 0.0
-    )
-
-    failed_payments = (
-        await db.scalar(
-            select(func.sum(Invoice.amount)).where(
-                Invoice.status == InvoiceStatus.failed,
-            ),
-        )
-        or 0.0
-    )
-
-    # Advanced KPIs
-    arpu = (total_mrr / active_subs_count) if active_subs_count else 0.0
-    # Calculate churn: tenants that became inactive in the last 30 days
-    thirty_days_ago = datetime.now(timezone.utc) - timedelta(days=30)
-    cancelled_count = (
-        await db.scalar(
-            select(func.count(Tenant.id)).where(
-                Tenant.is_active == False,
-                Tenant.updated_at >= thirty_days_ago,
-                Tenant.is_deleted == False,
-            ),
-        )
-        or 0
-    )
-    total_start_count = max(active_subs_count + cancelled_count, 1)
-    churn_rate = round((cancelled_count / total_start_count) * 100, 2)
-    ltv = (arpu / (churn_rate / 100)) if churn_rate > 0 else 0.0
-
-    # Real Profitability based on costs
-    # Total Operating Expenses
-    total_operating_cost = (
-        await db.scalar(select(func.sum(OperatingExpense.amount))) or 0.0
-    )
-
-    # Total AI Costs
-    total_ai_cost = await db.scalar(select(func.sum(AITokenUsage.cost_usd))) or 0.0
-
-    # Calculate real profits based on historical revenue vs costs
-    # Using total_revenue as the basis for gross profit calculation
-    gross_profit = total_revenue - total_ai_cost
-    operating_profit = gross_profit - total_operating_cost
-    net_profit = operating_profit  # Assuming no tax logic yet
-
-    # We don't have line items in Invoices yet, so these return 0 for now
-    ai_revenue = 0.0
-    storage_revenue = 0.0
-    api_revenue = 0.0
-
-    # Real Sparklines: Last 7 months revenue
-    now = datetime.now(timezone.utc)
-    start_date = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    for _ in range(6):
-        start_date = (start_date - timedelta(days=1)).replace(day=1)
-
-    sparkline_stmt = (
-        select(
-            func.date_trunc("month", Invoice.invoice_date).label("month"),
-            func.sum(Invoice.amount).label("total"),
-        )
-        .where(Invoice.status == InvoiceStatus.paid, Invoice.invoice_date >= start_date)
-        .group_by(text("1"))
-    )
-    sparkline_result = (await db.execute(sparkline_stmt)).all()
-    sparkline_by_month = {}
-    for row in sparkline_result:
-        dt = (
-            row.month
-            if not isinstance(row.month, str)
-            else datetime.fromisoformat(row.month)
-        )
-        sparkline_by_month[dt.strftime("%Y-%m")] = float(row.total or 0.0)
-
-    sparkline_revenue = []
-    current_month = start_date
-    for i in range(7):
-        key = current_month.strftime("%Y-%m")
-        sparkline_revenue.append(sparkline_by_month.get(key, 0.0))
-        current_month = (current_month + timedelta(days=32)).replace(day=1)
-
-    # ── Growth % fields ──────────────────────────────────────────────────────
-    # Reuse sparkline_by_month (already fetched) — zero extra DB queries.
-    # Compare this calendar month's paid invoice revenue vs the prior month.
-    # MRR and ARR share the same % because ARR = MRR × 12 (scalar multiple).
-    this_month_key = now.strftime("%Y-%m")
-    prior_month_key = (now.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
-
-    this_month_rev = sparkline_by_month.get(this_month_key, 0.0)
-    prior_month_rev = sparkline_by_month.get(prior_month_key, 0.0)
-
-    if prior_month_rev > 0:
-        revenue_growth_pct = round((this_month_rev - prior_month_rev) / prior_month_rev * 100, 2)
-        mrr_growth_pct = revenue_growth_pct   # MRR proxy via invoice revenue
-        arr_growth_pct = revenue_growth_pct   # ARR = MRR × 12 → same % change
-    else:
-        # No prior month data yet — return None so frontend shows "—" not "∞"
-        revenue_growth_pct = None
-        mrr_growth_pct = None
-        arr_growth_pct = None
-
-    return {
-        "mrr": total_mrr,
-        "arr": arr,
-        "total_revenue": total_revenue,
-        "active_subscriptions": active_subs_count,
-        "trial_subscriptions": trial_subs_count,
-        "failed_payments": failed_payments,
-        "arpu": arpu,
-        "ltv": ltv,
-        "churn_rate": churn_rate,
-        "gross_profit": gross_profit,
-        "net_profit": net_profit,
-        "operating_profit": operating_profit,
-        "ai_revenue": ai_revenue,
-        "storage_revenue": storage_revenue,
-        "api_revenue": api_revenue,
-        "sparkline_revenue": sparkline_revenue,
-        # Month-over-month growth percentages (None when no prior month data)
-        "mrr_growth_pct": mrr_growth_pct,
-        "arr_growth_pct": arr_growth_pct,
-        "revenue_growth_pct": revenue_growth_pct,
-    }
-
-
-@router.get("/revenue-trends")
-async def get_revenue_trends(
-    db: AsyncSession = Depends(get_db), current_user: Any = Depends(require_owner),
-) -> Any:
-    """Get revenue charts and plan distribution."""
-    # Group by plan
-    plan_dist = (
+    plans = (
         await db.execute(
             select(Tenant.plan, func.count(Tenant.id), func.sum(Tenant.mrr))
-            .where(Tenant.is_active == True, Tenant.is_deleted == False)
-            .group_by(Tenant.plan),
+            .where(EXISTS, ACTIVE)
+            .group_by(Tenant.plan)
+            .order_by(desc(func.sum(Tenant.mrr))),
         )
     ).all()
 
-    distribution = []
-    for plan, count, revenue in plan_dist:
-        distribution.append(
-            {"plan": plan.title(), "count": count, "revenue": float(revenue or 0)},
-        )
-
-    # Group revenue by month for the last 6 months (simplification)
-    now = datetime.now(timezone.utc)
-    start_date = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    for _ in range(5):
-        start_date = (start_date - timedelta(days=1)).replace(day=1)
-
-    rev_stmt = (
-        select(
-            func.date_trunc("month", Invoice.invoice_date).label("month"),
-            func.sum(Invoice.amount).label("total"),
-        )
-        .where(Invoice.status == InvoiceStatus.paid, Invoice.invoice_date >= start_date)
-        .group_by(text("1"))
+    _count, collected = await invoices(InvoiceStatus.paid, Invoice.invoice_date >= since)
+    _count, before = await invoices(
+        InvoiceStatus.paid,
+        Invoice.invoice_date >= since - timedelta(days=30),
+        Invoice.invoice_date < since,
     )
-    rev_result = (await db.execute(rev_stmt)).all()
-    rev_by_month = {}
-    for row in rev_result:
-        dt = (
-            row.month
-            if not isinstance(row.month, str)
-            else datetime.fromisoformat(row.month)
+    _count, collected_total = await invoices(InvoiceStatus.paid)
+    failed_count, failed_amount = await invoices(InvoiceStatus.failed)
+    overdue_count, overdue_amount = await invoices(
+        InvoiceStatus.pending, Invoice.due_date < now,
+    )
+    ai_cost = float(
+        await db.scalar(
+            select(func.sum(AITokenUsage.cost_usd)).where(AITokenUsage.created_at >= since),
         )
-        rev_by_month[dt.strftime("%Y-%m")] = float(row.total or 0.0)
-
-    months = []
-    current_month = start_date
-    for i in range(6):
-        key = current_month.strftime("%Y-%m")
-        months.append(
-            {
-                "name": current_month.strftime("%b"),
-                "revenue": rev_by_month.get(key, 0.0),
-            },
-        )
-        current_month = (current_month + timedelta(days=32)).replace(day=1)
-
-    return {"revenue_history": months, "plan_distribution": distribution}
+        or 0,
+    )
+    return {
+        "mrr": round(mrr, 2),
+        "arr": round(mrr * 12, 2),
+        "active": active,
+        "paying": paying,
+        "average_mrr": round(mrr / paying, 2) if paying else None,
+        "cancelled_30d": cancelled,
+        "collected_30d": collected,
+        "collected_change": percent_change(collected, before),
+        "collected_total": collected_total,
+        "failed": {"count": failed_count, "amount": failed_amount},
+        "overdue": {"count": overdue_count, "amount": overdue_amount},
+        "ai_cost_30d": round(ai_cost, 2),
+        # Share of the money that came in over the same 30 days
+        "ai_cost_share": round(ai_cost / collected * 100, 1) if collected else None,
+        "plans": [
+            {"plan": plan, "organizations": count, "mrr": round(float(amount or 0), 2)}
+            for plan, count, amount in plans
+        ],
+    }
 
 
 @router.get("/organizations")
-async def get_subscription_organizations(
-    db: AsyncSession = Depends(get_db),
-    current_user: Any = Depends(require_owner),
+async def get_subscriptions(
+    search: str | None = None,
+    plan: PlanType | None = None,
+    status: str | None = Query(None, pattern="^(active|suspended|cancelled)$"),
     skip: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=100),
+    limit: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_owner),
 ) -> Any:
-    """Advanced subscription table data."""
+    """Every organization with its plan, renewal and payments."""
+    where = [EXISTS]
+    if search and search.strip():
+        where.append(Tenant.name.ilike(f"%{search.strip()}%"))
+    if plan:
+        where.append(Tenant.plan == plan.value)
+    if status == "active":
+        where.append(ACTIVE)
+    elif status:
+        where.append(Tenant.is_active == False)
+        ended = Tenant.subscription_status == "canceled"
+        where.append(ended if status == "cancelled" else ~ended)
+
     tenants = (
+        await db.scalars(
+            select(Tenant).where(*where)
+            .order_by(desc(Tenant.mrr), Tenant.name).offset(skip).limit(limit),
+        )
+    ).all()
+    ids = [t.id for t in tenants]
+    people = dict(
         (
             await db.execute(
-                select(Tenant)
-                .where(Tenant.is_deleted == False)
-                .order_by(desc(Tenant.created_at))
-                .offset(skip)
-                .limit(limit),
+                select(User.tenant_id, func.count(User.id))
+                .where(User.tenant_id.in_(ids), User.is_active == True)
+                .group_by(User.tenant_id),
             )
-        )
-        .scalars()
-        .all()
+        ).tuples().all(),
     )
-
-    result = []
-    for t in tenants:
-        # Get real user count
-        user_count = (
-            await db.scalar(select(func.count(User.id)).where(User.tenant_id == t.id))
-            or 0
-        )
-
-        # Get real storage used (bytes to GB)
-        storage_bytes = (
-            await db.scalar(
-                select(func.sum(StorageFile.file_size_bytes)).where(
-                    StorageFile.tenant_id == t.id,
-                ),
+    paid = {
+        row.tenant_id: row
+        for row in (
+            await db.execute(
+                select(
+                    Invoice.tenant_id,
+                    func.sum(Invoice.amount).label("total"),
+                    func.max(Invoice.invoice_date).label("last"),
+                )
+                .where(Invoice.tenant_id.in_(ids), Invoice.status == InvoiceStatus.paid)
+                .group_by(Invoice.tenant_id),
             )
-            or 0
-        )
-        storage_gb = storage_bytes / (1024**3)
+        ).all()
+    }
 
-        result.append(
+    def state(tenant: Tenant) -> str:
+        if tenant.is_active:
+            return "active"
+        return "cancelled" if tenant.subscription_status == "canceled" else "suspended"
+
+    return {
+        "total": await db.scalar(select(func.count(Tenant.id)).where(*where)) or 0,
+        "data": [
             {
-                "id": t.id,
+                "id": str(t.id),
                 "name": t.name,
                 "plan": t.plan,
+                "status": state(t),
                 "billing_cycle": t.billing_cycle,
-                "mrr": float(t.mrr),
-                "status": "Active" if t.is_active else "Suspended",
-                "users": user_count,
-                "storage_used": round(storage_gb, 2),
-                "created_at": t.created_at.isoformat(),
-            },
-        )
-    return {"data": result}
+                "mrr": round(float(t.mrr or 0), 2),
+                "users": people.get(t.id, 0),
+                "max_users": t.max_users,
+                "current_period_end": iso(t.current_period_end),
+                "cancel_at": iso(t.cancel_at),
+                "in_stripe": bool(t.stripe_subscription_id),
+                "db_connection_type": t.db_connection_type,
+                "provisioning_status": t.provisioning_status,
+                "paid_total": round(float(paid[t.id].total), 2) if t.id in paid else 0.0,
+                "last_payment_at": iso(paid[t.id].last) if t.id in paid else None,
+                "created_at": iso(t.created_at),
+            }
+            for t in tenants
+        ],
+    }
 
 
 @router.get("/invoices")
 async def get_invoices(
-    db: AsyncSession = Depends(get_db),
-    current_user: Any = Depends(require_owner),
+    tenant_id: uuid.UUID | None = None,
+    status: InvoiceStatus | None = None,
+    search: str | None = None,
     skip: int = Query(0, ge=0),
-    limit: int = Query(20, ge=1, le=100),
-    tenant_id: str | None = Query(None, description="Filter invoices by tenant UUID"),
+    limit: int = Query(20, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_owner),
 ) -> Any:
-    """Fetch global invoices, optionally filtered by tenant_id."""
-    query = (
-        select(Invoice, Tenant.name.label("tenant_name"))
-        .join(Tenant, Invoice.tenant_id == Tenant.id)
-        .order_by(desc(Invoice.invoice_date))
-    )
-
+    """The invoices of all organizations, the newest first."""
+    where = []
     if tenant_id:
-        from uuid import UUID as PyUUID
-
-        try:
-            query = query.where(Invoice.tenant_id == PyUUID(tenant_id))
-        except ValueError:
-            pass  # invalid UUID — ignore filter gracefully
-
-    invoices = (await db.execute(query.offset(skip).limit(limit))).all()
-
-    result = []
-    for inv, tenant_name in invoices:
-        result.append(
+        where.append(Invoice.tenant_id == tenant_id)
+    if status:
+        where.append(Invoice.status == status)
+    if search and search.strip():
+        like = f"%{search.strip()}%"
+        where.append(or_(Tenant.name.ilike(like), Invoice.stripe_invoice_id.ilike(like)))
+    query = (
+        select(Invoice, Tenant.name)
+        .join(Tenant, Invoice.tenant_id == Tenant.id)
+        .where(*where)
+    )
+    rows = (
+        await db.execute(query.order_by(desc(Invoice.invoice_date)).offset(skip).limit(limit))
+    ).all()
+    return {
+        "total": await db.scalar(select(func.count()).select_from(query.subquery())) or 0,
+        "data": [
             {
-                "id": str(inv.id),
-                "tenant_name": tenant_name,
-                "amount": float(inv.amount),
-                "currency": inv.currency,
-                "status": inv.status.value,
-                "date": inv.invoice_date.isoformat(),
-            },
-        )
+                "id": str(invoice.id),
+                "number": invoice.stripe_invoice_id or str(invoice.id)[:8].upper(),
+                "organization": organization,
+                "amount": float(invoice.amount),
+                "currency": invoice.currency,
+                "status": invoice.status.value,
+                "invoice_date": iso(invoice.invoice_date),
+                "due_date": iso(invoice.due_date),
+                "pdf_url": invoice.pdf_url,
+            }
+            for invoice, organization in rows
+        ],
+    }
 
-    return {"data": result}
+
+# ─── Requests for more capacity ───────────────────────────────────────────────
+
+
+class RequestAnswer(BaseModel):
+    status: ResourceRequestStatus
+    note: str | None = Field(default=None, max_length=1000)
+
+
+@router.get("/requests")
+async def get_capacity_requests(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_owner),
+) -> Any:
+    """What organizations asked for: more storage, AI tokens or their own database."""
+    rows = (
+        await db.execute(
+            select(ResourceRequest, Tenant.name, User.full_name, User.email)
+            .join(Tenant, ResourceRequest.tenant_id == Tenant.id)
+            .outerjoin(User, ResourceRequest.user_id == User.id)
+            .order_by(desc(ResourceRequest.created_at))
+            .offset(skip)
+            .limit(limit),
+        )
+    ).all()
+    return {
+        "total": await db.scalar(select(func.count(ResourceRequest.id))) or 0,
+        "data": [
+            {
+                "id": str(request.id),
+                "organization": organization,
+                "user": full_name or email,
+                "resource_type": request.resource_type,
+                "current_capacity": request.current_capacity,
+                "requested_capacity": request.requested_capacity,
+                "reason": request.business_reason,
+                "status": request.status,
+                "note": request.admin_notes,
+                "created_at": iso(request.created_at),
+            }
+            for request, organization, full_name, email in rows
+        ],
+    }
+
+
+@router.patch("/requests/{request_id}")
+async def answer_capacity_request(
+    request_id: uuid.UUID,
+    answer: RequestAnswer,
+    db: AsyncSession = Depends(get_db),
+    owner: User = Depends(require_owner),
+) -> Any:
+    """Set the state of a request. The person who asked gets a notification.
+
+    This does not change any limit: that happens with the organization's plan.
+    """
+    request = await db.get(ResourceRequest, request_id)
+    if not request:
+        raise HTTPException(status_code=404, detail="Request not found")
+    request.status = answer.status.value
+    if answer.note is not None:
+        request.admin_notes = answer.note.strip() or None
+    if answer.status == ResourceRequestStatus.completed:
+        request.completed_at = utc_now()
+
+    what = request.resource_type.replace("_", " ")
+    state = answer.status.value.replace("_", " ")
+    await NotificationService.create_notification(
+        db,
+        title=f"Your request for more {what}: {state}",
+        message=request.admin_notes or f"The request for {request.requested_capacity} is now: {state}.",
+        category="Billing",
+        notif_type="billing.resource_request",
+        tenant_id=request.tenant_id,
+        user_id=request.user_id,
+    )
+    await AuditService.log(
+        db, "billing.request_answered", user_id=owner.id, actor_user_id=owner.id,
+        tenant_id=request.tenant_id, resource_type="resource_request",
+        resource_id=str(request.id), extra_metadata={"status": answer.status.value},
+    )
+    await db.commit()
+    return {"id": str(request.id), "status": request.status, "note": request.admin_notes}
 
 
 @router.post("/{tenant_id}/toggle-status")
 async def toggle_subscription_status(
     tenant_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: Any = Depends(require_owner),
+    current_user: User = Depends(require_owner),
 ) -> Any:
     """Toggle a tenant's active status."""
     tenant = await db.get(Tenant, tenant_id)
@@ -372,8 +348,9 @@ async def toggle_subscription_status(
     activity = BillingActivity(
         tenant_id=tenant.id,
         event_type="subscription_updated",
-        description=f"Subscription {'activated' if tenant.is_active else 'suspended'} by Platform Owner",
+        description=f"Subscription {'activated' if tenant.is_active else 'suspended'}",
         metadata_json={"is_active": tenant.is_active},
+        actor_id=current_user.id,
     )
     db.add(activity)
     await db.commit()
@@ -390,7 +367,7 @@ async def change_tenant_plan(
     tenant_id: uuid.UUID,
     payload: UpgradeRequest,
     db: AsyncSession = Depends(get_db),
-    current_user: Any = Depends(require_owner),
+    current_user: User = Depends(require_owner),
 ) -> Any:
     """Put a tenant on another plan, including its limits. Does not touch Stripe."""
     tenant = await db.get(Tenant, tenant_id)
@@ -403,8 +380,9 @@ async def change_tenant_plan(
         BillingActivity(
             tenant_id=tenant.id,
             event_type="subscription_updated",
-            description=f"Plan changed from {previous} to {tenant.plan} by Platform Owner",
+            description=f"Plan changed from {previous} to {tenant.plan}",
             metadata_json={"from": previous, "to": tenant.plan},
+            actor_id=current_user.id,
         ),
     )
     await db.commit()
@@ -416,7 +394,7 @@ async def change_tenant_plan(
 async def cancel_subscription(
     tenant_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: Any = Depends(require_owner),
+    current_user: User = Depends(require_owner),
 ) -> Any:
     """Cancel a tenant's subscription in Stripe right away and suspend the tenant."""
     tenant = await db.get(Tenant, tenant_id)
@@ -442,11 +420,12 @@ async def cancel_subscription(
     activity = BillingActivity(
         tenant_id=tenant.id,
         event_type="subscription_canceled",
-        description="Subscription canceled by Platform Owner",
+        description="Subscription canceled",
         metadata_json={
             "reason": "owner_forced_cancellation",
             "stripe_cancelled": stripe_cancelled,
         },
+        actor_id=current_user.id,
     )
     db.add(activity)
     await db.commit()
@@ -458,13 +437,8 @@ async def cancel_subscription(
 # The raw DB URL is NEVER returned to the client — only provisioning status.
 # All URLs are encrypted (Fernet) before writing to the database.
 
-import re
 
-from pydantic import BaseModel as PydanticModel
-from pydantic import field_validator
-
-
-class ProvisionRequest(PydanticModel):
+class ProvisionRequest(BaseModel):
     db_url: str  # Plain URL — encrypted on the server, never stored raw
 
     @field_validator("db_url")
@@ -495,6 +469,7 @@ def _log_provisioning(db: AsyncSession, tenant: Tenant, owner: User, text: str) 
             event_type="tenant_provisioning",
             description=text,
             metadata_json={"actor_id": str(owner.id)},
+            actor_id=owner.id,
         ),
     )
 
@@ -504,7 +479,7 @@ async def provision_dedicated_db(
     tenant_id: uuid.UUID,
     payload: ProvisionRequest,
     db: AsyncSession = Depends(get_db),
-    current_user: Any = Depends(require_owner),
+    current_user: User = Depends(require_owner),
 ) -> Any:
     """Test and save the connection of a dedicated database.
 
@@ -533,7 +508,7 @@ async def provision_dedicated_db(
 async def start_moving_to_dedicated_db(
     tenant_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: Any = Depends(require_owner),
+    current_user: User = Depends(require_owner),
 ) -> Any:
     """Move the organization's content to its own database, in the background.
 
@@ -559,7 +534,7 @@ async def start_moving_to_dedicated_db(
 async def cancel_moving(
     tenant_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: Any = Depends(require_owner),
+    current_user: User = Depends(require_owner),
 ) -> Any:
     """Cancel a move that does not finish. The data stays where it was."""
     from app.services.provisioning import cancel_move
@@ -578,7 +553,7 @@ async def cancel_moving(
 async def get_provisioning_status(
     tenant_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: Any = Depends(require_owner),
+    current_user: User = Depends(require_owner),
 ) -> Any:
     """Return only the provisioning status of a tenant.
     The dedicated_db_url is NEVER included in the response — only metadata.
@@ -601,7 +576,7 @@ async def get_provisioning_status(
 async def deprovision_tenant_db(
     tenant_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: Any = Depends(require_owner),
+    current_user: User = Depends(require_owner),
 ) -> Any:
     """Return to the shared database.
 
@@ -633,226 +608,35 @@ async def deprovision_tenant_db(
     return {"status": "shared", "message": "The saved connection was removed."}
 
 
-@router.get("/analytics/ai-costs")
-async def get_ai_costs(
-    db: AsyncSession = Depends(get_db), current_user: Any = Depends(require_owner),
-) -> Any:
-    """Real AI provider costs dynamically calculated from token usage."""
-    # Group costs by model
-    costs = (
-        await db.execute(
-            select(AITokenUsage.model, func.sum(AITokenUsage.cost_usd)).group_by(
-                AITokenUsage.model,
-            ),
-        )
-    ).all()
-
-    total_cost = sum([float(c[1] or 0) for c in costs])
-
-    total_mrr = (
-        await db.scalar(
-            select(func.sum(Tenant.mrr)).where(
-                Tenant.is_active == True, Tenant.is_deleted == False,
-            ),
-        )
-        or 0.0
-    )
-
-    providers = []
-    colors = ["#10a37f", "#d97757", "#4285f4", "#8b5cf6"]
-    for i, (model, cost) in enumerate(costs):
-        c = float(cost or 0)
-        providers.append(
-            {
-                "name": model,
-                "cost": c,
-                "percentage": (c / total_cost * 100) if total_cost > 0 else 0,
-                "color": colors[i % len(colors)],
-            },
-        )
-
-    return {
-        "total_estimated_cost": total_cost,
-        "margin": 100 - ((total_cost / total_mrr) * 100) if total_mrr > 0 else 100,
-        "providers": sorted(providers, key=lambda x: x["cost"], reverse=True),
-    }
-
-
-@router.get("/analytics/forecast")
-async def get_revenue_forecast(
-    db: AsyncSession = Depends(get_db), current_user: Any = Depends(require_owner),
-) -> Any:
-    """Generate a revenue forecast based on historical Invoice data trend."""
-    total_mrr = (
-        await db.scalar(
-            select(func.sum(Tenant.mrr)).where(
-                Tenant.is_active == True, Tenant.is_deleted == False,
-            ),
-        )
-        or 0.0
-    )
-
-    # Calculate historical average growth rate from the last 6 months of invoices
-    now = datetime.now(timezone.utc)
-    historical_months = []
-
-    # We'll calculate total revenue for the 6 previous months
-    for i in range(6, 0, -1):
-        month_start = (now.replace(day=1) - timedelta(days=i * 30)).replace(
-            day=1, hour=0, minute=0, second=0, microsecond=0,
-        )
-        next_month_start = (month_start + timedelta(days=32)).replace(day=1)
-        month_rev = (
-            await db.scalar(
-                select(func.sum(Invoice.amount)).where(
-                    Invoice.status == InvoiceStatus.paid,
-                    Invoice.invoice_date >= month_start,
-                    Invoice.invoice_date < next_month_start,
-                ),
-            )
-            or 0.0
-        )
-        historical_months.append(float(month_rev))
-
-    growth_rates = []
-    for i in range(1, len(historical_months)):
-        prev = historical_months[i - 1]
-        curr = historical_months[i]
-        if prev > 0:
-            growth_rates.append((curr - prev) / prev)
-
-    avg_growth_rate = sum(growth_rates) / len(growth_rates) if growth_rates else 0.0
-    # Bound the growth rate to reasonable limits for forecasting (-10% to +20% max)
-    avg_growth_rate = max(-0.1, min(0.2, avg_growth_rate))
-
-    forecast = []
-    current_forecast = float(total_mrr)
-
-    current_month = now.replace(day=1)
-    for i in range(1, 7):
-        current_month = (current_month + timedelta(days=32)).replace(day=1)
-        current_forecast = current_forecast * (1 + avg_growth_rate)
-
-        forecast.append(
-            {
-                "name": current_month.strftime("%b"),
-                "expected": current_forecast,
-                "best_case": current_forecast * 1.05,
-                "worst_case": current_forecast * 0.95,
-            },
-        )
-
-    return {"forecast": forecast}
-
-
-@router.get("/analytics/health")
-async def get_financial_health(
-    db: AsyncSession = Depends(get_db), current_user: Any = Depends(require_owner),
-) -> Any:
-    """Platform financial health: an overall score and the facts behind it."""
-    active_subs = (
-        await db.scalar(
-            select(func.count(Tenant.id)).where(
-                Tenant.is_active == True, Tenant.is_deleted == False,
-            ),
-        )
-        or 0
-    )
-    total_mrr = (
-        await db.scalar(
-            select(func.sum(Tenant.mrr)).where(
-                Tenant.is_active == True, Tenant.is_deleted == False,
-            ),
-        )
-        or 0.0
-    )
-
-    since = datetime.now(timezone.utc) - timedelta(days=30)
-    paying_orgs = (
-        await db.scalar(
-            select(func.count(Tenant.id)).where(
-                Tenant.is_active == True, Tenant.is_deleted == False, Tenant.mrr > 0,
-            ),
-        )
-        or 0
-    )
-    new_orgs = (
-        await db.scalar(
-            select(func.count(Tenant.id)).where(
-                Tenant.created_at >= since, Tenant.is_deleted == False,
-            ),
-        )
-        or 0
-    )
-    revenue_30d = (
-        await db.scalar(
-            select(func.sum(Invoice.amount)).where(
-                Invoice.status == InvoiceStatus.paid, Invoice.invoice_date >= since,
-            ),
-        )
-        or 0.0
-    )
-    ai_cost_30d = (
-        await db.scalar(
-            select(func.sum(AITokenUsage.cost_usd)).where(
-                AITokenUsage.created_at >= since,
-            ),
-        )
-        or 0.0
-    )
-
-    # Simple real rules
-    score = 100
-    status = "Excellent"
-    if active_subs == 0:
-        score = 0
-        status = "Critical (No Users)"
-    elif active_subs < 5:
-        score -= 20
-        status = "Needs Attention"
-    if total_mrr < 1000:
-        score -= 10
-        if score < 80:
-            status = "Needs Attention"
-
-    return {
-        "score": max(0, min(100, score)),
-        "status": status,
-        "metrics": {
-            "active_organizations": active_subs,
-            "paying_organizations": paying_orgs,
-            "new_organizations_30d": new_orgs,
-            "mrr": round(total_mrr, 2),
-            "revenue_30d": round(revenue_30d, 2),
-            "ai_cost_30d": round(ai_cost_30d, 2),
-        },
-    }
-
-
 @router.get("/activity")
-async def get_global_billing_activity(
-    db: AsyncSession = Depends(get_db), current_user: Any = Depends(require_owner),
+async def get_billing_activity(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_owner),
 ) -> Any:
-    """Fetch recent global billing events."""
-    activities = (
+    """Payments, plan changes and requests of all organizations, the newest first."""
+    rows = (
         await db.execute(
-            select(BillingActivity, Tenant.name)
+            select(BillingActivity, Tenant.name, User.full_name, User.email)
             .join(Tenant, BillingActivity.tenant_id == Tenant.id)
+            .outerjoin(User, BillingActivity.actor_id == User.id)
             .order_by(desc(BillingActivity.created_at))
-            .limit(10),
+            .offset(skip)
+            .limit(limit),
         )
     ).all()
-
-    result = []
-    for act, tenant_name in activities:
-        result.append(
+    return {
+        "total": await db.scalar(select(func.count(BillingActivity.id))) or 0,
+        "data": [
             {
-                "id": act.id,
-                "tenant": tenant_name,
-                "type": act.event_type,
-                "description": act.description,
-                "date": act.created_at.isoformat(),
-            },
-        )
-
-    return {"data": result}
+                "id": str(activity.id),
+                "organization": organization,
+                "user": full_name or email,
+                "type": activity.event_type,
+                "description": activity.description,
+                "created_at": iso(activity.created_at),
+            }
+            for activity, organization, full_name, email in rows
+        ],
+    }

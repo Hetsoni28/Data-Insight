@@ -20,22 +20,18 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_shared_db
+from app.api.deps import get_shared_db, require_owner
 from app.core.config import settings
 from app.models.lead import Lead, LeadSource, LeadStatus
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import email as email_service
+from app.services.notification_service import NotificationService
+from app.services.platform_stats import iso
 
 router = APIRouter()
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
-
-
-async def _require_owner(current_user: User = Depends(get_current_user)) -> User:
-    if current_user.role != UserRole.owner:
-        raise HTTPException(status_code=403, detail="Not authorized.")
-    return current_user
 
 
 def _generate_lead_id(db_count: int) -> str:
@@ -70,12 +66,12 @@ def _lead_to_dict(lead: Lead) -> dict:
         "internal_notes": lead.internal_notes,
         "assigned_to": lead.assigned_to,
         "tenant_id": str(lead.tenant_id) if lead.tenant_id else None,
-        "created_at": lead.created_at.isoformat() if lead.created_at else None,
-        "updated_at": lead.updated_at.isoformat() if lead.updated_at else None,
-        "contacted_at": lead.contacted_at.isoformat() if lead.contacted_at else None,
-        "demo_at": lead.demo_at.isoformat() if lead.demo_at else None,
-        "approved_at": lead.approved_at.isoformat() if lead.approved_at else None,
-        "rejected_at": lead.rejected_at.isoformat() if lead.rejected_at else None,
+        "created_at": iso(lead.created_at),
+        "updated_at": iso(lead.updated_at),
+        "contacted_at": iso(lead.contacted_at),
+        "demo_at": iso(lead.demo_at),
+        "approved_at": iso(lead.approved_at),
+        "rejected_at": iso(lead.rejected_at),
     }
 
 
@@ -154,6 +150,11 @@ async def submit_inquiry(
         lead_id=lead_id,
     )
     db.add(lead)
+    await NotificationService.tell_platform_owner(
+        db, f"New lead: {payload.company_name}",
+        f"{payload.contact_person} asked for a demo.",
+        action_url="/owner/dashboard/leads", category="Organization",
+    )
     await db.commit()
     await db.refresh(lead)
 
@@ -202,7 +203,7 @@ async def list_leads(
     search: str | None = Query(None),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
-    current_user: User = Depends(_require_owner),
+    current_user: User = Depends(require_owner),
     db: AsyncSession = Depends(get_shared_db),
 ):
     offset = (page - 1) * limit
@@ -244,7 +245,7 @@ async def list_leads(
 
 @router.get("/stats", summary="Pipeline stats — count per status (owner only)")
 async def get_pipeline_stats(
-    current_user: User = Depends(_require_owner),
+    current_user: User = Depends(require_owner),
     db: AsyncSession = Depends(get_shared_db),
 ):
     result = await db.execute(
@@ -263,7 +264,7 @@ async def get_pipeline_stats(
 @router.get("/{lead_id}", summary="Get single lead detail (owner only)")
 async def get_lead(
     lead_id: str,
-    current_user: User = Depends(_require_owner),
+    current_user: User = Depends(require_owner),
     db: AsyncSession = Depends(get_shared_db),
 ):
     lead = await db.scalar(select(Lead).where(Lead.lead_id == lead_id))
@@ -283,7 +284,7 @@ async def get_lead(
 async def update_lead_status(
     lead_id: str,
     payload: UpdateStatusPayload,
-    current_user: User = Depends(_require_owner),
+    current_user: User = Depends(require_owner),
     db: AsyncSession = Depends(get_shared_db),
 ):
     lead = await db.scalar(select(Lead).where(Lead.lead_id == lead_id))
@@ -318,7 +319,7 @@ async def update_lead_status(
 async def update_lead_notes(
     lead_id: str,
     payload: UpdateNotesPayload,
-    current_user: User = Depends(_require_owner),
+    current_user: User = Depends(require_owner),
     db: AsyncSession = Depends(get_shared_db),
 ):
     lead = await db.scalar(select(Lead).where(Lead.lead_id == lead_id))

@@ -5,6 +5,7 @@ import hmac
 import mimetypes
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -149,8 +150,13 @@ async def ensure_private_bucket(bucket: str) -> None:
     await asyncio.to_thread(_sync)
 
 
-async def get_signed_url(bucket: str, path: str, expires_in: int = 3600) -> str:
-    """Generate a signed download URL valid for `expires_in` seconds (or local URL fallback)."""
+async def get_signed_url(
+    bucket: str, path: str, expires_in: int = 3600, *, save_as: str | None = None,
+) -> str:
+    """Generate a signed download URL valid for `expires_in` seconds (or local URL fallback).
+
+    With `save_as` the browser saves the file under that name.
+    """
 
     def _sync():
         if is_local_storage():
@@ -161,11 +167,41 @@ async def get_signed_url(bucket: str, path: str, expires_in: int = 3600) -> str:
             return (
                 f"/api/v1/storage/{quote(bucket)}/{quote(path)}"
                 f"?expires={expires}&signature={signature}"
+                + (f"&save_as={quote(save_as, safe='')}" if save_as else "")
             )
 
         client = _client()
-        result = client.storage.from_(bucket).create_signed_url(path, expires_in)
+        result = client.storage.from_(bucket).create_signed_url(
+            path, expires_in, {"download": save_as} if save_as else {},
+        )
         return result["signedURL"]
+
+    return await asyncio.to_thread(_sync)
+
+
+async def stored_file_facts(bucket: str, path: str) -> dict | None:
+    """Size and time of a stored file; None when it does not exist."""
+
+    def _sync():
+        if is_local_storage():
+            local_path = LOCAL_UPLOADS_DIR / bucket / path
+            if not local_path.exists():
+                return None
+            stat = local_path.stat()
+            return {
+                "size_bytes": stat.st_size,
+                "made_at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+            }
+
+        folder, _, name = path.rpartition("/")
+        found = _client().storage.from_(bucket).list(folder, {"search": name})
+        entry = next((item for item in found if item["name"] == name), None)
+        if not entry:
+            return None
+        return {
+            "size_bytes": (entry.get("metadata") or {}).get("size"),
+            "made_at": entry.get("updated_at") or entry.get("created_at"),
+        }
 
     return await asyncio.to_thread(_sync)
 

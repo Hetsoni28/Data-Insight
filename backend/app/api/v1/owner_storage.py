@@ -2,7 +2,7 @@ import asyncio
 import os
 import tempfile
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import quote
@@ -18,14 +18,14 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse
 from loguru import logger
-from pydantic import BaseModel
-from sqlalchemy import and_, desc, func, or_, select
+from pydantic import BaseModel, Field
+from sqlalchemy import and_, case, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_db, require_owner
 from app.core.config import settings
-from app.db.router import from_dedicated_databases
+from app.db.router import from_dedicated_databases, sum_everywhere
 from app.models.audit_log import AuditLog
 from app.models.dataset import Dataset
 from app.models.storage import (
@@ -43,127 +43,100 @@ from app.services.backups import (
     request_backup,
     write_zip,
 )
+from app.services.platform_stats import iso, per_day
 from app.worker.tasks.backup_tasks import restore_backup_task, run_backup_task
 
 router = APIRouter(prefix="", tags=["owner-storage"])
 
 
-def require_owner(current_user: User = Depends(get_current_user)):
-    # Fallback to is_owner
-    if getattr(current_user, "role", "") != "owner" and not getattr(
-        current_user, "is_owner", False,
-    ):
-        raise HTTPException(status_code=403, detail="Not authorized")
-    return current_user
-
-
 @router.get("/overview")
 async def get_overview(
-    db: AsyncSession = Depends(get_db), current_user: User = Depends(require_owner),
+    db: AsyncSession = Depends(get_db), _: User = Depends(require_owner),
 ) -> Any:
-    """Get live KPIs for the Storage Command Center."""
-    # Total storage used (bytes)
-    total_size = await db.scalar(
-        select(func.sum(StorageFile.file_size_bytes)).where(
-            StorageFile.deleted_at.is_(None),
-        ),
+    """What is stored: the organizations' datasets, other files and backups."""
+    dataset_exists = Dataset.is_deleted == False
+    datasets = await sum_everywhere(db, select(func.count(Dataset.id)).where(dataset_exists))
+    dataset_bytes = await sum_everywhere(
+        db, select(func.sum(Dataset.file_size_bytes)).where(dataset_exists),
     )
-    total_size = int(total_size or 0)
-
-    # Total files
-    total_files = await db.scalar(
-        select(func.count(StorageFile.id)).where(StorageFile.deleted_at.is_(None)),
-    )
-
-    # Active buckets
-    total_buckets = await db.scalar(select(func.count(StorageBucket.id)))
-
-    # Storage by category
-    categories_res = await db.execute(
-        select(StorageFile.category, func.count(StorageFile.id))
-        .where(StorageFile.deleted_at.is_(None))
-        .group_by(StorageFile.category),
-    )
-    category_counts = {cat: count for cat, count in categories_res.all()}
-
-    # Backups
-    total_backups = await db.scalar(
-        select(func.count(StorageBackup.id)).where(StorageBackup.status == "completed"),
-    )
-
-    # Calculate costs
-    gb_used = float(total_size) / (1024**3)
-    storage_cost = gb_used * settings.STORAGE_COST_PER_GB
-
+    categories = (
+        await db.execute(
+            select(
+                StorageFile.category,
+                func.count(StorageFile.id),
+                func.sum(StorageFile.file_size_bytes),
+                func.sum(case((StorageFile.is_public == True, 1), else_=0)),
+            )
+            .where(StorageFile.deleted_at.is_(None))
+            .group_by(StorageFile.category),
+        )
+    ).all()
+    backups, backup_bytes = (
+        await db.execute(
+            select(func.count(StorageBackup.id), func.sum(StorageBackup.size_bytes)).where(
+                StorageBackup.status == "completed",
+            ),
+        )
+    ).one()
+    file_bytes = sum(int(size or 0) for _category, _count, size, _public in categories)
+    total = dataset_bytes + file_bytes + int(backup_bytes or 0)
     return {
-        "kpis": {
-            "total_storage_bytes": total_size,
-            "total_storage_gb": round(gb_used, 2),
-            "total_files": total_files or 0,
-            "active_buckets": total_buckets or 0,
-            "total_backups": total_backups or 0,
-            "storage_cost_usd": round(storage_cost, 2),
-            "categories": {
-                "dataset": category_counts.get("data", 0)
-                + category_counts.get("spreadsheet", 0),
-                "report": category_counts.get("document", 0),
-                "ai_generated": category_counts.get("ai_generated", 0)
-                + category_counts.get("other", 0),
-                "image": category_counts.get("image", 0),
-            },
+        "total_bytes": total,
+        "monthly_cost_usd": round(total / 1024**3 * settings.STORAGE_COST_PER_GB, 2),
+        "cost_per_gb": settings.STORAGE_COST_PER_GB,
+        "datasets": {"count": datasets, "bytes": dataset_bytes},
+        "files": {
+            "count": sum(count for _category, count, _size, _public in categories),
+            "bytes": file_bytes,
+            "public": sum(int(public or 0) for *_rest, public in categories),
         },
+        "backups": {"count": backups, "bytes": int(backup_bytes or 0)},
     }
 
 
 @router.get("/analytics")
 async def get_analytics(
-    db: AsyncSession = Depends(get_db), current_user: User = Depends(require_owner),
+    days: int = Query(30, ge=7, le=90),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_owner),
 ) -> Any:
-    """Get timeseries analytics for storage growth."""
-    # Query actual file created_at for time-series points.
-    # We group by day for the last 30 days.
-
-    thirty_days_ago = datetime.now(timezone.utc) - timedelta(days=30)
-
-    # Growth by day
-    # Detect dialect from DATABASE_URL setting (db.bind not available on async sessions)
-    db_url = str(settings.DATABASE_URL) if hasattr(settings, "DATABASE_URL") else ""
-    if "sqlite" in db_url:
-        day_expr = func.strftime("%Y-%m-%d", StorageFile.created_at).label("day")
-    else:
-        day_expr = func.date_trunc("day", StorageFile.created_at).label("day")
-
-    growth_query = (
-        select(day_expr, func.sum(StorageFile.file_size_bytes).label("size"))
-        .where(StorageFile.created_at >= thirty_days_ago)
-        .where(StorageFile.deleted_at.is_(None))
-        .group_by("day")
-        .order_by("day")
-    )
-    growth_res = await db.execute(growth_query)
-
-    trends = []
-    cumulative = 0
-    for row in growth_res.all():
-        cumulative += int(row.size or 0)
-        trends.append(
-            {
-                "date": (
-                    row.day
-                    if isinstance(row.day, str)
-                    else row.day.strftime("%Y-%m-%d")
-                ),
-                "daily_bytes": int(row.size or 0),
-                "cumulative_bytes": cumulative,
-            },
+    """How the datasets and files that exist today grew, day by day."""
+    async def datasets(session: AsyncSession) -> list[dict]:
+        return await per_day(
+            session, Dataset.created_at, days,
+            {"bytes": func.sum(Dataset.file_size_bytes)}, Dataset.is_deleted == False,
         )
 
-    return {"trends": trends}
+    parts = [
+        await datasets(db),
+        *(await from_dedicated_databases(db, datasets)).values(),
+        await per_day(
+            db, StorageFile.created_at, days,
+            {"bytes": func.sum(StorageFile.file_size_bytes)}, StorageFile.deleted_at.is_(None),
+        ),
+    ]
+    added = [
+        {"date": same_day[0]["date"], "added_bytes": int(sum(d["bytes"] for d in same_day))}
+        for same_day in zip(*parts, strict=True)
+    ]
+    now = await sum_everywhere(
+        db, select(func.sum(Dataset.file_size_bytes)).where(Dataset.is_deleted == False),
+    ) + int(
+        await db.scalar(
+            select(func.sum(StorageFile.file_size_bytes)).where(StorageFile.deleted_at.is_(None)),
+        )
+        or 0,
+    )
+    total = now - sum(day["added_bytes"] for day in added)  # what existed before
+    for day in added:
+        total += day["added_bytes"]
+        day["total_bytes"] = total
+    return {"data": added}
 
 
 @router.get("/organizations")
 async def get_organization_storage(
-    limit: int = Query(20, le=100),
+    limit: int = Query(200, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_owner),
 ) -> Any:
@@ -219,7 +192,7 @@ async def get_organization_storage(
                 "used_bytes": used_bytes,
                 "max_storage_gb": max_gb,
                 "file_count": row.file_count + (dedicated_datasets.get(row.id) or 0),
-                "percent_used": min(round(percent_used, 1), 100),
+                "percent_used": round(percent_used, 1),
             },
         )
 
@@ -257,12 +230,9 @@ async def get_buckets(
                 "name": bucket.name,
                 "type": bucket.bucket_type,
                 "is_public": bucket.is_public,
-                "region": bucket.region,
                 "file_count": count or 0,
                 "total_bytes": int(size or 0),
-                "created_at": (
-                    bucket.created_at.isoformat() if bucket.created_at else None
-                ),
+                "created_at": iso(bucket.created_at),
             },
         )
 
@@ -272,8 +242,9 @@ async def get_buckets(
 @router.get("/files")
 async def get_files(
     q: str | None = None,
-    bucket_id: str | None = None,
-    limit: int = Query(50, le=200),
+    bucket_id: uuid.UUID | None = None,
+    limit: int = Query(25, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_owner),
 ) -> Any:
@@ -284,8 +255,8 @@ async def get_files(
             StorageBucket.name.label("bucket_name"),
             Tenant.name.label("tenant_name"),
         )
-        .outerjoin(StorageBucket)
-        .outerjoin(Tenant)
+        .outerjoin(StorageBucket, StorageFile.bucket_id == StorageBucket.id)
+        .outerjoin(Tenant, StorageFile.tenant_id == Tenant.id)
         .where(StorageFile.deleted_at.is_(None))
     )
 
@@ -302,8 +273,10 @@ async def get_files(
     if bucket_id:
         query = query.where(StorageFile.bucket_id == bucket_id)
 
-    query = query.order_by(desc(StorageFile.created_at)).limit(limit)
-    result = await db.execute(query)
+    total = await db.scalar(query.with_only_columns(func.count(StorageFile.id))) or 0
+    result = await db.execute(
+        query.order_by(desc(StorageFile.created_at)).limit(limit).offset(offset),
+    )
 
     files = []
     for row in result.all():
@@ -318,16 +291,17 @@ async def get_files(
                 "is_public": f.is_public,
                 "bucket_name": row.bucket_name,
                 "tenant_name": row.tenant_name,
-                "created_at": f.created_at.isoformat() if f.created_at else None,
+                "created_at": iso(f.created_at),
             },
         )
 
-    return {"files": files}
+    return {"files": files, "total": total}
 
 
 @router.get("/backups")
 async def get_backups(
-    limit: int = Query(20, le=100),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_owner),
 ) -> Any:
@@ -336,7 +310,8 @@ async def get_backups(
         select(StorageBackup, Tenant.name)
         .outerjoin(Tenant, StorageBackup.tenant_id == Tenant.id)
         .order_by(desc(StorageBackup.started_at))
-        .limit(limit),
+        .limit(limit)
+        .offset(offset),
     )
     backups = result.all()
 
@@ -349,8 +324,8 @@ async def get_backups(
                 "status": b.status,
                 "size_bytes": int(b.size_bytes or 0),
                 "is_automated": b.is_automated,
-                "created_at": b.started_at.isoformat() if b.started_at else None,
-                "completed_at": b.completed_at.isoformat() if b.completed_at else None,
+                "created_at": iso(b.started_at),
+                "completed_at": iso(b.completed_at),
                 "tenant_id": str(b.tenant_id) if b.tenant_id else None,
                 "tenant_name": tenant_name,
                 "error_message": b.error_message,
@@ -359,6 +334,7 @@ async def get_backups(
             }
             for b, tenant_name in backups
         ],
+        "total": await db.scalar(select(func.count(StorageBackup.id))) or 0,
         "retention_days": settings.BACKUP_RETENTION_DAYS,
     }
 
@@ -489,8 +465,13 @@ async def get_activity(
 ) -> Any:
     """Get storage activity log."""
     query = (
-        select(StorageActivityLog, Tenant.name.label("tenant_name"))
-        .outerjoin(Tenant)
+        select(
+            StorageActivityLog,
+            Tenant.name.label("tenant_name"),
+            func.coalesce(User.full_name, User.email).label("user_name"),
+        )
+        .outerjoin(Tenant, StorageActivityLog.tenant_id == Tenant.id)
+        .outerjoin(User, StorageActivityLog.actor_id == User.id)
         .order_by(desc(StorageActivityLog.created_at))
         .limit(limit)
     )
@@ -505,46 +486,21 @@ async def get_activity(
                 "action": a.action,
                 "resource_type": a.resource_type,
                 "tenant_name": row.tenant_name,
+                "user_name": row.user_name,
                 "metadata": a.metadata_json,
-                "created_at": a.created_at.isoformat() if a.created_at else None,
+                "created_at": iso(a.created_at),
             },
         )
 
     return {"activities": activities}
 
 
-@router.get("/security")
-async def get_security(
-    db: AsyncSession = Depends(get_db), current_user: User = Depends(require_owner),
-) -> Any:
-    """How many stored files are public and how many are private."""
-    # Public vs Private files
-    public_count = await db.scalar(
-        select(func.count(StorageFile.id)).where(
-            StorageFile.is_public == True, StorageFile.deleted_at.is_(None),
-        ),
-    )
-    private_count = await db.scalar(
-        select(func.count(StorageFile.id)).where(
-            StorageFile.is_public == False, StorageFile.deleted_at.is_(None),
-        ),
-    )
-
-    return {
-        "security": {
-            "public_files": public_count or 0,
-            "private_files": private_count or 0,
-        },
-    }
-
-
-
 class BucketCreate(BaseModel):
-    name: str
+    # Supabase accepts lower case letters, digits, dots and dashes
+    name: str = Field(min_length=3, max_length=63, pattern=r"^[a-z0-9][a-z0-9.-]*[a-z0-9]$")
     bucket_type: str = "temp"
     is_public: bool = False
-    description: str | None = None
-    region: str = "us-east-1"
+    description: str | None = Field(default=None, max_length=500)
 
 
 async def _add_bucket(data: BucketCreate, db: AsyncSession) -> StorageBucket:
@@ -559,16 +515,18 @@ async def _add_bucket(data: BucketCreate, db: AsyncSession) -> StorageBucket:
                 data.name,
                 options={"public": data.is_public},
             )
-        except Exception:
-            # Continue even if it exists in Supabase
-            pass
+        except Exception as exc:
+            if "exist" not in str(exc).lower():  # an existing bucket is simply used
+                logger.error(f"[Storage] Bucket {data.name} not created: {exc}")
+                raise HTTPException(
+                    status_code=502, detail="The file storage did not create the bucket.",
+                )
 
     bucket = StorageBucket(
         name=data.name,
         bucket_type=data.bucket_type,
         is_public=data.is_public,
         description=data.description,
-        region=data.region,
     )
     db.add(bucket)
     return bucket
@@ -638,6 +596,7 @@ async def upload_platform_file(
         StorageActivityLog(
             action="file.uploaded",
             resource_type="file",
+            actor_id=current_user.id,
             metadata_json={
                 "file_name": original_name,
                 "file_id": str(record.id),
@@ -679,14 +638,28 @@ async def delete_bucket(
     if not bucket:
         raise HTTPException(status_code=404, detail="Bucket not found")
 
+    files = await db.scalar(
+        select(func.count(StorageFile.id)).where(
+            StorageFile.bucket_id == bucket.id, StorageFile.deleted_at.is_(None),
+        ),
+    )
+    if files:
+        raise HTTPException(
+            status_code=409, detail="This bucket still has files. Delete them first.",
+        )
+
     from app.core import storage as storage_core
 
     if not storage_core.is_local_storage():
         try:
             client = storage_core._client()
-            client.storage.delete_bucket(bucket.name)
-        except Exception:
-            pass
+            await asyncio.to_thread(client.storage.delete_bucket, bucket.name)
+        except Exception as exc:
+            if "not found" not in str(exc).lower():
+                logger.error(f"[Storage] Bucket {bucket.name} not deleted: {exc}")
+                raise HTTPException(
+                    status_code=502, detail="The file storage did not delete the bucket.",
+                )
 
     await db.delete(bucket)
     await db.commit()
@@ -713,10 +686,20 @@ async def delete_file(
 
     try:
         await storage_core.delete_file(bucket_name, file.file_path)
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.error(f"[Storage] File {file.id} not deleted: {exc}")
+        raise HTTPException(status_code=502, detail="The file could not be deleted.")
 
     file.deleted_at = datetime.now(timezone.utc)
+    db.add(
+        StorageActivityLog(
+            action="file.deleted",
+            resource_type="file",
+            tenant_id=file.tenant_id,
+            actor_id=current_user.id,
+            metadata_json={"file_name": file.file_name, "bucket": bucket_name},
+        ),
+    )
     await db.commit()
     return {"message": "File deleted successfully"}
 
@@ -748,6 +731,7 @@ async def download_file(
         action="file.downloaded",
         resource_type="file",
         tenant_id=file.tenant_id,
+        actor_id=current_user.id,
         metadata_json={
             "file_name": file.file_name,
             "file_id": str(file.id),

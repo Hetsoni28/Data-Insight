@@ -2,6 +2,7 @@ import logging
 import os
 import uuid
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import cast
 
 from google import genai
@@ -11,9 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
 from app.core.config import settings
-from app.models.ai_ops import AIProvider, AIUsageLog, ProviderStatus
+from app.models.ai_token_usage import AITokenUsage
 from app.models.tenant import Tenant
 from app.models.user import User
+from app.services.platform_stats import utc_now
 
 GEMINI_API_KEY = settings.GEMINI_API_KEY or ""
 logger = logging.getLogger(__name__)
@@ -74,20 +76,21 @@ class GeminiService:
         users_result = await db.execute(select(func.count(User.id)))
         total_users = users_result.scalar() or 0
 
-        # AI Health & Metrics
-        providers_result = await db.execute(select(AIProvider))
-        providers = providers_result.scalars().all()
-        total_providers = len(providers)
-        online_providers = sum(
-            1 for p in providers if p.status == ProviderStatus.ONLINE
-        )
-
-        usage_result = await db.execute(
-            select(func.count(AIUsageLog.id), func.sum(AIUsageLog.cost_usd)),
-        )
-        usage_stats = usage_result.one()  # an aggregate always returns one row
-        total_ai_requests = int(usage_stats[0] or 0)
-        total_ai_cost = float(usage_stats[1] or 0.0)
+        # AI usage as it is recorded for every answered request
+        total_ai_requests, total_ai_tokens, total_ai_cost = (
+            await db.execute(
+                select(
+                    func.count(AITokenUsage.id),
+                    func.coalesce(func.sum(AITokenUsage.total_tokens), 0),
+                    func.coalesce(func.sum(AITokenUsage.cost_usd), 0.0),
+                ).where(AITokenUsage.created_at >= utc_now() - timedelta(days=30)),
+            )
+        ).one()
+        providers = [
+            name
+            for name, key in (("Groq", settings.GROQ_API_KEY), ("Gemini", settings.GEMINI_API_KEY))
+            if key
+        ]
 
         # Recent Audit Logs
         from sqlalchemy import desc
@@ -126,9 +129,8 @@ class GeminiService:
         ORGANIZATION DETAILS:
         {tenants_summary_str}
         
-        AI Providers: {online_providers}/{total_providers} online
-        Total AI Requests: {total_ai_requests}
-        Total AI API Cost: ${total_ai_cost:.2f}
+        AI providers that are set up: {', '.join(providers) or 'none'}
+        AI in the last 30 days: {total_ai_requests} requests, {total_ai_tokens} tokens, ${total_ai_cost:.2f}
         
         RECENT AUDIT LOGS (Last 15 events):
         {audit_logs_str}
@@ -149,9 +151,8 @@ class GeminiService:
             context = await self._get_platform_context(db, tenant_id)
 
         system_instruction = f"""
-        You are the Data Insight Owner AI Command Center.
-        You are an elite, executive-level AI assistant for the platform owner.
-        You have direct access to the SaaS platform data.
+        You are the assistant of the owner of Data Insight, a B2B analytics product.
+        You can read the numbers below. You cannot change anything.
         
         {context}
         

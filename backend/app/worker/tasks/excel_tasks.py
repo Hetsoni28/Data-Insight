@@ -275,21 +275,21 @@ async def _get_ai_content(
         from app.core.config import settings
         from app.services.ai.router import LLMRouter
 
-        ov = profile.get("overview", {})
-        row_count = ov.get("row_count") or len(df)
-        col_count = ov.get("column_count") or len(df.columns)
-        quality = ov.get("quality_score") or profile.get("quality_score") or 0
-        missing_pct = (
-            ov.get("missing_cells_pct") or profile.get("missing_cells_pct") or 0
-        )
-        dup_rows = ov.get("duplicate_rows") or profile.get("duplicate_rows") or 0
+        # AI describes the file as it was uploaded: `df` is the cleaned copy, in which
+        # empty cells are filled and repeated rows are gone
+        uploaded = profile.get("original_stats") or profile
+        uploaded_columns = uploaded.get("columns") or {}
+        row_count = uploaded.get("row_count") or len(df)
+        col_count = len(df.columns)
+        quality = uploaded.get("quality_score") or 0
+        missing_pct = uploaded.get("sparsity_pct") or 0
+        dup_rows = uploaded.get("duplicate_rows") or 0
 
         # Build per-column stats summary (real data, no fake values)
         col_summary_lines = []
-        for col in df.columns[:20]:  # limit to 20 cols for prompt size
+        for col in df.columns[:40]:  # limit for prompt size
             dtype = str(df[col].dtype)
-            nc = int(df[col].null_count())
-            np_ = round(nc / row_count * 100, 1) if row_count else 0
+            np_ = (uploaded_columns.get(col) or {}).get("null_pct") or 0
             uc = int(df[col].n_unique())
             extras = ""
             num_types = (
@@ -352,7 +352,8 @@ Return ONLY this exact JSON structure (no markdown, no explanation):
   }}
 }}
 
-Write column_descriptions for ALL {col_count} columns. Return ONLY valid JSON."""
+Write column_descriptions for every column listed above. Use only the numbers given here
+and never estimate or invent one. Use simple words. Return ONLY valid JSON."""
 
         router = LLMRouter(
             groq_api_key=settings.GROQ_API_KEY,
@@ -362,7 +363,8 @@ Write column_descriptions for ALL {col_count} columns. Return ONLY valid JSON.""
             prompt=prompt,
             task_type="deep_report",
             temperature=0.2,
-            max_tokens=3000,
+            max_tokens=8000,  # what a model thinks counts too, and a cut-off answer is lost
+            json_mode=True,
         )
         if session and dataset:
             from app.services.ai_usage import record_ai_usage
@@ -433,6 +435,9 @@ async def _generate_ai_excel_safe(task, dataset_id: str, user_id: str):
             if not dataset:
                 logger.error(f"Dataset {dataset_id} not found")
                 return
+            if task.request.retries and dataset.status == DatasetStatus.ready and dataset.excel_url:
+                logger.info(f"The files of {dataset_id} were made by another job")
+                return
 
             try:
                 # 1. Download File
@@ -471,16 +476,9 @@ async def _generate_ai_excel_safe(task, dataset_id: str, user_id: str):
                 total_rows = len(df_original)
                 logger.info(f"Dataset loaded: {total_rows:,} rows × {len(df_original.columns)} cols")
 
-                # ── Smart sampling strategy ────────────────────────────────────
-                # For very large datasets (>500K rows):
-                #   - Run cleaner on FULL dataset → exact duplicate/null counts
-                #   - Profile a 500K sample → fast column-level stats
-                #   - Write up to 1M rows to Excel (Excel's hard limit anyway)
-                # For small datasets (<500K rows):
-                #   - Process everything on the full dataset
-                PROFILE_SAMPLE = 500_000
-                AI_SAMPLE = 100_000
-                EXCEL_MAX = 1_048_575
+                # Figures come from every row. Only a file beyond this is measured on a
+                # random sample, and then the report says so.
+                PROFILE_SAMPLE = 5_000_000
 
                 # 3. Clean the FULL dataset — always exact counts regardless of size
                 logger.info("Cleaning full dataset...")
@@ -504,6 +502,9 @@ async def _generate_ai_excel_safe(task, dataset_id: str, user_id: str):
                 profile = DataProfiler.profile_dataframe(df_sample)
 
                 # Inject EXACT counts from the full-dataset cleaning (overrides sampled stats)
+                if total_rows > PROFILE_SAMPLE:
+                    original_profile["sampled_rows"] = len(original_sample)
+                    original_profile["duplicate_rows"] = cleaning_metrics["duplicates_removed"]
                 original_profile["row_count"] = total_rows
                 original_profile["column_count"] = len(df_original.columns)
                 profile["row_count"] = len(df_cleaned)
@@ -511,23 +512,14 @@ async def _generate_ai_excel_safe(task, dataset_id: str, user_id: str):
                 profile["original_stats"] = original_profile
                 profile["cleaning_metrics"] = cleaning_metrics
 
-                # 5. Sample for AI prompt (AI doesn't need 1.8M rows)
-                df_for_ai = df_cleaned if len(df_cleaned) <= AI_SAMPLE else df_cleaned.sample(n=AI_SAMPLE, seed=42)
-
-                # 6. For Excel data sheet: cap at Excel's row limit
-                df_for_excel = df_cleaned if len(df_cleaned) <= EXCEL_MAX else df_cleaned.head(EXCEL_MAX)
-                if len(df_cleaned) > EXCEL_MAX:
-                    logger.info(f"Dataset exceeds Excel row limit — writing first {EXCEL_MAX:,} rows")
-
                 # 7. Get AI Insights, then build Excel with smart row count
                 ai_content = await _get_ai_content(
-                    df_for_ai, profile, dataset.name, session, dataset, user_id,
+                    df_cleaned, profile, dataset.name, session, dataset, user_id,
                 )
                 from app.services.ingestion.excel_builder import AdvancedExcelBuilder
-                from app.services.ingestion.pdf_builder import AdvancedPdfBuilder
 
                 excel_bytes = AdvancedExcelBuilder(
-                    df=df_for_excel,
+                    df=df_cleaned,
                     profile=profile,
                     dataset_name=dataset.name,
                     ai_content=ai_content,
@@ -537,9 +529,12 @@ async def _generate_ai_excel_safe(task, dataset_id: str, user_id: str):
                     cleaning_metrics=cleaning_metrics,
                 ).build()
 
+                # The Excel file is still worth having when the PDF cannot be made
                 try:
+                    from app.services.ingestion.pdf_builder import AdvancedPdfBuilder
+
                     pdf_bytes = AdvancedPdfBuilder(
-                        df=df_for_ai,
+                        df=df_cleaned,
                         profile=profile,
                         dataset_name=dataset.name,
                         ai_content=ai_content,
@@ -595,6 +590,7 @@ async def _generate_ai_excel_safe(task, dataset_id: str, user_id: str):
                 dataset.excel_url = new_url
                 dataset.pdf_url = pdf_url
                 dataset.status = DatasetStatus.ready
+                dataset.error_message = None  # an earlier try may have failed
                 await session.commit()
 
                 # 8. Notify WebSocket
@@ -609,12 +605,14 @@ async def _generate_ai_excel_safe(task, dataset_id: str, user_id: str):
 
             except Exception as exc:
                 logger.exception(f"Generate AI Excel failed: {exc}")
-                try:
-                    dataset.status = DatasetStatus.error
-                    dataset.error_message = str(exc)[:500]
-                    await session.commit()
-                except Exception:
-                    pass
+                # It is only a failure for people when no other try follows
+                if task.request.retries >= task.max_retries:
+                    try:
+                        dataset.status = DatasetStatus.error
+                        dataset.error_message = str(exc)[:500]
+                        await session.commit()
+                    except Exception:
+                        pass
                 # Let Celery handle the retry — don't swallow it
                 raise task.retry(exc=exc)
 

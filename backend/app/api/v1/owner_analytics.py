@@ -1,816 +1,600 @@
-from datetime import datetime, timedelta, timezone
+"""Numbers about the whole platform, for the owner. Everything here is counted."""
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select, text
+import json
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, Query
+from loguru import logger
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db
-from app.db.content import is_content
-from app.db.router import from_dedicated_databases, sum_everywhere
+from app.api.deps import get_db, require_owner
+from app.db.router import sum_everywhere
 from app.models.ai_token_usage import AITokenUsage
+from app.models.billing_activity import BillingActivity
 from app.models.dataset import Dataset
-from app.models.invoice import Invoice
+from app.models.invoice import Invoice, InvoiceStatus
+from app.models.lead import Lead, LeadStatus
 from app.models.report import Report
+from app.models.resource_request import ResourceRequest, ResourceRequestStatus
+from app.models.storage import StorageBackup
+from app.models.support import (
+    PlatformIncident,
+    SupportTicket,
+    TicketPriority,
+    TicketStatus,
+)
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.models.user_session import UserSession
+from app.models.webhook import Webhook
+from app.models.webhook_delivery import WebhookDeliveryLog
+from app.services.ai.router import LLMRouter
+from app.services.platform_stats import (
+    iso,
+    last_months,
+    per_day,
+    per_month,
+    percent_change,
+    utc_now,
+)
 
 router = APIRouter()
 
-
-async def _build_daily_sparkline(
-    db: AsyncSession,
-    model,
-    date_col,
-    agg_col=None,
-    extra_filters=None,
-    days: int = 30,
-) -> list[float]:
-    """Build a list of daily aggregated values for the last `days` days.
-    If agg_col is None → COUNT(*), else → SUM(agg_col).
-    Returns a list of `days` floats (0.0 for missing days).
-    """
-    now = datetime.now(timezone.utc)
-    start = now - timedelta(days=days)
-
-    agg_expr = (
-        func.coalesce(func.sum(agg_col), 0.0)
-        if agg_col is not None
-        else func.count(model.id)
-    )
-
-    stmt = (
-        select(
-            func.date_trunc("day", date_col).label("day"),
-            agg_expr.label("val"),
-        )
-        .where(date_col >= start)
-        .group_by(text("day"))
-        .order_by(text("day"))
-    )
-    if extra_filters:
-        for f in extra_filters:
-            stmt = stmt.where(f)
-
-    rows = list((await db.execute(stmt)).all())
-    if is_content(model.__tablename__):
-
-        async def read(session):
-            return (await session.execute(stmt)).all()
-
-        for others in (await from_dedicated_databases(db, read)).values():
-            rows.extend(others)
-    by_day: dict[str, float] = {}
-    for row in rows:
-        day_key = (
-            row.day.strftime("%Y-%m-%d")
-            if hasattr(row.day, "strftime")
-            else str(row.day)[:10]
-        )
-        by_day[day_key] = by_day.get(day_key, 0.0) + float(row.val or 0)
-
-    result = []
-    for i in range(days):
-        d = (start + timedelta(days=i + 1)).strftime("%Y-%m-%d")
-        result.append(by_day.get(d, 0.0))
-    return result
+EXISTS = Tenant.is_deleted == False
+ACTIVE = Tenant.is_active == True
+PAID = Invoice.status == InvoiceStatus.paid
+PERIOD = timedelta(days=30)
 
 
-async def require_owner(current_user: User = Depends(get_current_user)) -> User:
-    if getattr(current_user, "role", "") != "owner" and not getattr(
-        current_user, "is_owner", False,
-    ):
-        raise HTTPException(status_code=403, detail="Not authorized")
-    return current_user
+async def _two_periods(db: AsyncSession, value, column, *where, everywhere: bool = False):
+    """The value for the last 30 days, and its change against the 30 days before."""
+    now = utc_now()
+
+    async def total(start, end) -> float:
+        statement = select(value).where(column >= start, column < end, *where)
+        if everywhere:
+            return await sum_everywhere(db, statement)
+        return float(await db.scalar(statement) or 0)
+
+    current = await total(now - PERIOD, now + timedelta(days=1))
+    return current, percent_change(current, await total(now - 2 * PERIOD, now - PERIOD))
 
 
-@router.get("/overview", summary="Executive Intelligence Overview KPIs")
-async def get_analytics_overview(
-    db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_owner),
+@router.get("/overview")
+async def get_overview(
+    db: AsyncSession = Depends(get_db), _: User = Depends(require_owner),
 ):
-    """Returns high-level KPIs for the Executive Intelligence Dashboard.
-    Calculates current metrics and compares them against the previous 30 days.
-    """
-    now = datetime.now(timezone.utc)
-    thirty_days_ago = now - timedelta(days=30)
-    sixty_days_ago = now - timedelta(days=60)
-    now.replace(hour=0, minute=0, second=0, microsecond=0)
+    """The main totals, and the last 30 days compared with the 30 days before."""
+    since = utc_now() - PERIOD
 
-    # 1. User Metrics
-    total_users = (
-        await db.execute(select(func.count(User.id)).where(User.is_active == True))
-    ).scalar_one()
-
-    # Active Users (Logins in last 30 days)
-    mau_stmt = select(func.count(func.distinct(UserSession.user_id))).where(
-        UserSession.created_at >= thirty_days_ago,
-    )
-    mau = (await db.execute(mau_stmt)).scalar_one()
-
-    # 2. Organization Metrics
-    total_orgs = (
+    organizations, active, paying, mrr = (
         await db.execute(
-            select(func.count(Tenant.id)).where(Tenant.is_deleted == False),
+            select(
+                func.count(Tenant.id),
+                func.sum(case((ACTIVE, 1), else_=0)),
+                func.sum(case((ACTIVE & (Tenant.mrr > 0), 1), else_=0)),
+                func.sum(case((ACTIVE, Tenant.mrr), else_=0.0)),
+            ).where(EXISTS),
         )
-    ).scalar_one()
-    active_orgs = (
-        await db.execute(
-            select(func.count(Tenant.id)).where(
-                Tenant.is_deleted == False, Tenant.is_active == True,
+    ).one()
+    users = await db.scalar(select(func.count(User.id)).where(User.is_active == True)) or 0
+    signed_in = (
+        await db.scalar(
+            select(func.count(func.distinct(UserSession.user_id))).where(
+                UserSession.last_active_at >= since,
             ),
         )
-    ).scalar_one()
-
-    new_orgs_last_30 = (
-        await db.execute(
-            select(func.count(Tenant.id)).where(Tenant.created_at >= thirty_days_ago),
-        )
-    ).scalar_one()
-    new_orgs_prev_30 = (
-        await db.execute(
-            select(func.count(Tenant.id)).where(
-                Tenant.created_at >= sixty_days_ago, Tenant.created_at < thirty_days_ago,
-            ),
-        )
-    ).scalar_one()
-    org_growth = (
-        (new_orgs_last_30 - new_orgs_prev_30) / max(new_orgs_prev_30, 1)
-    ) * 100
-
-    # 3. Revenue Metrics (MRR / ARR based on invoices)
-    mrr_stmt = select(func.sum(Invoice.amount)).where(
-        Invoice.status == "paid", Invoice.created_at >= thirty_days_ago,
+        or 0
     )
-    mrr = (await db.execute(mrr_stmt)).scalar_one() or 0  # invoices are in dollars
-    arr = mrr * 12
-
-    # Previous MRR for growth
-    prev_mrr_stmt = select(func.sum(Invoice.amount)).where(
-        Invoice.status == "paid",
-        Invoice.created_at >= sixty_days_ago,
-        Invoice.created_at < thirty_days_ago,
-    )
-    prev_mrr = (await db.execute(prev_mrr_stmt)).scalar_one() or 0
-    mrr_growth = ((mrr - prev_mrr) / max(prev_mrr, 1)) * 100
-
-    # 4. AI Metrics
-    ai_requests_stmt = select(func.count(AITokenUsage.id)).where(
-        AITokenUsage.created_at >= thirty_days_ago,
-    )
-    ai_requests = (await db.execute(ai_requests_stmt)).scalar_one()
-
-    prev_ai_requests_stmt = select(func.count(AITokenUsage.id)).where(
-        AITokenUsage.created_at >= sixty_days_ago,
-        AITokenUsage.created_at < thirty_days_ago,
-    )
-    prev_ai_requests = (await db.execute(prev_ai_requests_stmt)).scalar_one()
     orgs_using_ai = (
-        await db.execute(
+        await db.scalar(
             select(func.count(func.distinct(AITokenUsage.tenant_id))).where(
-                AITokenUsage.created_at >= thirty_days_ago,
+                AITokenUsage.created_at >= since,
             ),
         )
-    ).scalar_one()
-    ai_growth = ((ai_requests - prev_ai_requests) / max(prev_ai_requests, 1)) * 100
-
-    # 5. Platform Usage — datasets & reports with real period-over-period growth
-    total_datasets = await sum_everywhere(
-        db, select(func.count(Dataset.id)).where(Dataset.is_deleted == False),
-    )
-    total_reports = await sum_everywhere(db, select(func.count(Report.id)))
-
-    # Dataset growth: new datasets created last 30d vs prior 30d
-    new_datasets_stmt = select(func.count(Dataset.id)).where(
-        Dataset.created_at >= thirty_days_ago, Dataset.is_deleted == False,
-    )
-    new_datasets = await sum_everywhere(db, new_datasets_stmt)
-    prev_datasets_stmt = select(func.count(Dataset.id)).where(
-        Dataset.created_at >= sixty_days_ago,
-        Dataset.created_at < thirty_days_ago,
-        Dataset.is_deleted == False,
-    )
-    prev_datasets = await sum_everywhere(db, prev_datasets_stmt)
-    dataset_growth = round(
-        ((new_datasets - prev_datasets) / max(prev_datasets, 1)) * 100, 1,
+        or 0
     )
 
-    # Report growth: new reports created last 30d vs prior 30d
-    new_reports_stmt = select(func.count(Report.id)).where(
-        Report.created_at >= thirty_days_ago,
+    new_orgs, orgs_change = await _two_periods(
+        db, func.count(Tenant.id), Tenant.created_at, EXISTS,
     )
-    new_reports = await sum_everywhere(db, new_reports_stmt)
-    prev_reports_stmt = select(func.count(Report.id)).where(
-        Report.created_at >= sixty_days_ago, Report.created_at < thirty_days_ago,
+    new_users, users_change = await _two_periods(db, func.count(User.id), User.created_at)
+    collected, collected_change = await _two_periods(
+        db, func.sum(Invoice.amount), Invoice.invoice_date, PAID,
     )
-    prev_reports = await sum_everywhere(db, prev_reports_stmt)
-    report_growth = round(
-        ((new_reports - prev_reports) / max(prev_reports, 1)) * 100, 1,
+    requests, requests_change = await _two_periods(
+        db, func.count(AITokenUsage.id), AITokenUsage.created_at,
     )
-
-    # User growth (period-over-period, reusing org_growth variable)
-    new_users_stmt = select(func.count(User.id)).where(
-        User.created_at >= thirty_days_ago, User.is_active == True,
+    datasets_kept, reports_kept = Dataset.is_deleted == False, Report.is_deleted == False
+    new_datasets, datasets_change = await _two_periods(
+        db, func.count(Dataset.id), Dataset.created_at, datasets_kept, everywhere=True,
     )
-    new_users = (await db.execute(new_users_stmt)).scalar_one()
-    prev_users_stmt = select(func.count(User.id)).where(
-        User.created_at >= sixty_days_ago,
-        User.created_at < thirty_days_ago,
-        User.is_active == True,
-    )
-    prev_users = (await db.execute(prev_users_stmt)).scalar_one()
-    user_growth = round(((new_users - prev_users) / max(prev_users, 1)) * 100, 1)
-
-    # Build real 30-day daily sparklines
-    user_sparkline = await _build_daily_sparkline(
-        db, User, User.created_at, extra_filters=[User.is_active == True]
-    )
-    org_sparkline = await _build_daily_sparkline(
-        db, Tenant, Tenant.created_at, extra_filters=[Tenant.is_deleted == False]
-    )
-    revenue_sparkline = await _build_daily_sparkline(
-        db, Invoice, Invoice.created_at,
-        agg_col=Invoice.amount,
-        extra_filters=[Invoice.status == "paid"],
-    )
-    ai_sparkline = await _build_daily_sparkline(
-        db, AITokenUsage, AITokenUsage.created_at
-    )
-    dataset_sparkline = await _build_daily_sparkline(
-        db, Dataset, Dataset.created_at, extra_filters=[Dataset.is_deleted == False]
+    new_reports, reports_change = await _two_periods(
+        db, func.count(Report.id), Report.created_at, reports_kept, everywhere=True,
     )
 
+    mrr = float(mrr or 0)
     return {
-        "status": "success",
-        "data": {
-            "users": {
-                "total": total_users,
-                "mau": mau,
-                "new_last_30d": new_users,
-                "growth": user_growth,
-                "trend": f"{'+' if user_growth >= 0 else ''}{user_growth}%",
-                "sparkline": user_sparkline,
-            },
-            "organizations": {
-                "total": total_orgs,
-                "active": active_orgs,
-                "new": new_orgs_last_30,
-                "growth": round(org_growth, 1),
-                "sparkline": org_sparkline,
-            },
-            "revenue": {
-                "mrr": mrr,
-                "arr": arr,
-                "growth": round(mrr_growth, 1),
-                "sparkline": revenue_sparkline,
-            },
-            "ai": {
-                "total_requests": ai_requests,
-                # Share of active organizations that used AI in the last 30 days
-                "feature_adoption": round(
-                    min(orgs_using_ai / max(active_orgs, 1), 1) * 100, 1,
-                ),
-                "growth": round(ai_growth, 1),
-                "sparkline": ai_sparkline,
-            },
-            "platform": {
-                "datasets": total_datasets,
-                "reports": total_reports,
-                "dataset_growth": dataset_growth,
-                "report_growth": report_growth,
-                "sparkline": dataset_sparkline,
-            },
+        "organizations": {
+            "total": organizations,
+            "active": int(active or 0),
+            "suspended": organizations - int(active or 0),
+            "new_30d": int(new_orgs),
+            "change": orgs_change,
+        },
+        "users": {
+            "total": users,
+            "signed_in_30d": signed_in,
+            "new_30d": int(new_users),
+            "change": users_change,
+        },
+        "revenue": {
+            "mrr": round(mrr, 2),
+            "arr": round(mrr * 12, 2),
+            "paying": int(paying or 0),
+            "collected_30d": round(collected, 2),
+            "change": collected_change,
+        },
+        "ai": {
+            "requests_30d": int(requests),
+            "organizations_30d": orgs_using_ai,
+            "change": requests_change,
+        },
+        "content": {
+            "datasets": await sum_everywhere(
+                db, select(func.count(Dataset.id)).where(datasets_kept),
+            ),
+            "datasets_30d": int(new_datasets),
+            "datasets_change": datasets_change,
+            "reports": await sum_everywhere(
+                db, select(func.count(Report.id)).where(reports_kept),
+            ),
+            "reports_30d": int(new_reports),
+            "reports_change": reports_change,
         },
     }
 
 
-@router.get("/ai-summary", summary="Daily Executive AI Briefing")
-async def get_ai_summary(
+@router.get("/daily")
+async def get_daily_activity(
+    days: int = Query(30, ge=7, le=90),
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_owner),
 ):
-    """Returns a real AI-generated executive briefing powered by live KPI data from the DB."""
-    from app.services.ai.router import LLMRouter
-
-    now = datetime.now(timezone.utc)
-    thirty_days_ago = now - timedelta(days=30)
-    sixty_days_ago = now - timedelta(days=60)
-
-    # Fetch live KPIs
-    total_orgs = (await db.execute(select(func.count(Tenant.id)).where(Tenant.is_deleted == False))).scalar_one()
-    active_orgs = (await db.execute(select(func.count(Tenant.id)).where(Tenant.is_deleted == False, Tenant.is_active == True))).scalar_one()
-    new_orgs = (await db.execute(select(func.count(Tenant.id)).where(Tenant.created_at >= thirty_days_ago))).scalar_one()
-    total_users = (await db.execute(select(func.count(User.id)).where(User.is_active == True))).scalar_one()
-
-    mrr = (await db.execute(select(func.sum(Invoice.amount)).where(Invoice.status == "paid", Invoice.created_at >= thirty_days_ago))).scalar_one() or 0
-    prev_mrr = (await db.execute(select(func.sum(Invoice.amount)).where(Invoice.status == "paid", Invoice.created_at >= sixty_days_ago, Invoice.created_at < thirty_days_ago))).scalar_one() or 0
-    mrr_growth = round(((mrr - prev_mrr) / max(prev_mrr, 1)) * 100, 1)
-
-    ai_requests = (await db.execute(select(func.count(AITokenUsage.id)).where(AITokenUsage.created_at >= thirty_days_ago))).scalar_one()
-    total_datasets = await sum_everywhere(
-        db, select(func.count(Dataset.id)).where(Dataset.is_deleted == False),
+    """How many people signed in and how many AI requests were answered, per day."""
+    sign_ins = await per_day(
+        db, UserSession.created_at, days,
+        {"people": func.count(func.distinct(UserSession.user_id))},
     )
-
-    kpi_context = f"""
-You are a senior business intelligence AI for a B2B SaaS platform called Data Insight.
-Based on the following LIVE platform metrics for the last 30 days, write a concise executive briefing.
-
-LIVE METRICS:
-- Total Organizations: {total_orgs} ({active_orgs} active)
-- New Organizations (last 30d): {new_orgs}
-- Total Active Users: {total_users}
-- Monthly Recurring Revenue (MRR): ${mrr:,.2f} ({mrr_growth:+.1f}% vs previous month)
-- AI Requests (last 30d): {ai_requests:,}
-- Total Datasets: {total_datasets}
-
-Return a JSON object with exactly these keys:
-{{
-  "business_growth": "2-3 sentence insight about revenue and org growth",
-  "churn_risk": "1-2 sentence assessment of engagement or churn risk based on the data",
-  "feature_adoption": "1-2 sentence observation about AI usage and dataset activity",
-  "recommendations": ["recommendation 1", "recommendation 2", "recommendation 3"]
-}}
-Only return valid JSON, no extra text.
-"""
-
-    try:
-        llm = LLMRouter()
-        provider = llm.groq_provider if llm.groq_provider.is_available() else llm.gemini_provider
-        response = await provider.generate(
-            prompt=kpi_context,
-            temperature=0.4,
-            max_tokens=600,
-            json_mode=True,
-        )
-        import json as _json
-        briefing_data = _json.loads(response.content)
-    except Exception:
-        # Graceful fallback if AI call fails
-        briefing_data = {
-            "business_growth": f"MRR is ${mrr:,.0f} ({mrr_growth:+.1f}% vs last month). {active_orgs} of {total_orgs} organizations are active.",
-            "churn_risk": f"Monitor the {total_orgs - active_orgs} inactive organizations for re-engagement opportunities.",
-            "feature_adoption": f"Platform has processed {ai_requests:,} AI requests and hosts {total_datasets} datasets this month.",
-            "recommendations": [
-                "Review inactive organizations and initiate re-engagement outreach.",
-                "Analyze which AI features drive the most value for active users.",
-                "Consider upsell opportunities for organizations approaching plan limits.",
-            ],
-        }
-
-    return {
-        "status": "success",
-        "briefing": {
-            "generated_at": now.isoformat(),
-            **briefing_data,
-        },
-    }
+    requests = await per_day(
+        db, AITokenUsage.created_at, days, {"ai_requests": func.count(AITokenUsage.id)},
+    )
+    return {"data": [{**a, **b} for a, b in zip(sign_ins, requests, strict=True)]}
 
 
-@router.get("/revenue", summary="Revenue Analytics Trend")
-async def get_revenue_analytics(
+@router.get("/growth")
+async def get_growth(
+    months: int = Query(12, ge=3, le=24),
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_owner),
 ):
-    """Returns 12-month revenue trend from real Invoice data."""
-    now = datetime.now(timezone.utc)
-
-    start_date = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    for _month in range(11):
-        start_date = (start_date - timedelta(days=1)).replace(day=1)
-
-    revenue_stmt = (
-        select(
-            func.date_trunc("month", Invoice.invoice_date).label("month"),
-            func.sum(Invoice.amount).label("total"),
-        )
-        .where(Invoice.status == "paid", Invoice.invoice_date >= start_date)
-        .group_by(text("1"))
+    """Users, organizations and collected payments per calendar month."""
+    starts = last_months(months)
+    new_users = await per_month(db, User.created_at, months, func.count(User.id))
+    new_orgs = await per_month(db, Tenant.created_at, months, func.count(Tenant.id), EXISTS)
+    collected = await per_month(
+        db, Invoice.invoice_date, months, func.sum(Invoice.amount), PAID,
     )
-    revenue_result = (await db.execute(revenue_stmt)).all()
-    revenue_by_month = {}
-    for row in revenue_result:
-        dt = (
-            row.month
-            if not isinstance(row.month, str)
-            else datetime.fromisoformat(row.month)
-        )
-        revenue_by_month[dt.strftime("%Y-%m")] = float(row.total or 0.0)
-
-    new_tenants_stmt = (
-        select(
-            func.date_trunc("month", Tenant.created_at).label("month"),
-            func.count(Tenant.id).label("total"),
-        )
-        .where(Tenant.created_at >= start_date, Tenant.is_deleted == False)
-        .group_by(text("1"))
-    )
-    new_tenants_result = (await db.execute(new_tenants_stmt)).all()
-    new_tenants_by_month = {}
-    for row in new_tenants_result:
-        dt = (
-            row.month
-            if not isinstance(row.month, str)
-            else datetime.fromisoformat(row.month)
-        )
-        new_tenants_by_month[dt.strftime("%Y-%m")] = int(row.total)
-
-    base_active_tenants = (
-        await db.scalar(
-            select(func.count(Tenant.id)).where(
-                Tenant.created_at < start_date, Tenant.is_deleted == False,
-            ),
-        )
-        or 0
-    )
+    users = await db.scalar(
+        select(func.count(User.id)).where(User.created_at < starts[0]),
+    ) or 0
+    orgs = await db.scalar(
+        select(func.count(Tenant.id)).where(Tenant.created_at < starts[0], EXISTS),
+    ) or 0
 
     data = []
-    current_active = base_active_tenants
-    current_month = start_date
-    for i in range(12):
-        key = current_month.strftime("%Y-%m")
-        rev = revenue_by_month.get(key, 0.0)
-        new_t = new_tenants_by_month.get(key, 0)
-
-        current_active += new_t
-
+    for i, start in enumerate(starts):
+        users += int(new_users[i])
+        orgs += int(new_orgs[i])
         data.append(
             {
-                "date": current_month.strftime("%b"),
-                "amount": round(rev, 2),
-                "active": current_active,
-                "new": new_t,
+                "month": start.strftime("%Y-%m-%d"),
+                "users": users,
+                "new_users": int(new_users[i]),
+                "organizations": orgs,
+                "new_organizations": int(new_orgs[i]),
+                "collected": round(collected[i], 2),
             },
         )
-
-        current_month = (current_month + timedelta(days=32)).replace(day=1)
-
-    return {"status": "success", "data": data}
+    return {"data": data}
 
 
-@router.get("/users", summary="User Analytics Trend")
-async def get_user_analytics(
-    db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_owner),
+@router.get("/forecast")
+async def get_forecast(
+    db: AsyncSession = Depends(get_db), _: User = Depends(require_owner),
 ):
-    """Returns 12-month User/Org growth trend from real DB data."""
-    now = datetime.now(timezone.utc)
-
-    start_date = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    for _month in range(11):
-        start_date = (start_date - timedelta(days=1)).replace(day=1)
-
-    new_users_stmt = (
-        select(
-            func.date_trunc("month", User.created_at).label("month"),
-            func.count(User.id).label("total"),
-        )
-        .where(User.created_at >= start_date)
-        .group_by(text("1"))
-    )
-    new_users_result = (await db.execute(new_users_stmt)).all()
-    new_users_by_month = {}
-    for row in new_users_result:
-        dt = (
-            row.month
-            if not isinstance(row.month, str)
-            else datetime.fromisoformat(row.month)
-        )
-        new_users_by_month[dt.strftime("%Y-%m")] = int(row.total)
-
-    new_orgs_stmt = (
-        select(
-            func.date_trunc("month", Tenant.created_at).label("month"),
-            func.count(Tenant.id).label("total"),
-        )
-        .where(Tenant.created_at >= start_date, Tenant.is_deleted == False)
-        .group_by(text("1"))
-    )
-    new_orgs_result = (await db.execute(new_orgs_stmt)).all()
-    new_orgs_by_month = {}
-    for row in new_orgs_result:
-        dt = (
-            row.month
-            if not isinstance(row.month, str)
-            else datetime.fromisoformat(row.month)
-        )
-        new_orgs_by_month[dt.strftime("%Y-%m")] = int(row.total)
-
-    base_users = (
-        await db.scalar(select(func.count(User.id)).where(User.created_at < start_date))
-        or 0
-    )
-    base_orgs = (
-        await db.scalar(
-            select(func.count(Tenant.id)).where(
-                Tenant.created_at < start_date, Tenant.is_deleted == False,
-            ),
-        )
-        or 0
-    )
-
-    data = []
-    cum_users = base_users
-    cum_orgs = base_orgs
-    current_month = start_date
-
-    for i in range(12):
-        key = current_month.strftime("%Y-%m")
-        nu = new_users_by_month.get(key, 0)
-        no = new_orgs_by_month.get(key, 0)
-
-        cum_users += nu
-        cum_orgs += no
-
-        data.append(
-            {
-                "month": current_month.strftime("%b"),
-                "active_users": cum_users,
-                "active_orgs": cum_orgs,
-                "new_signups": nu,
-                "new_orgs": no,
-            },
-        )
-        current_month = (current_month + timedelta(days=32)).replace(day=1)
-
-    return {"status": "success", "data": data}
-
-
-@router.get("/forecast", summary="Predictive Forecasting")
-async def get_predictive_forecast(
-    db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_owner),
-):
-    """Returns 6 months actual + 6 months projected MRR based on real DB data."""
-    now = datetime.now(timezone.utc)
-
-    start_date = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    for _month in range(5):
-        start_date = (start_date - timedelta(days=1)).replace(day=1)
-
-    actuals_stmt = (
-        select(
-            func.date_trunc("month", Invoice.invoice_date).label("month"),
-            func.sum(Invoice.amount).label("total"),
-        )
-        .where(Invoice.status == "paid", Invoice.invoice_date >= start_date)
-        .group_by(text("1"))
-    )
-    actuals_result = (await db.execute(actuals_stmt)).all()
-    actuals_by_month = {}
-    for row in actuals_result:
-        dt = (
-            row.month
-            if not isinstance(row.month, str)
-            else datetime.fromisoformat(row.month)
-        )
-        actuals_by_month[dt.strftime("%Y-%m")] = float(row.total or 0.0)
-
-    data = []
-    current_month = start_date
-    for i in range(6):
-        key = current_month.strftime("%Y-%m")
-        actual = actuals_by_month.get(key, 0.0)
-        data.append(
-            {
-                "month": current_month.strftime("%b"),
-                "mrr_actual": round(actual, 2),
-                "mrr_forecast": None,
-            },
-        )
-        current_month = (current_month + timedelta(days=32)).replace(day=1)
-
-    # Current MRR base from Tenant.mrr
-    current_mrr = (
-        await db.scalar(
-            select(func.coalesce(func.sum(Tenant.mrr), 0.0)).where(
-                Tenant.is_active == True, Tenant.is_deleted == False,
-            ),
-        )
-        or 0.0
-    )
-
-    # Next 6 months, continuing the average monthly growth of the months above.
-    # The running month is left out because it is not complete yet.
-    complete = [row["mrr_actual"] for row in data[:-1]]
+    """Collected payments of the last months, continued at their average growth."""
+    starts = last_months(6)
+    collected = await per_month(db, Invoice.invoice_date, 6, func.sum(Invoice.amount), PAID)
+    # The running month is not complete yet, so it does not count
+    complete = collected[:-1]
     changes = [
         (after - before) / before
         for before, after in zip(complete, complete[1:], strict=False)
         if before > 0
     ]
-    monthly_growth = sum(changes) / len(changes) if changes else 0.0
-    monthly_growth = max(-0.2, min(0.2, monthly_growth))  # one odd month must not explode it
-    for i in range(1, 7):
-        projected = current_mrr * ((1 + monthly_growth) ** i)
+    if not changes:
+        return {"data": [], "monthly_growth_percent": None}
+    # One odd month must not make the forecast explode
+    growth = max(-0.2, min(0.2, sum(changes) / len(changes)))
+
+    data = [
+        {"month": start.strftime("%Y-%m-%d"), "collected": round(amount, 2), "forecast": None}
+        for start, amount in zip(starts, collected, strict=True)
+    ]
+    data[-2]["forecast"] = data[-2]["collected"]  # where the forecast line starts
+    month, amount = starts[-1], complete[-1]
+    for _month in range(6):
+        amount *= 1 + growth
+        key = month.strftime("%Y-%m-%d")
+        if key == data[-1]["month"]:
+            data[-1]["forecast"] = round(amount, 2)
+        else:
+            data.append({"month": key, "collected": None, "forecast": round(amount, 2)})
+        month = (month + timedelta(days=32)).replace(day=1)
+    return {"data": data, "monthly_growth_percent": round(growth * 100, 1)}
+
+
+@router.get("/organizations")
+async def get_organization_activity(
+    db: AsyncSession = Depends(get_db), _: User = Depends(require_owner),
+):
+    """Every organization with what its members did lately, the quiet ones included."""
+    now = utc_now()
+    people = {
+        row.tenant_id: row
+        for row in (
+            await db.execute(
+                select(User.tenant_id, func.count(User.id).label("users"))
+                .where(User.is_active == True)
+                .group_by(User.tenant_id),
+            )
+        ).all()
+    }
+    sessions = {
+        row.tenant_id: row
+        for row in (
+            await db.execute(
+                select(
+                    User.tenant_id,
+                    func.max(UserSession.last_active_at).label("last_active_at"),
+                    func.count(
+                        func.distinct(
+                            case(
+                                (
+                                    UserSession.last_active_at >= now - timedelta(days=14),
+                                    UserSession.user_id,
+                                ),
+                            ),
+                        ),
+                    ).label("active_14d"),
+                )
+                .join(User, UserSession.user_id == User.id)
+                .group_by(User.tenant_id),
+            )
+        ).all()
+    }
+    ai_requests = dict(
+        (
+            await db.execute(
+                select(AITokenUsage.tenant_id, func.count(AITokenUsage.id))
+                .where(AITokenUsage.created_at >= now - PERIOD)
+                .group_by(AITokenUsage.tenant_id),
+            )
+        ).tuples().all(),
+    )
+    tenants = (
+        await db.scalars(select(Tenant).where(EXISTS).order_by(Tenant.mrr.desc(), Tenant.name))
+    ).all()
+    data = []
+    for tenant in tenants:
+        seen = sessions.get(tenant.id)
         data.append(
             {
-                "month": current_month.strftime("%b"),
-                "mrr_actual": None,
-                "mrr_forecast": round(projected, 2),
+                "id": str(tenant.id),
+                "name": tenant.name,
+                "plan": tenant.plan,
+                "is_active": tenant.is_active,
+                "mrr": round(tenant.mrr or 0, 2),
+                "users": people[tenant.id].users if tenant.id in people else 0,
+                "active_14d": seen.active_14d if seen else 0,
+                "last_active_at": iso(seen.last_active_at) if seen else None,
+                "ai_requests_30d": ai_requests.get(tenant.id, 0),
             },
         )
-        current_month = (current_month + timedelta(days=32)).replace(day=1)
+    return {"data": data}
 
-    return {
-        "status": "success",
-        "data": data,
-        "monthly_growth_percent": round(monthly_growth * 100, 1),
+
+@router.get("/attention")
+async def get_needs_attention(
+    db: AsyncSession = Depends(get_db), _: User = Depends(require_owner),
+):
+    """Open problems and unanswered requests, the most serious first."""
+    now = utc_now()
+    items: list[dict] = []
+
+    def add(key, severity, title, detail, page, at=None) -> None:
+        items.append(
+            {
+                "id": key,
+                "severity": severity,
+                "title": title,
+                "detail": detail,
+                "href": f"/owner/dashboard/{page}",
+                "created_at": iso(at),
+            },
+        )
+
+    def plural(count: int, one: str, many: str) -> str:
+        return f"{count} {one if count == 1 else many}"
+
+    # A failed payment stays on the list until an invoice of the organization is paid
+    invoices = (
+        await db.execute(
+            select(Invoice, Tenant.name)
+            .join(Tenant, Invoice.tenant_id == Tenant.id)
+            .where(
+                EXISTS,
+                Invoice.invoice_date >= now - timedelta(days=90),
+                or_(
+                    Invoice.status == InvoiceStatus.failed,
+                    (Invoice.status == InvoiceStatus.pending) & (Invoice.due_date < now),
+                ),
+            )
+            .order_by(Invoice.invoice_date.desc())
+            .limit(10),
+        )
+    ).all()
+    for invoice, name in invoices:
+        failed = invoice.status == InvoiceStatus.failed
+        add(
+            f"invoice-{invoice.id}",
+            "critical" if failed else "warning",
+            f"{name}: payment failed" if failed else f"{name}: invoice is overdue",
+            f"{invoice.currency} {invoice.amount:,.2f}",
+            "revenue",
+            invoice.invoice_date,
+        )
+
+    for incident in (
+        await db.scalars(
+            select(PlatformIncident)
+            .where(PlatformIncident.status != "resolved")
+            .order_by(PlatformIncident.created_at.desc()),
+        )
+    ).all():
+        add(
+            f"incident-{incident.id}",
+            "critical" if incident.severity == "critical" else "warning",
+            f"Open incident: {incident.title}",
+            f"Status: {incident.status}",
+            "support?tab=incidents",
+            incident.created_at,
+        )
+
+    tickets = (
+        await db.execute(
+            select(SupportTicket, Tenant.name)
+            .outerjoin(Tenant, SupportTicket.tenant_id == Tenant.id)
+            .where(
+                SupportTicket.status.in_([TicketStatus.OPEN, TicketStatus.IN_PROGRESS]),
+                SupportTicket.priority.in_([TicketPriority.HIGH, TicketPriority.CRITICAL]),
+            )
+            .order_by(SupportTicket.created_at.desc())
+            .limit(10),
+        )
+    ).all()
+    for ticket, name in tickets:
+        critical = ticket.priority == TicketPriority.CRITICAL
+        add(
+            f"ticket-{ticket.id}",
+            "critical" if critical else "warning",
+            f"{name or 'Unknown organization'}: {ticket.subject}",
+            f"{'Critical' if critical else 'High priority'} support ticket",
+            "support",
+            ticket.created_at,
+        )
+
+    backups = (
+        await db.execute(
+            select(StorageBackup, Tenant.name)
+            .outerjoin(Tenant, StorageBackup.tenant_id == Tenant.id)
+            .where(
+                StorageBackup.status == "failed",
+                StorageBackup.started_at >= now - timedelta(days=7),
+            )
+            .order_by(StorageBackup.started_at.desc())
+            .limit(5),
+        )
+    ).all()
+    for backup, name in backups:
+        add(
+            f"backup-{backup.id}",
+            "critical",
+            f"{name or backup.name}: backup failed",
+            (backup.error_message or "No reason was recorded")[:200],
+            "storage?tab=backups",
+            backup.started_at,
+        )
+
+    failing = (
+        await db.execute(
+            select(
+                Webhook.id, Webhook.name, Tenant.name.label("organization"),
+                func.count(WebhookDeliveryLog.id).label("total"),
+                func.sum(case((WebhookDeliveryLog.success == False, 1), else_=0)).label("failed"),
+            )
+            .join(WebhookDeliveryLog, WebhookDeliveryLog.webhook_id == Webhook.id)
+            .join(Tenant, Webhook.tenant_id == Tenant.id)
+            .where(
+                Webhook.is_active == True,
+                WebhookDeliveryLog.executed_at >= now - timedelta(days=7),
+            )
+            .group_by(Webhook.id, Webhook.name, Tenant.name),
+        )
+    ).all()
+    for row in failing:
+        if row.failed * 2 > row.total:
+            add(
+                f"webhook-{row.id}",
+                "warning",
+                f"{row.organization}: webhook “{row.name}” is failing",
+                f"{row.failed} of {plural(row.total, 'delivery', 'deliveries')} failed in 7 days",
+                "integrations",
+            )
+
+    asked = (
+        await db.execute(
+            select(BillingActivity, Tenant.name)
+            .join(Tenant, BillingActivity.tenant_id == Tenant.id)
+            .where(
+                EXISTS,
+                BillingActivity.event_type.in_(
+                    ["cancel_requested", "reactivation_requested", "plan_inquiry"],
+                ),
+                BillingActivity.created_at >= now - timedelta(days=30),
+            )
+            .order_by(BillingActivity.created_at.desc())
+            .limit(10),
+        )
+    ).all()
+    wording = {
+        "cancel_requested": ("critical", "asked to cancel"),
+        "reactivation_requested": ("warning", "asked to continue the subscription"),
+        "plan_inquiry": ("info", "asked about a plan"),
     }
+    for activity, name in asked:
+        severity, text = wording[activity.event_type]
+        add(
+            f"request-{activity.id}", severity, f"{name} {text}",
+            activity.description[:200], "subscriptions?tab=activity", activity.created_at,
+        )
+
+    open_requests = (
+        await db.execute(
+            select(ResourceRequest, Tenant.name)
+            .join(Tenant, ResourceRequest.tenant_id == Tenant.id)
+            .where(ResourceRequest.status == ResourceRequestStatus.submitted.value)
+            .order_by(ResourceRequest.created_at.desc())
+            .limit(10),
+        )
+    ).all()
+    for request, name in open_requests:
+        add(
+            f"capacity-{request.id}",
+            "warning",
+            f"{name} asked for more {request.resource_type.replace('_', ' ')}",
+            f"Requested: {request.requested_capacity}",
+            "subscriptions?tab=requests",
+            request.created_at,
+        )
+
+    for tenant in (await db.scalars(select(Tenant).where(EXISTS, ACTIVE))).all():
+        used = (tenant.current_storage_bytes or 0) / 1024**3
+        for label, amount, limit in (
+            ("storage", used, tenant.max_storage_gb),
+            ("monthly AI tokens", tenant.current_ai_tokens_used, tenant.max_ai_tokens_per_month),
+        ):
+            share = amount / limit * 100 if limit else 0
+            if share >= 80:
+                add(
+                    f"limit-{label}-{tenant.id}",
+                    "warning",
+                    f"{tenant.name} used {share:.0f}% of its {label}",
+                    "The organization is stopped at 100%.",
+                    "organizations",
+                )
+
+    waiting, oldest = (
+        await db.execute(
+            select(func.count(Lead.id), func.min(Lead.created_at)).where(
+                Lead.status == LeadStatus.new,
+            ),
+        )
+    ).one()
+    if waiting:
+        add(
+            "leads", "info",
+            f"{plural(waiting, 'new lead is', 'new leads are')} waiting for a first contact",
+            "The oldest one is listed first on the leads page.", "leads", oldest,
+        )
+    locked = (
+        await db.scalar(select(func.count(User.id)).where(User.locked_until > now)) or 0
+    )
+    if locked:
+        add(
+            "locked", "warning",
+            f"{plural(locked, 'account is', 'accounts are')} locked after wrong passwords",
+            "Accounts unlock by themselves.", "security",
+        )
+    llm = LLMRouter()
+    if not (llm.groq_provider.is_available() or llm.gemini_provider.is_available()):
+        add(
+            "ai", "critical", "No AI provider is set up",
+            "Copilot, AI reports and AI workbooks do not work.", "ai-providers",
+        )
+
+    order = {"critical": 0, "warning": 1, "info": 2}
+    items.sort(key=lambda item: item["created_at"] or "", reverse=True)
+    items.sort(key=lambda item: order[item["severity"]])
+    return {"data": items}
 
 
-@router.get("/anomalies", summary="System Anomaly Detection")
-async def get_anomalies(
-    db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_owner),
+SUMMARY_PROMPT = """You write a short briefing for the owner of a B2B analytics software company.
+Use only these numbers. Do not invent causes, numbers or events. If something is zero or
+missing, say so plainly. "change" is the change in percent against the 30 days before;
+null means there is no earlier data.
+
+{numbers}
+
+Return JSON with exactly these keys:
+{{"summary": "2 to 4 plain sentences about what stands out",
+"suggestions": ["up to 3 short, concrete next steps"]}}"""
+
+
+@router.post("/summary")
+async def write_summary(
+    db: AsyncSession = Depends(get_db), user: User = Depends(require_owner),
 ):
-    from sqlalchemy import desc
-
-    from app.models.audit_log import AuditLog
-    from app.models.security import SecurityEvent
-
-    now = datetime.now(timezone.utc)
-    cutoff = now - timedelta(days=7)
-
-    # Fetch recent high/critical security events
-    sec_result = await db.execute(
-        select(SecurityEvent)
-        .where(
-            SecurityEvent.severity.in_(["high", "critical"]),
-            SecurityEvent.created_at >= cutoff,
-        )
-        .order_by(desc(SecurityEvent.created_at))
-        .limit(5),
+    """An AI briefing about the numbers on the page. Only made when the owner asks for it."""
+    overview = await get_overview(db, user)
+    attention = (await get_needs_attention(db, user))["data"]
+    numbers = json.dumps(
+        {**overview, "needs_attention": [f"{i['title']} ({i['detail']})" for i in attention[:10]]},
+        indent=1,
     )
-    sec_events = sec_result.scalars().all()
-
-    # Fetch recent critical audit failures
-    audit_result = await db.execute(
-        select(AuditLog)
-        .where(
-            AuditLog.severity.in_(["warning", "critical"]),
-            AuditLog.status == "failure",
-            AuditLog.created_at >= cutoff,
+    try:
+        answer = await LLMRouter().generate(
+            prompt=SUMMARY_PROMPT.format(numbers=numbers),
+            task_type="quick_insight",
+            temperature=0.2,
+            max_tokens=700,
+            json_mode=True,
         )
-        .order_by(desc(AuditLog.created_at))
-        .limit(5),
-    )
-    audit_events = audit_result.scalars().all()
+        written = json.loads(answer.content)
+        summary = str(written["summary"]).strip()
+        suggestions = [str(s) for s in written.get("suggestions", [])][:3]
+        if not summary:
+            raise ValueError("empty summary")
+    except Exception as exc:
+        logger.warning(f"[Owner] No AI summary: {exc}")
+        from app.core.exceptions import AIServiceException
 
-    anomalies = []
-    for e in sec_events:
-        anomalies.append(
-            {
-                "id": str(e.id),
-                "type": "security",
-                "severity": e.severity,
-                "title": e.event_type.replace("_", " ").title(),
-                "description": f"{e.event_type} from {e.ip_address or 'unknown'}",
-                "timestamp": e.created_at.isoformat(),
-                "resolved": e.resolved,
-            },
-        )
-    for e in audit_events:
-        anomalies.append(
-            {
-                "id": str(e.id),
-                "type": "audit",
-                "severity": e.severity,
-                "title": e.action.replace("_", " ").title(),
-                "description": f"Failed {e.action} in {e.module}",
-                "timestamp": e.created_at.isoformat(),
-                "resolved": False,
-            },
-        )
-
-    # Sort combined by timestamp desc
-    anomalies.sort(key=lambda x: x["timestamp"], reverse=True)
-
-    return {"status": "success", "data": anomalies[:8]}
-
-
-@router.get("/health", summary="Customer Health Scores")
-async def get_customer_health(
-    db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_owner),
-):
-    """Returns a matrix of organizations and their calculated health scores.
-    """
-    # Fetch all active orgs from DB
-    stmt = (
-        select(
-            Tenant.id,
-            Tenant.name,
-            Tenant.plan,
-            Tenant.mrr,
-            Tenant.is_active,
-            Tenant.created_at,
-            Tenant.updated_at,
-        )
-        .where(Tenant.is_deleted == False)
-        .order_by(Tenant.mrr.desc())
-        .limit(20)
-    )
-    result = await db.execute(stmt)
-    tenants = result.all()
-
-    # Get user counts per tenant
-    user_counts_stmt = (
-        select(User.tenant_id, func.count(User.id).label("user_count"))
-        .where(User.is_active == True)
-        .group_by(User.tenant_id)
-    )
-    user_counts_result = await db.execute(user_counts_stmt)
-    user_counts = {str(row.tenant_id): row.user_count for row in user_counts_result}
-
-    # Get recent session counts (last 14 days) per tenant to determine engagement
-    fourteen_days_ago = datetime.now(timezone.utc) - timedelta(days=14)
-    recent_sessions_stmt = (
-        select(User.tenant_id, func.count(UserSession.id).label("session_count"))
-        .join(UserSession, UserSession.user_id == User.id)
-        .where(UserSession.created_at >= fourteen_days_ago)
-        .group_by(User.tenant_id)
-    )
-    recent_sessions_result = await db.execute(recent_sessions_stmt)
-    recent_sessions = {
-        str(row.tenant_id): row.session_count for row in recent_sessions_result
-    }
-
-    health_data = []
-    for t in tenants:
-        tid = str(t.id)
-        users = user_counts.get(tid, 0)
-        sessions = recent_sessions.get(tid, 0)
-
-        # Calculate a simple health score
-        # Based on: active status (30pts), recent engagement/sessions (40pts), MRR (30pts)
-        active_score = 30 if t.is_active else 0
-        engagement_score = min(40, int((sessions / max(users, 1)) * 10))
-        mrr_score = min(30, int((t.mrr / 5000) * 30)) if t.mrr else 0
-        total_score = active_score + engagement_score + mrr_score
-
-        if total_score >= 75:
-            status = "Healthy"
-        elif total_score >= 50:
-            status = "At Risk"
-        else:
-            status = "Churning"
-
-        # Trend: if updated recently and has sessions, trending up
-        days_since_update = (
-            (datetime.now(timezone.utc) - t.updated_at).days if t.updated_at else 999
-        )
-        trend = (
-            "up"
-            if sessions > 0 and days_since_update < 7
-            else ("down" if sessions == 0 else "stable")
-        )
-
-        health_data.append(
-            {
-                "org_id": tid,
-                "org_name": t.name,
-                "plan": t.plan.capitalize() if t.plan else "Starter",
-                "score": total_score,
-                "status": status,
-                "mrr": round(t.mrr, 2),
-                "users": users,
-                "sessions_14d": sessions,
-                "trend": trend,
-            },
-        )
-
-    return {"status": "success", "data": health_data}
-
-
-@router.get("/dashboard-aggregation", summary="Aggregated Dashboard Data for Owner")
-async def get_dashboard_aggregation(
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_owner),
-):
-    from app.api.v1.owner_ai import get_ai_overview
-    from app.api.v1.owner_health import get_platform_health
-
-    # Run queries sequentially because SQLAlchemy AsyncSession does not support concurrent
-    # queries on the same session (raises "concurrent operations are not permitted").
-    # Note: get_platform_health no longer takes db — it uses engine.connect() directly
-    
-    analytics_res = await get_analytics_overview(db, current_user)
-    revenue_res = await get_revenue_analytics(db, current_user)
-    users_res = await get_user_analytics(db, current_user)
-    ai_res = await get_ai_overview(db, current_user)
-    health_res = await get_platform_health(current_user)
-
-    def safe_data(res):
-        if isinstance(res, Exception):
-            return None
-        return res.get("data") if isinstance(res, dict) else res
-
+        raise AIServiceException("The AI did not answer. Please try again in a moment.")
     return {
-        "status": "success",
-        "data": {
-            "analytics_overview": safe_data(analytics_res),
-            "revenue": safe_data(revenue_res),
-            "users": safe_data(users_res),
-            "ai_overview": safe_data(ai_res),
-            "health": safe_data(health_res),
-        }
+        "summary": summary,
+        "suggestions": suggestions,
+        "model": answer.model,
+        "created_at": iso(utc_now()),
     }

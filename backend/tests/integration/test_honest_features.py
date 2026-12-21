@@ -395,22 +395,6 @@ async def test_postgres_connection_test(client, world, monkeypatch):
 # ─── Platform owner numbers ───────────────────────────────────────────────────
 
 
-async def test_owner_usage_trend_is_in_the_right_order(
-    client, test_db, world, owner_headers,
-):
-    test_db.add(AITokenUsage(
-        tenant_id=world.acme.id, feature="x", model="m", total_tokens=500,
-    ))
-    await test_db.commit()
-    data = (await client.get(
-        f"{API}/admin/tenants/analytics", headers=owner_headers,
-    )).json()
-    assert [m["tokens"] for m in data["ai_usage_trend"]] == [0, 0, 0, 0, 0, 0, 500]
-    assert len({m["month"] for m in data["growth"]}) == 7
-    assert data["growth"][-1]["total"] == 2
-    assert sum(m["new"] for m in data["growth"]) == 2
-
-
 async def test_monitoring_is_measured(client, owner_headers, monkeypatch):
     from app.core import request_metrics
 
@@ -424,14 +408,14 @@ async def test_monitoring_is_measured(client, owner_headers, monkeypatch):
     assert data["uptime_seconds"] >= 0
 
 
-async def test_owner_kpis_count_datasets(client, test_db, world, sales, owner_headers):
-    data = (await client.get(f"{API}/admin/kpis", headers=owner_headers)).json()
-    assert data["usage"]["storage_bytes"] == 10
+async def test_owner_counts_two_step_users(client, test_db, world, sales, owner_headers):
     world.users["viewer"].mfa_enabled = True
     await test_db.commit()
     tenants = (await client.get(f"{API}/admin/tenants", headers=owner_headers)).json()
     acme = next(t for t in tenants["data"] if t["slug"] == "acme")
-    assert acme["security_score"] == 25  # one of four users
+    assert (acme["two_step_users"], acme["users_count"]) == (1, 4)
+    assert acme["datasets_count"] == 1
+    assert acme["industry"] is None
 
 
 async def test_owner_storage_counts_datasets(client, test_db, world, sales, owner_headers):
@@ -441,23 +425,6 @@ async def test_owner_storage_counts_datasets(client, test_db, world, sales, owne
     acme = next(o for o in res.json()["organizations"] if o["name"] == "Acme")
     assert acme["file_count"] == 1
     assert acme["percent_used"] == 80.0
-
-
-async def test_invoices_are_counted_in_dollars(test_db, world):
-    from app.api.v1.owner_billing import get_financial_health
-
-    test_db.add(Invoice(
-        tenant_id=world.acme.id, amount=250.0, status=InvoiceStatus.paid,
-        invoice_date=datetime.now(timezone.utc),
-    ))
-    test_db.add(AITokenUsage(
-        tenant_id=world.acme.id, feature="x", model="m", total_tokens=1, cost_usd=300.0,
-    ))
-    await test_db.commit()
-    health = await get_financial_health(test_db, None)
-    assert health["metrics"]["revenue_30d"] == 250.0
-    assert health["metrics"]["ai_cost_30d"] == 300.0
-    assert health["metrics"]["paying_organizations"] == 0
 
 
 # ─── Analytics page ───────────────────────────────────────────────────────────

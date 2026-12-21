@@ -10,7 +10,7 @@ cd backend
 start "Data Insight - Backend API" cmd /k "start_dev.bat"
 
 echo [3/4] Starting Celery Workers...
-start "Data Insight - Celery Worker" cmd /k ".venv\Scripts\celery -A app.worker.celery_app worker --loglevel=info -P gevent"
+start "Data Insight - Celery Worker" cmd /k ".venv\Scripts\celery -A app.worker.celery_app worker --loglevel=info -P threads -c 2 -Q celery,datasets,reports,ai"
 start "Data Insight - Celery Beat" cmd /k ".venv\Scripts\celery -A app.worker.celery_app beat --loglevel=info"
 cd ..
 

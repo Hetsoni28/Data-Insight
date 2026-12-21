@@ -1,88 +1,43 @@
-from datetime import datetime
-from typing import Any
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from app.models.support import TicketPriority, TicketStatus
 
-# -----------------------------------------
-# Support Ticket Schemas
-# -----------------------------------------
 
-
-class SupportTicketBase(BaseModel):
-    subject: str = Field(..., max_length=255)
-    description: str
+class SupportTicketCreate(BaseModel):
+    subject: str = Field(min_length=1, max_length=255)
+    description: str = Field(min_length=1, max_length=10_000)
     priority: TicketPriority = TicketPriority.MEDIUM
     category: str | None = Field(None, max_length=100)
     tags: list[str] = []
-
-
-class SupportTicketCreate(SupportTicketBase):
-    pass
+    tenant_id: UUID | None = None  # only the platform owner can choose it
 
 
 class SupportTicketUpdate(BaseModel):
-    subject: str | None = Field(None, max_length=255)
-    description: str | None = None
+    subject: str | None = Field(None, min_length=1, max_length=255)
+    description: str | None = Field(None, min_length=1, max_length=10_000)
     status: TicketStatus | None = None
     priority: TicketPriority | None = None
     category: str | None = Field(None, max_length=100)
     tags: list[str] | None = None
     assigned_to_id: UUID | None = None
-    metadata_: dict[str, Any] | None = Field(None, alias="metadata")
-    # Allow submitting a CSAT score (1–5) when resolving/closing a ticket
-    csat_score: int | None = Field(None, ge=1, le=5)
 
 
-class SupportTicketResponse(SupportTicketBase):
-    id: UUID
-    tenant_id: UUID
-    requester_id: UUID
-    assigned_to_id: UUID | None
-    status: TicketStatus
-    # Read from "metadata_": on a database model, "metadata" is SQLAlchemy's own
-    metadata_: dict[str, Any] | None = Field(
-        default_factory=dict,
-        validation_alias="metadata_",
-        serialization_alias="metadata",
-    )
-    created_at: datetime
-    updated_at: datetime
-    resolved_at: datetime | None
-    first_response_at: datetime | None = None
-    csat_score: int | None = None
-
-    class Config:
-        from_attributes = True
-        populate_by_name = True
+IncidentStatus = Literal["investigating", "identified", "monitoring", "resolved"]
+IncidentSeverity = Literal["minor", "major", "critical"]
 
 
-# -----------------------------------------
-# Platform Incident Schemas
-# -----------------------------------------
+class PlatformIncidentCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    description: str = Field(min_length=1, max_length=10_000)
+    status: IncidentStatus = "investigating"
+    severity: IncidentSeverity = "minor"
 
 
-class PlatformIncidentBase(BaseModel):
-    title: str = Field(..., max_length=255)
-    description: str
-    status: str = Field(
-        default="investigating", max_length=50,
-    )  # investigating, identified, monitoring, resolved
-    severity: str = Field(default="minor", max_length=50)  # minor, major, critical
-
-
-class PlatformIncidentCreate(PlatformIncidentBase):
-    pass
-
-
-class PlatformIncidentResponse(PlatformIncidentBase):
-    id: UUID
-    started_at: datetime
-    resolved_at: datetime | None
-    created_at: datetime
-    updated_at: datetime
-
-    class Config:
-        from_attributes = True
+class PlatformIncidentUpdate(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=255)
+    description: str | None = Field(None, min_length=1, max_length=10_000)
+    status: IncidentStatus | None = None
+    severity: IncidentSeverity | None = None

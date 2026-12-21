@@ -1,19 +1,97 @@
+"""The PDF report about a dataset: what AI wrote, and the figures of the data itself.
+
+Drawn with fpdf2, which is only Python: it works the same on Windows, on a Mac and in
+the container, without system libraries.
+"""
+
 from __future__ import annotations
 
-import math
-from datetime import datetime
+import re
+from collections.abc import Iterable
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 import polars as pl
-import weasyprint
+from fpdf import FPDF
+from fpdf.enums import XPos, YPos
+
+STATIC = Path(__file__).parents[2] / "static"
+
+INK = (15, 23, 42)
+MUTED = (100, 116, 139)
+LINE = (226, 232, 240)
+SHADE = (241, 245, 249)
+GREEN = (4, 120, 87)
+
+MARGIN = 18
+CELL_GAP = 2
+MAX_COLUMNS = 60
+KINDS = {"numeric": "Number", "datetime": "Date", "boolean": "Yes or no", "categorical": "Text"}
 
 
-def _safe_float(v):
+def _number(value: Any) -> str:
+    """1234.5 -> "1,234.5"; a missing value is a dash."""
+    if value is None:
+        return "–"
     try:
-        f = float(v)
-        return None if (math.isnan(f) or math.isinf(f)) else f
-    except Exception:
-        return None
+        value = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    if value != value or value in (float("inf"), float("-inf")):
+        return "–"
+    if value and abs(value) < 1:
+        return f"{value:.3g}"
+    return f"{value:,.2f}".rstrip("0").rstrip(".")
+
+
+def _plain(text: Any) -> str:
+    """AI sometimes writes Markdown. The PDF has no use for its signs."""
+    text = re.sub(r"\*\*|__|`", "", str(text or ""))
+    return re.sub(r"\s+", " ", text).strip()
+
+
+class _Pdf(FPDF):
+    def __init__(self, name: str):
+        super().__init__(format="A4")
+        self.report_name = name
+        self.add_font("Inter", "", STATIC / "fonts" / "Inter-Regular.ttf")
+        self.add_font("Inter", "B", STATIC / "fonts" / "Inter-SemiBold.ttf")
+        self.set_margins(MARGIN, MARGIN)
+        self.c_margin = 0  # texts start exactly where lines and boxes start
+        self.set_auto_page_break(True, margin=22)
+
+    def ink(self, size: float, color: tuple[int, int, int] = INK, *, bold: bool = False) -> None:
+        self.set_font("Inter", "B" if bold else "", size)
+        self.set_text_color(*color)
+
+    def footer(self) -> None:
+        self.set_y(-14)
+        self.ink(8, MUTED)
+        self.cell(self.epw - 30, 5, self.fit(self.report_name, self.epw - 30))
+        self.cell(30, 5, f"Page {self.page_no()} of {{nb}}", align="R")
+
+    def fit(self, text: str, width: float) -> str:
+        """Shortens a text that is wider than its place."""
+        if self.get_string_width(text) <= width:
+            return text
+        while text and self.get_string_width(text + "…") > width:
+            text = text[:-1]
+        return text.rstrip() + "…"
+
+    def paragraph(self, text: str, *, size: float = 10, color: tuple[int, int, int] = INK) -> None:
+        self.ink(size, color)
+        self.multi_cell(0, size * 0.55, text, align="L", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+
+    def heading(self, text: str, room: float = 30) -> None:
+        """A heading never stands alone at the end of a page."""
+        if self.will_page_break(room):
+            self.add_page()
+        else:
+            self.ln(8)
+        self.ink(13, bold=True)
+        self.cell(0, 7, text, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        self.ln(2)
 
 
 class AdvancedPdfBuilder:
@@ -26,347 +104,214 @@ class AdvancedPdfBuilder:
     ):
         self.df = df
         self.profile = profile or {}
-        self.name = (dataset_name or "Dataset")[:50]
+        # The report is about the file as it was uploaded, not about its cleaned copy
+        self.original = self.profile.get("original_stats") or self.profile
+        self.name = dataset_name or "Dataset"
         self.ai = ai_content or {}
-        self.generated_at = datetime.now().strftime("%Y-%m-%d %H:%M UTC")
-        self.num_cols = [
-            c
-            for c in df.columns
-            if df[c].dtype
-            in (
-                pl.Float32,
-                pl.Float64,
-                pl.Int8,
-                pl.Int16,
-                pl.Int32,
-                pl.Int64,
-                pl.UInt8,
-                pl.UInt16,
-                pl.UInt32,
-                pl.UInt64,
-            )
-        ]
-        self.cat_cols = [
-            c
-            for c in df.columns
-            if df[c].dtype == pl.Utf8 and 2 <= df[c].n_unique() <= 50
-        ]
-        self.date_cols = [
-            c for c in df.columns if df[c].dtype in (pl.Date, pl.Datetime)
-        ]
-
-    def _get_logo_base64(self) -> str:
-        """Render the logo to PNG (using the fix from excel_builder) and return as base64 data URI."""
-        import base64
-
-        try:
-            from app.services.ingestion.excel_builder import AdvancedExcelBuilder
-
-            png_bytes = AdvancedExcelBuilder._get_logo_png_bytes()
-            if png_bytes:
-                b64 = base64.b64encode(png_bytes).decode("utf-8")
-                return f"data:image/png;base64,{b64}"
-        except Exception as e:
-            print(f"Logo render error: {e}")
-        return ""
+        self.pdf = _Pdf(self.name)
 
     def build(self) -> bytes:
-        """Generates the PDF report and returns it as bytes."""
-        ov = self.profile.get("overview", {})
-        row_count = ov.get("row_count") or len(self.df)
-        col_count = ov.get("column_count") or len(self.df.columns)
-        qs = float(ov.get("quality_score") or self.profile.get("quality_score") or 0)
-        miss_pct = float(
-            ov.get("missing_cells_pct") or self.profile.get("missing_cells_pct") or 0,
-        )
-        dupes = int(ov.get("duplicate_rows") or 0)
+        """Draws the report and returns the file."""
+        self.pdf.set_title(self.name)
+        self.pdf.set_creator("Data Insight")
+        self.pdf.add_page()
+        self._title()
+        self._totals()
+        self._written_by_ai()
+        self._sample_note()
+        self._common_values()
+        self._numbers()
+        self._columns()
+        return bytes(self.pdf.output())
 
-        logo_uri = self._get_logo_base64()
-        logo_html = (
-            f'<img src="{logo_uri}" class="logo" />'
-            if logo_uri
-            else "<h1>Data Insight</h1>"
-        )
+    @property
+    def _columns_profile(self) -> dict[str, dict[str, Any]]:
+        return self.original.get("columns") or {}
 
-        # Extract AI Content safely
-        insights = self.ai.get("insights", [])
-        if not insights:
-            insights = [
-                f"Dataset contains {row_count:,} records across {col_count} columns with a quality score of {qs:.1f}/100.",
-                f"Data completeness is {100-miss_pct:.1f}% \u2014 {miss_pct:.1f}% of cells contain missing values.",
-                f"Duplicate rows detected: {dupes:,}.",
-            ]
+    def _title(self) -> None:
+        pdf = self.pdf
+        pdf.image(str(STATIC / "logo_full.png"), x=MARGIN, h=14)
+        pdf.ln(9)
+        pdf.ink(20, bold=True)
+        pdf.multi_cell(0, 9, self.name, align="L", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        now = datetime.now(timezone.utc)
+        pdf.paragraph(f"Report about this dataset, made on {now.day} {now:%B %Y}", color=MUTED)
+        pdf.ln(6)
 
-        recs = self.ai.get("recommendations", [])
-        if not recs:
-            recs = [
-                f"This dataset has {row_count:,} rows and {col_count} columns \u2014 suitable for statistical modeling.",
-                f"Quality score is {qs:.1f}/100 \u2014 {'excellent data quality.' if qs >= 90 else 'review missing values before modeling.'}",
-            ]
-            if miss_pct > 5:
-                recs.append(
-                    f"Missing data at {miss_pct:.1f}% \u2014 apply imputation strategies (mean/median/mode) before analysis.",
-                )
+    def _totals(self) -> None:
+        """The four figures in one row, with lines between them."""
+        pdf = self.pdf
+        empty = self.original.get("sparsity_pct")
+        items = [
+            ("Rows", _number(self.original.get("row_count", len(self.df)))),
+            ("Columns", _number(self.original.get("column_count", len(self.df.columns)))),
+            ("Empty cells", "–" if empty is None else f"{_number(empty)}%"),
+            ("Rows that repeat", _number(self.original.get("duplicate_rows"))),
+        ]
+        width, height, top = pdf.epw / len(items), 20, pdf.get_y()
+        pdf.set_draw_color(*LINE)
+        for index, (label, value) in enumerate(items):
+            left = MARGIN + index * width
+            pdf.rect(left, top, width, height)
+            pdf.set_xy(left + 3, top + 3)
+            pdf.ink(8.5, MUTED)
+            pdf.cell(width - 6, 5, label)
+            pdf.set_xy(left + 3, top + 9)
+            pdf.ink(15, bold=True)
+            pdf.cell(width - 6, 7, value)
+        pdf.set_xy(MARGIN, top + height)
 
-        html_content = f"""
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="utf-8">
-            <title>{self.name} - AI Analysis Report</title>
-            <style>
-                @page {{
-                    size: A4;
-                    margin: 1.5cm;
-                    @bottom-right {{
-                        content: "Page " counter(page) " of " counter(pages);
-                        font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-                        font-size: 9pt;
-                        color: #64748b;
-                    }}
-                    @bottom-left {{
-                        content: "Data Insight AI Platform";
-                        font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-                        font-size: 9pt;
-                        color: #64748b;
-                    }}
-                }}
-                body {{
-                    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-                    color: #1e293b;
-                    line-height: 1.6;
-                    margin: 0;
-                    padding: 0;
-                }}
-                /* Typography */
-                h1 {{ color: #0f172a; font-size: 28pt; margin-bottom: 8px; font-weight: 800; letter-spacing: -0.5px; }}
-                h2 {{ color: #0f172a; font-size: 18pt; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; margin-top: 30px; margin-bottom: 20px; page-break-after: avoid; }}
-                h3 {{ color: #334155; font-size: 14pt; margin-top: 24px; margin-bottom: 12px; page-break-after: avoid; }}
-                p {{ font-size: 11pt; color: #475569; margin-bottom: 16px; }}
-                
-                /* Layout */
-                .cover-page {{
-                    height: 100vh;
-                    display: flex;
-                    flex-direction: column;
-                    justify-content: center;
-                    page-break-after: always;
-                }}
-                .logo-container {{
-                    background-color: #ffffff;
-                    padding: 20px 0;
-                    margin-bottom: 40px;
-                    border-bottom: 4px solid #10b981;
-                }}
-                .logo {{ width: 250px; }}
-                
-                /* Metric Cards using CSS Grid/Flex equivalents */
-                .metric-grid {{
-                    display: table;
-                    width: 100%;
-                    border-spacing: 15px;
-                    margin: -15px;
-                    margin-bottom: 30px;
-                }}
-                .metric-row {{ display: table-row; }}
-                .metric-card {{
-                    display: table-cell;
-                    background-color: #f8fafc;
-                    border: 1px solid #e2e8f0;
-                    border-radius: 8px;
-                    padding: 20px;
-                    width: 33.33%;
-                    text-align: center;
-                }}
-                .metric-value {{ font-size: 24pt; font-weight: 700; color: #10b981; margin-bottom: 4px; }}
-                .metric-label {{ font-size: 10pt; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }}
-                
-                /* Lists & Insights */
-                ul.insight-list {{ padding-left: 20px; }}
-                ul.insight-list li {{
-                    font-size: 11pt;
-                    color: #334155;
-                    margin-bottom: 12px;
-                    padding-left: 8px;
-                }}
-                .highlight-box {{
-                    background-color: #ecfdf5;
-                    border-left: 4px solid #10b981;
-                    padding: 16px 20px;
-                    margin: 20px 0;
-                    border-radius: 0 8px 8px 0;
-                }}
-                .highlight-box h3 {{ color: #065f46; margin-top: 0; margin-bottom: 8px; border: none; font-size: 12pt; }}
-                .highlight-box p {{ color: #047857; margin: 0; font-size: 10.5pt; }}
-                
-                /* Data Tables */
-                table.data-table {{
-                    width: 100%;
-                    border-collapse: collapse;
-                    margin-top: 15px;
-                    margin-bottom: 30px;
-                    font-size: 10pt;
-                    page-break-inside: auto;
-                }}
-                table.data-table tr {{ page-break-inside: avoid; page-break-after: auto; }}
-                table.data-table th {{
-                    background-color: #f1f5f9;
-                    color: #334155;
-                    font-weight: 700;
-                    text-align: left;
-                    padding: 12px;
-                    border-bottom: 2px solid #cbd5e1;
-                }}
-                table.data-table td {{
-                    padding: 10px 12px;
-                    border-bottom: 1px solid #e2e8f0;
-                    color: #475569;
-                }}
-                
-                /* CSS Bar Chart for Missing Values */
-                .bar-chart-container {{ width: 100%; background: #f1f5f9; height: 12px; border-radius: 6px; overflow: hidden; margin-top: 6px; }}
-                .bar-chart-fill {{ background: #ef4444; height: 100%; }}
-                
-            </style>
-        </head>
-        <body>
+    def _list(self, title: str, items: Iterable[Any]) -> None:
+        texts = [text for text in map(_plain, items) if text]
+        if not texts:
+            return
+        pdf = self.pdf
+        pdf.heading(title)
+        for text in texts:
+            if pdf.will_page_break(8):
+                pdf.add_page()
+            pdf.set_fill_color(*GREEN)
+            pdf.rect(MARGIN, pdf.get_y() + 2, 1.4, 1.4, style="F")
+            pdf.set_x(MARGIN + 5)
+            pdf.ink(10)
+            pdf.multi_cell(pdf.epw - 5, 5.5, text, align="L", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            pdf.ln(1.5)
 
-            <!-- Cover Page -->
-            <div class="cover-page">
-                <div class="logo-container">
-                    {logo_html}
-                </div>
-                <h1 style="color: #0f172a; margin-top: 0;">AI Analysis & Data Quality Report</h1>
-                <p style="font-size: 16pt; color: #10b981; font-weight: 600; margin-bottom: 4px;">{self.name}</p>
-                <p style="font-size: 12pt; color: #64748b;">Generated on {self.generated_at}</p>
-                
-                <div style="margin-top: 60px;">
-                    <p style="font-size: 12pt; font-weight: 600; color: #334155;">Executive Summary</p>
-                    <p style="font-size: 11pt; line-height: 1.7;">
-                        {self.ai.get("executive_summary", "This report contains an automated AI-driven analysis of your dataset, highlighting key statistical patterns, data quality metrics, potential anomalies, and actionable recommendations for downstream machine learning and reporting.")}
-                    </p>
-                </div>
-            </div>
-
-            <!-- Page 2: Key Metrics -->
-            <h2>Data Profile Overview</h2>
-            <div class="metric-grid">
-                <div class="metric-row">
-                    <div class="metric-card">
-                        <div class="metric-value">{row_count:,}</div>
-                        <div class="metric-label">Total Records</div>
-                    </div>
-                    <div class="metric-card">
-                        <div class="metric-value">{col_count}</div>
-                        <div class="metric-label">Features / Columns</div>
-                    </div>
-                    <div class="metric-card">
-                        <div class="metric-value" style="color: {'#10b981' if qs >= 85 else '#f59e0b' if qs >= 60 else '#ef4444'}">{qs:.1f}</div>
-                        <div class="metric-label">Quality Score</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="highlight-box">
-                <h3>Data Completeness</h3>
-                <p>{100 - miss_pct:.1f}% of all cells contain valid data. {f"There are {dupes:,} duplicate rows." if dupes > 0 else "No duplicate rows were detected."}</p>
-            </div>
-
-            <h2>AI Insights & Key Findings</h2>
-            <ul class="insight-list">
-                {"".join(f"<li><strong>{i.split(':', 1)[0] if ':' in i else 'Observation'}:</strong> {i.split(':', 1)[1] if ':' in i else i}</li>" for i in insights)}
-            </ul>
-
-            <h2>Strategic Recommendations</h2>
-            <ul class="insight-list">
-                {"".join(f"<li>{r}</li>" for r in recs)}
-            </ul>
-
-            <!-- Data Dictionary & Missing Data -->
-            <h2 style="page-break-before: always;">Data Dictionary & Quality</h2>
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th style="width: 30%">Column Name</th>
-                        <th style="width: 20%">Data Type</th>
-                        <th style="width: 15%">Unique Vals</th>
-                        <th style="width: 35%">Missing Data</th>
-                    </tr>
-                </thead>
-                <tbody>
-"""
-
-        # Build Table Rows
-        cols = self.profile.get("columns", {})
-        for col_name, cinfo in cols.items():
-            dt = cinfo.get(
-                "type",
-                (
-                    str(self.df[col_name].dtype)
-                    if col_name in self.df.columns
-                    else "Unknown"
-                ),
+    def _written_by_ai(self) -> None:
+        summary = _plain(self.ai.get("executive_summary"))
+        findings = self.ai.get("insights") or []
+        if not summary and not findings:
+            self.pdf.heading("Summary")
+            self.pdf.paragraph(
+                "AI could not write a summary this time. The figures below come from the data itself.",
             )
-            uniq = cinfo.get("n_unique", 0)
-            nulls = cinfo.get("null_count", 0)
-            null_pct = (nulls / row_count * 100) if row_count > 0 else 0
+            return
+        if summary:
+            self.pdf.heading("Summary")
+            self.pdf.paragraph(summary)
+        self._list("What stands out", findings)
+        self._list("Unusual values", [self.ai.get("anomaly_summary")])
+        self._list("What you can do", self.ai.get("recommendations") or [])
+        self.pdf.ln(2)
+        self.pdf.paragraph(
+            "These texts are written by AI. Check important facts in the data.", size=8.5, color=MUTED,
+        )
 
-            fill_width = min(max(null_pct, 0), 100)
-            html_content += f"""
-                    <tr>
-                        <td style="font-weight: 600;">{col_name}</td>
-                        <td><code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 9pt;">{dt}</code></td>
-                        <td>{uniq:,}</td>
-                        <td>
-                            <div style="font-size: 9pt; color: #64748b; margin-bottom: 2px;">{nulls:,} missing ({null_pct:.1f}%)</div>
-                            <div class="bar-chart-container">
-                                <div class="bar-chart-fill" style="width: {fill_width}%;"></div>
-                            </div>
-                        </td>
-                    </tr>"""
+    def _sample_note(self) -> None:
+        """Counts of a sample must not be read as counts of the whole file."""
+        rows = self.original.get("sampled_rows")
+        if rows:
+            self.pdf.ln(5)
+            self.pdf.paragraph(
+                f"This is a large file. The figures below come from {rows:,} of its rows, picked at random.",
+                size=9, color=MUTED,
+            )
 
-        html_content += """
-                </tbody>
-            </table>
-            
-        </body>
-        </html>
-        """
+    def _common_values(self) -> None:
+        """Bars for text columns in which values repeat. Names and ids say nothing here."""
+        rows = self.original.get("sampled_rows") or len(self.df)
+        worth = [
+            (name, column["top_values"][:6])
+            for name, column in self._columns_profile.items()
+            if column.get("type") == "categorical"
+            and len(column.get("top_values") or []) > 1
+            and column["top_values"][0].get("count", 0) >= max(3, rows / 100)
+        ][:4]
+        pdf = self.pdf
+        for index, (name, values) in enumerate(worth):
+            room = 24 + len(values) * 8
+            if index == 0:
+                pdf.heading("Most common values", room)
+            elif pdf.will_page_break(room - 12):
+                pdf.add_page()
+            else:
+                pdf.ln(4)
+            pdf.ink(10, bold=True)
+            pdf.cell(0, 6, pdf.fit(name, pdf.epw), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            largest = values[0]["count"]
+            label, amount = 55, 22
+            track = pdf.epw - label - amount
+            for value in values:
+                y = pdf.get_y()
+                pdf.ink(9)
+                text = "Empty" if value.get("value") is None else str(value["value"])
+                pdf.cell(label, 7, pdf.fit(text, label - 4))
+                pdf.set_fill_color(*SHADE)
+                pdf.rect(MARGIN + label, y + 2, track, 3, style="F")
+                pdf.set_fill_color(*GREEN)
+                pdf.rect(MARGIN + label, y + 2, track * value["count"] / largest, 3, style="F")
+                pdf.set_xy(MARGIN + label + track, y)
+                pdf.cell(amount, 7, _number(value["count"]), align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
-        # Generate PDF using WeasyPrint
-        pdf_bytes = weasyprint.HTML(string=html_content).write_pdf()
-        if pdf_bytes is None:  # only happens when write_pdf is given a target
-            raise RuntimeError("WeasyPrint returned no PDF.")
-        return pdf_bytes
+    def _table(self, title: str, heads: list[str], widths: list[float], rows: list[list[str]], numbers: set[int]) -> None:
+        """A table that repeats its head on every page."""
+        pdf = self.pdf
+        if not rows:
+            return
+        pdf.heading(title, 40)
+        sizes = [pdf.epw * width / sum(widths) for width in widths]
 
+        def head() -> None:
+            pdf.set_fill_color(*SHADE)
+            pdf.ink(8.5, MUTED)
+            left, top = MARGIN, pdf.get_y()
+            pdf.rect(left, top, pdf.epw, 8, style="F")
+            for index, text in enumerate(heads):
+                pdf.set_xy(left + CELL_GAP, top)
+                pdf.cell(sizes[index] - 2 * CELL_GAP, 8, text, align="R" if index in numbers else "L")
+                left += sizes[index]
+            pdf.set_xy(MARGIN, top + 8)
 
-if __name__ == "__main__":
+        head()
+        pdf.set_draw_color(*LINE)
+        for row in rows:
+            pdf.ink(9)
+            lines = [
+                pdf.multi_cell(sizes[i] - 2 * CELL_GAP, 4.6, text, dry_run=True, output="LINES", align="L") or [""]
+                for i, text in enumerate(row)
+            ]
+            height = max(len(cell) for cell in lines) * 4.6 + 3.4
+            if pdf.will_page_break(height):
+                pdf.add_page()
+                head()
+                pdf.ink(9)
+            top, left = pdf.get_y(), MARGIN
+            for index, text in enumerate(row):
+                pdf.set_xy(left + CELL_GAP, top + 1.7)
+                pdf.multi_cell(sizes[index] - 2 * CELL_GAP, 4.6, text, align="R" if index in numbers else "L")
+                left += sizes[index]
+            pdf.set_xy(MARGIN, top + height)
+            pdf.line(MARGIN, top + height, MARGIN + pdf.epw, top + height)
 
-    # Quick test logic
-    print("Testing PDF builder...")
-    df = pl.DataFrame(
-        {"CustomerID": [1, 2, 3], "Age": [25, 30, None], "Segment": ["A", "B", "A"]},
-    )
-    prof = {
-        "overview": {
-            "row_count": 3,
-            "column_count": 3,
-            "quality_score": 85.5,
-            "missing_cells_pct": 11.1,
-        },
-        "columns": {
-            "CustomerID": {"type": "Int64", "n_unique": 3, "null_count": 0},
-            "Age": {"type": "Float64", "n_unique": 2, "null_count": 1},
-            "Segment": {"type": "Utf8", "n_unique": 2, "null_count": 0},
-        },
-    }
-    ai = {
-        "executive_summary": "Test summary",
-        "insights": ["Age: Has missing values", "Segment: mostly A"],
-        "recommendations": ["Impute Age", "Check Segment balance"],
-    }
-    b = AdvancedPdfBuilder(df, prof, "Test Dataset", ai)
-    out = b.build()
-    with open("/app/app/services/ingestion/test_out.pdf", "wb") as f:
-        f.write(out)
-    print(f"PDF generated: {len(out)} bytes")
+    def _numbers(self) -> None:
+        rows = [
+            [name, *(_number(column.get(key)) for key in ("min", "mean", "median", "max"))]
+            for name, column in self._columns_profile.items()
+            if column.get("type") == "numeric"
+        ][:MAX_COLUMNS]
+        self._table(
+            "Columns with numbers", ["Column", "Lowest", "Average", "Middle", "Highest"], [3, 2, 2, 2, 2], rows, {1, 2, 3, 4},
+        )
+
+    def _columns(self) -> None:
+        meanings = self.ai.get("column_descriptions") or {}
+        columns = list(self._columns_profile.items())
+        rows = [
+            [
+                name,
+                KINDS.get(column.get("type", ""), str(column.get("dtype") or "–")),
+                _number(column.get("unique_count")),
+                "–" if column.get("null_pct") is None else f"{_number(column['null_pct'])}%",
+                *([_plain(meanings.get(name))] if meanings else []),
+            ]
+            for name, column in columns[:MAX_COLUMNS]
+        ]
+        heads = ["Column", "Kind", "Different values", "Empty"]
+        # Without words from AI the last column would be blank
+        self._table(
+            "All columns", [*heads, "What it seems to hold"] if meanings else heads,
+            [3, 1.7, 2, 1.3, 5] if meanings else [4, 2, 2, 2], rows, {2, 3},
+        )
+        if len(columns) > MAX_COLUMNS:
+            self.pdf.ln(3)
+            self.pdf.paragraph(f"The first {MAX_COLUMNS} of {len(columns)} columns.", size=8.5, color=MUTED)

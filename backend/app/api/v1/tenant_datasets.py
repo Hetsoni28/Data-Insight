@@ -1,12 +1,13 @@
 import io
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import PurePosixPath
 from typing import Any, Literal
 
 import polars as pl
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from kombu.exceptions import OperationalError
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,6 +40,9 @@ from app.services.dataset_query_service import (
 from app.services.ingestion.duckdb_engine import DuckDBEngine, quote_identifier
 
 router = APIRouter()
+
+# See ai-excel: a job that takes longer than this is taken as lost
+AI_FILES_LOST_AFTER = timedelta(minutes=20)
 logger = logging.getLogger(__name__)
 
 
@@ -869,6 +873,18 @@ async def generate_ai_excel(
     if not d:
         raise HTTPException(status_code=404, detail="Dataset not found")
 
+    # A second click must not pay for the same files twice. After a while the job
+    # is taken as lost, for example because the queue was emptied.
+    changed = d.updated_at if d.updated_at.tzinfo else d.updated_at.replace(tzinfo=timezone.utc)
+    if (
+        d.status == DatasetStatus.profiling
+        and datetime.now(timezone.utc) - changed < AI_FILES_LOST_AFTER
+    ):
+        raise HTTPException(
+            status_code=409, detail="The server is still working on this dataset.",
+        )
+
+    before = (d.status, d.excel_url)
     d.status = DatasetStatus.profiling
     d.excel_url = None
 
@@ -885,7 +901,17 @@ async def generate_ai_excel(
     await db.commit()
     from app.worker.tasks.excel_tasks import generate_ai_excel_task
 
-    generate_ai_excel_task.delay(str(dataset_id), str(current_user.id))
+    try:
+        generate_ai_excel_task.delay(str(dataset_id), str(current_user.id))
+    except OperationalError as exc:
+        # Without the queue nobody would ever finish it
+        logger.error("[AI Excel] The queue cannot be reached: %s", exc)
+        d.status, d.excel_url = before
+        await db.commit()
+        raise HTTPException(
+            status_code=503,
+            detail="The files cannot be made now, because the job queue (Redis) does not answer.",
+        ) from exc
 
     return {"status": "success", "message": "AI Excel generation started in background"}
 
@@ -1408,6 +1434,66 @@ async def download_clean_export(
 
     url = await get_signed_url(DATASETS_BUCKET, stored_filename, expires_in=300)
     return RedirectResponse(url)
+
+
+@router.get("/{dataset_id}/files", summary="The Excel and PDF made from a dataset")
+async def dataset_files(
+    dataset_id: uuid.UUID,
+    current_user: User = Depends(RequirePermission("DATASET_DOWNLOAD")),
+    workspace: Workspace | None = Depends(get_current_workspace),
+    db: AsyncSession = Depends(get_db),
+):
+    """Only files that really exist are listed, with their size and the time they were made."""
+    from app.core.storage import DATASETS_BUCKET, stored_file_facts
+
+    conditions = [
+        Dataset.id == dataset_id,
+        Dataset.tenant_id == tenant_id_or_403(current_user.tenant_id),
+    ]
+    if workspace:
+        conditions.append(Dataset.workspace_id == workspace.id)
+    d = found(await db.scalar(select(Dataset).where(*conditions)), "Dataset")
+
+    paths = {"excel": d.excel_url, "pdf": d.pdf_url}
+    files = []
+    for kind, path in paths.items():
+        # excel_url also remembers the cleaned copy, which is another file
+        if path and not path.startswith("clean_export::"):
+            facts = await stored_file_facts(DATASETS_BUCKET, path)
+            if facts:
+                files.append({"id": kind, **facts})
+    return {"data": files}
+
+
+@router.get("/{dataset_id}/files/{kind}/link", summary="A short-lived link to the Excel or PDF")
+async def dataset_file_link(
+    dataset_id: uuid.UUID,
+    kind: Literal["excel", "pdf"],
+    view: bool = False,
+    current_user: User = Depends(RequirePermission("DATASET_DOWNLOAD")),
+    workspace: Workspace | None = Depends(get_current_workspace),
+    db: AsyncSession = Depends(get_db),
+):
+    """The browser downloads the file itself with this link, so its size does not matter.
+    `view` opens a PDF instead of saving it."""
+    from app.core.storage import DATASETS_BUCKET, get_signed_url, stored_file_facts
+
+    conditions = [
+        Dataset.id == dataset_id,
+        Dataset.tenant_id == tenant_id_or_403(current_user.tenant_id),
+    ]
+    if workspace:
+        conditions.append(Dataset.workspace_id == workspace.id)
+    d = found(await db.scalar(select(Dataset).where(*conditions)), "Dataset")
+
+    path = d.excel_url if kind == "excel" else d.pdf_url
+    if not path or path.startswith("clean_export::") or not await stored_file_facts(DATASETS_BUCKET, path):
+        raise HTTPException(status_code=404, detail="This file does not exist. Make the files again.")
+    name = f"{d.name}.{'xlsx' if kind == 'excel' else 'pdf'}".replace("/", "_")
+    if view and kind == "pdf":
+        url = await get_signed_url(DATASETS_BUCKET, path, expires_in=300)
+        return {"url": f"{url}&view=true" if url.startswith("/") else url}
+    return {"url": await get_signed_url(DATASETS_BUCKET, path, expires_in=300, save_as=name)}
 
 
 @router.get("/{dataset_id}/excel-download", summary="Download AI Excel")

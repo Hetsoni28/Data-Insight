@@ -448,7 +448,7 @@ async def test_archive_and_duplicate_report(client, test_db, in_workspace, new_r
         f"owner/storage/{name}"
         for name in (
             "overview", "analytics", "organizations", "buckets", "files", "backups",
-            "activity", "security",
+            "activity",
         )
     ],
 )

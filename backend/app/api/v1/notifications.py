@@ -39,22 +39,17 @@ def _is_owner(user: User) -> bool:
 
 
 def _visible_to(user: User):
-    """Members see their own notifications and their organization's announcements
-    (no user), never a colleague's. The platform owner sees all of them."""
-    if _is_owner(user):
-        return None
+    """Your own notifications, and announcements without a recipient: those of your
+    organization, and for the platform owner those of the platform. Never those of
+    someone else."""
+    visible = [Notification.user_id == user.id]
     if user.tenant_id:
-        return or_(
-            Notification.user_id == user.id,
+        visible.append(
             and_(Notification.tenant_id == user.tenant_id, Notification.user_id.is_(None)),
         )
-    return Notification.user_id == user.id
-
-
-def _may_change(user: User, notification: Notification) -> bool:
-    if _is_owner(user) or notification.user_id == user.id:
-        return True
-    return notification.user_id is None and notification.tenant_id == user.tenant_id
+    if _is_owner(user):
+        visible.append(and_(Notification.tenant_id.is_(None), Notification.user_id.is_(None)))
+    return or_(*visible)
 
 
 @router.get("", response_model=list[NotificationResponse])
@@ -71,14 +66,7 @@ async def list_notifications(
     current_user: User = Depends(get_current_user),
 ):
     """List notifications for the current user and their tenant."""
-    # Build query — owner/superuser sees everything platform-wide
-    conditions = []
-
-    visible = _visible_to(current_user)
-    if visible is not None:
-        conditions.append(visible)
-
-    stmt = select(Notification).where(*conditions)
+    stmt = select(Notification).where(_visible_to(current_user))
 
     if category:
         stmt = stmt.where(Notification.category == category)
@@ -109,14 +97,8 @@ async def get_notification_stats(
     db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user),
 ):
     """Get aggregated statistics for notifications."""
-    conditions = []
-
-    visible = _visible_to(current_user)
-    if visible is not None:
-        conditions.append(visible)
-
     # We only care about unarchived for most stats
-    base_where = *conditions, Notification.is_archived == False
+    base_where = _visible_to(current_user), Notification.is_archived == False
 
     total = await db.scalar(select(func.count()).where(*base_where)) or 0
     unread = (
@@ -220,14 +202,14 @@ async def update_notification(
     current_user: User = Depends(get_current_user),
 ):
     """Update a specific notification (read/pinned/archived status)."""
-    stmt = select(Notification).where(Notification.id == notification_id)
-    result = await db.execute(stmt)
-    notification = result.scalar_one_or_none()
-
+    notification = await db.get(Notification, notification_id)
     if not notification:
         raise HTTPException(status_code=404, detail="Notification not found")
-
-    if not _may_change(current_user, notification):
+    if not await db.scalar(
+        select(Notification.id).where(
+            Notification.id == notification_id, _visible_to(current_user),
+        ),
+    ):
         raise HTTPException(status_code=403, detail="Not authorized")
 
     update_dict = update_data.model_dump(exclude_unset=True)
@@ -251,16 +233,7 @@ async def bulk_action_notifications(
     current_user: User = Depends(get_current_user),
 ):
     """Perform bulk actions on notifications."""
-    # Only your own notifications and your organization's announcements
-    if current_user.tenant_id:
-        conditions = [
-            or_(
-                Notification.user_id == current_user.id,
-                and_(Notification.tenant_id == current_user.tenant_id, Notification.user_id.is_(None)),
-            ),
-        ]
-    else:
-        conditions = [Notification.user_id == current_user.id]
+    conditions = [_visible_to(current_user)]
 
     if action == "mark_read":
         stmt = (

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -15,6 +16,9 @@ from app.core.exceptions import AIServiceException
 from app.services.ai.base import BaseLLMProvider, LLMResponse
 
 logger = logging.getLogger(__name__)
+
+# A busy model sometimes never answers. Without a limit it would hold up every job behind it.
+ANSWER_TIMEOUT = 75
 
 
 class GeminiProvider(BaseLLMProvider):
@@ -101,11 +105,19 @@ class GeminiProvider(BaseLLMProvider):
 
         for trial_model in self._models_to_try(model):
             try:
-                resp = await client.aio.models.generate_content(
-                    model=trial_model,
-                    contents=prompt,
-                    config=config,
-                )
+                try:
+                    resp = await asyncio.wait_for(
+                        client.aio.models.generate_content(
+                            model=trial_model,
+                            contents=prompt,
+                            config=config,
+                        ),
+                        ANSWER_TIMEOUT,
+                    )
+                except TimeoutError as exc:
+                    raise AIServiceException(
+                        f"503 no answer in {ANSWER_TIMEOUT} seconds",
+                    ) from exc
                 latency_ms = (time.perf_counter() - start_time) * 1000.0
                 content = resp.text or ""
                 usage = getattr(resp, "usage_metadata", None)

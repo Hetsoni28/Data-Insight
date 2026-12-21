@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import io
 import math
-from datetime import datetime
+from datetime import datetime, timezone
+from pathlib import Path
 
 import numpy as np
 import polars as pl
@@ -25,7 +26,10 @@ C_NAVY = "#1E293B"
 C_SLATE = "#475569"
 C_ROW_EVEN = "#F0FDF4"
 C_ROW_ODD = "#FFFFFF"
-MAX_DATA_ROWS = 1_048_575  # Excel's absolute row limit — write ALL rows up to this
+MAX_DATA_ROWS = 1_048_575  # Excel's own limit
+# A workbook is built in memory: more cells than this need more than most servers have
+MAX_DATA_CELLS = 3_000_000
+LOGO = Path(__file__).parents[2] / "static" / "logo_full.png"
 MAX_COL_W = 55
 MAX_PIE_CATS = 10
 
@@ -58,7 +62,7 @@ class AdvancedExcelBuilder:
         self.workspace_id = workspace_id
         self.original_profile = original_profile or {}
         self.cleaning_metrics = cleaning_metrics or {}
-        self.generated_at = datetime.now().strftime("%Y-%m-%d %H:%M UTC")
+        self.generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
         self.num_cols = [
             c
             for c in df.columns
@@ -293,62 +297,6 @@ class AdvancedExcelBuilder:
                     )
                 self._wr(ws, xl, ci, rd[col], fmt, isn)
 
-    @staticmethod
-    def _get_logo_png_bytes():
-        """Render the DataInsight SVG logo to PNG bytes. Returns None on failure.
-
-        The SVG wordmark ends at ~690px but viewBox is 640px wide, causing
-        the trailing 't' in 'Insight' to be clipped.  Fix: inject
-        overflow="visible" into the SVG root element so cairosvg renders
-        content that extends past the viewBox boundary.  We do NOT touch
-        viewBox, width, height or any gradient definitions so the D-icon
-        renders exactly as designed.
-        """
-        import os
-        import pathlib
-
-        candidates = [
-            "/app/app/static/logo.svg",
-            str(pathlib.Path(__file__).parents[3] / "static" / "logo.svg"),
-        ]
-        svg_path = next((p for p in candidates if os.path.exists(p)), None)
-        if not svg_path:
-            return None
-        try:
-            import cairosvg
-
-            with open(svg_path, encoding="utf-8") as _f:
-                svg_src = _f.read()
-            # ONLY change: add overflow="visible" so the wordmark is not
-            # clipped at the 640px viewBox boundary.
-            # Keep viewBox, gradients, transforms all untouched.
-            # Expand viewBox width from 640 to 780 so the wordmark "Data Insight"
-            # (which ends at SVG x~700) fits without clipping.
-            # IMPORTANT: do NOT touch width/height attrs — those are "100%" and
-            # changing them to px values breaks gradient rendering.
-            svg_src = svg_src.replace(
-                'viewBox="0 0 640 160"',
-                'viewBox="0 0 780 160"',
-                1,
-            )
-            # With viewBox=780x160 and output_width=728:
-            #   scale = 728/780 = 0.933
-            #   x=700 in SVG → x=653 in PNG  (safely inside 728px canvas)
-            return cairosvg.svg2png(
-                bytestring=svg_src.encode("utf-8"),
-                output_width=728,
-                output_height=149,
-                background_color="#FFFFFF",
-            )
-        except Exception:
-            pass
-        for p in candidates:
-            png = p.replace("logo.svg", "logo_cover.png")
-            if os.path.exists(png):
-                with open(png, "rb") as f:
-                    return f.read()
-        return None
-
     def _t00_quality_dashboard(self):
         """Tab 00 — Dynamic Data Quality Dashboard (before vs after cleaning)."""
         sn = "00 Quality Dashboard"
@@ -518,47 +466,13 @@ class AdvancedExcelBuilder:
         # ── Row 1-2: Logo banner (navy background spans the logo area)
         ws.set_row(1, 65)
         ws.set_row(2, 8)
-        # Navy banner cell behind logo
         banner_fmt = self._wb.add_format(
-            {
-                "bg_color": "#FFFFFF",
-                "valign": "vcenter",
-                "bottom": 2,
-                "bottom_color": C_GREEN,
-            },
+            {"bg_color": "#FFFFFF", "valign": "vcenter", "bottom": 2, "bottom_color": C_GREEN},
         )
         ws.merge_range(1, 0, 1, 1, "", banner_fmt)
-
-        # Insert SVG logo as PNG image
-        logo_bytes = self._get_logo_png_bytes()
-        if logo_bytes:
-            import io as _io
-
-            ws.insert_image(
-                "A2",
-                "logo.png",
-                {
-                    "image_data": _io.BytesIO(logo_bytes),
-                    "x_offset": 8,
-                    "y_offset": 6,
-                    "x_scale": 0.75,
-                    "y_scale": 0.75,
-                    "object_position": 1,
-                },
-            )
-        else:
-            # Fallback: text logo if image unavailable
-            logo_txt_fmt = self._wb.add_format(
-                {
-                    "font_name": "Calibri",
-                    "font_size": 20,
-                    "bold": True,
-                    "font_color": "#10B981",
-                    "bg_color": C_NAVY,
-                    "valign": "vcenter",
-                },
-            )
-            ws.merge_range(1, 0, 1, 1, "  DataInsight", logo_txt_fmt)
+        ws.insert_image(
+            "A2", str(LOGO), {"x_offset": 8, "y_offset": 4, "x_scale": 0.58, "y_scale": 0.58, "object_position": 1},
+        )
 
         # ── Row 3: separator (thin green line effect)
         ws.set_row(3, 4)
@@ -698,7 +612,7 @@ class AdvancedExcelBuilder:
         )
         ws.merge_range(
             17, 0, 17, 1,
-            "DataInsight AI  |  Confidential  |  Generated by AdvancedExcelBuilder",
+            "Made with Data Insight. Texts by AI, check important facts in the data.",
             foot_fmt,
         )
 
@@ -956,7 +870,9 @@ class AdvancedExcelBuilder:
         ws.set_tab_color(C_GREEN)
         ws.freeze_panes(1, 1)
         ws.set_row(0, 25)
-        df = self.df  # ALL rows — no cap
+        # Only this sheet is cut. Every calculation in the workbook uses all rows.
+        total = len(self.df)
+        df = self.df.head(min(MAX_DATA_ROWS, MAX_DATA_CELLS // max(1, len(self.df.columns))))
         hdrs = df.columns
         nci = {ci for ci, c in enumerate(hdrs) if c in self.num_cols}
         for ci, col in enumerate(hdrs):
@@ -965,7 +881,9 @@ class AdvancedExcelBuilder:
         self._write_rows(ws, 1, df, hdrs, nci)
         return (
             "07 Cleaned Data",
-            f"{len(self.df):,} rows (full dataset), frozen header+sidebar",
+            f"{total:,} rows (all of them)"
+            if len(df) == total
+            else f"The first {len(df):,} of {total:,} rows, more do not fit. The other sheets use all rows.",
         )
 
     def _t08_quality(self):
@@ -1397,11 +1315,11 @@ class AdvancedExcelBuilder:
         steps = [
             (
                 "Step 1: File Parsing",
-                "Raw file parsed using PolarsEngine for columnar processing.",
+                "The uploaded file is read as a table.",
             ),
             (
                 "Step 2: Data Cleaning",
-                "Nulls identified, duplicates flagged, types inferred.",
+                "Empty rows and repeated rows are removed, empty cells are filled. Sheet 00 shows how many.",
             ),
             (
                 "Step 3: Profiling",
@@ -1409,15 +1327,11 @@ class AdvancedExcelBuilder:
             ),
             (
                 "Step 4: AI Analysis",
-                "Stats sent to Groq AI. Returns insights, recs, anomaly summary, col descriptions.",
+                "AI reads the statistics of the columns, not the rows, and writes the texts of this workbook.",
             ),
             (
                 "Step 5: Excel Build",
-                "15-tab XLSX via XlsxWriter: real aggregations, native charts, auto-sized cols.",
-            ),
-            (
-                "Step 6: Save",
-                "File saved to storage. WebSocket triggers frontend download.",
+                "All figures and charts are calculated from the cleaned rows.",
             ),
         ]
         for lbl, desc in steps:
@@ -1428,12 +1342,11 @@ class AdvancedExcelBuilder:
         row += 1
         row = self._sec(ws, row, "Dataset Metrics", 2)
         metrics = [
-            ("Generator", "DataInsight AI - AdvancedExcelBuilder v2"),
             ("Generated At", self.generated_at),
             ("Dataset", self.name),
             ("Rows", f"{ov.get('row_count') or len(self.df):,}"),
             ("Columns", str(ov.get("column_count") or len(self.df.columns))),
-            ("Quality", f"{float(ov.get('quality_score') or 0):.1f}/100"),
+            ("Quality", f"{float(ov.get('quality_score') or self.profile.get('quality_score') or 0):.1f}/100"),
         ]
         for lbl, val in metrics:
             ws.set_row(row, 20)

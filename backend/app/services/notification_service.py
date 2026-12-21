@@ -50,3 +50,14 @@ class NotificationService:
         except Exception as exc:
             logger.warning(f"Failed to create notification '{title}': {exc}")
             return None
+
+    @staticmethod
+    async def tell_platform_owner(
+        session: AsyncSession, title: str, message: str, *, action_url: str,
+        priority: str = "Medium", category: str = "Billing",
+    ) -> None:
+        """Something a customer asked for that only the platform owner can answer."""
+        await NotificationService.create_notification(
+            session, title=title, message=message, category=category, priority=priority,
+            notif_type="platform.request", action_url=action_url,
+        )

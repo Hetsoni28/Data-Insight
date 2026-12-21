@@ -288,6 +288,15 @@ async def get_current_user(
     return user
 
 
+async def require_owner(current_user: User = Depends(get_current_user)) -> User:
+    """Requires the platform owner."""
+    if not (current_user.is_owner or current_user.role == "owner"):
+        from app.core.exceptions import ForbiddenException
+
+        raise ForbiddenException("Only the platform owner can do this.")
+    return current_user
+
+
 async def get_current_superuser(
     current_user: User = Depends(get_current_user),
 ) -> User:

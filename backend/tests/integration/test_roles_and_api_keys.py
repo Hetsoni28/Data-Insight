@@ -6,6 +6,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import func, select
 
+from app.core.tenant_cache import clear_tenant_cache
 from app.models.api_gateway import ApiRequestLog
 from app.models.api_key import ApiKey
 from app.models.invitation import Invitation
@@ -367,11 +368,12 @@ async def test_api_key_stops_working(client, test_db, world, new_key, monkeypatc
 
     async def check(obj, field, value, expected):
         old = getattr(obj, field)
-        setattr(obj, field, value)
-        await test_db.commit()
-        assert await status() == expected, field
-        setattr(obj, field, old)
-        await test_db.commit()
+        for now, answer in ((value, expected), (old, 200)):
+            setattr(obj, field, now)
+            await test_db.commit()
+            # As TenantService.set_active does. Matters only when Redis is running.
+            await clear_tenant_cache(world.acme.id, world.acme.slug)
+            assert await status() == answer, field
 
     row = await test_db.scalar(select(ApiKey))
     analyst = world.users["analyst"]

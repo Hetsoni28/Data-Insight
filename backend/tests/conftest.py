@@ -2,6 +2,16 @@
 Pytest conftest.py — Shared test fixtures for all tests.
 These fixtures are available in all test files without importing.
 """
+import os
+
+# Tests never use the real accounts from .env: they would send emails and pay for AI.
+# This has to happen before the app is imported, because the settings are read then.
+for _name in (
+    "SMTP_USER", "SMTP_PASSWORD", "RESEND_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY",
+    "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET",
+):
+    os.environ[_name] = ""
+
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport

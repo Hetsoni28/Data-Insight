@@ -24,7 +24,7 @@ class DatasetCleaner:
             total_nulls_before = sum(int(df[col].null_count()) for col in df.columns)
 
             # ── Step 1: Drop complete duplicates ──────────────────────────────
-            df_cleaned = df.unique()
+            df_cleaned = df.unique(maintain_order=True)  # rows stay in the order of the file
             after_dedup_rows = len(df_cleaned)
             duplicates_removed = initial_rows - after_dedup_rows
 

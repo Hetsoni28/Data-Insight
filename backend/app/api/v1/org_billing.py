@@ -25,6 +25,7 @@ from app.models.tenant import PlanType, Tenant
 from app.models.user import User
 from app.services import billing as billing_service
 from app.services import entitlements
+from app.services.notification_service import NotificationService
 
 router = APIRouter()
 
@@ -482,6 +483,10 @@ async def submit_resource_request(
         actor_id=current_user.id,
     )
     db.add(activity)
+    await NotificationService.tell_platform_owner(
+        db, f"{tenant.name} asked for more {payload.resource_type.replace('_', ' ')}", f"Requested: {payload.requested_capacity}. {payload.business_reason}",
+        action_url="/owner/dashboard/subscriptions?tab=requests", priority="High",
+    )
     await db.commit()
     await db.refresh(new_request)
 
@@ -773,6 +778,10 @@ async def ask_about_plan(
             actor_id=current_user.id,
         ),
     )
+    await NotificationService.tell_platform_owner(
+        db, "Question about a plan", f"{current_user.email}: {message or 'No message'}",
+        action_url="/owner/dashboard/subscriptions?tab=activity", priority="Medium",
+    )
     await db.commit()
     return {"status": "received"}
 
@@ -795,6 +804,10 @@ async def cancel_subscription(
         actor_id=current_user.id,
     )
     db.add(activity)
+    await NotificationService.tell_platform_owner(
+        db, f"{tenant.name} asked to cancel", f"Reason: {body.reason}",
+        action_url="/owner/dashboard/subscriptions?tab=activity", priority="High",
+    )
     await db.commit()
 
     return {"status": "cancellation_requested"}
@@ -816,6 +829,10 @@ async def reactivate_subscription(
         actor_id=current_user.id,
     )
     db.add(activity)
+    await NotificationService.tell_platform_owner(
+        db, f"{tenant.name} asked to continue the subscription", f"Asked by {current_user.email}.",
+        action_url="/owner/dashboard/subscriptions?tab=activity", priority="High",
+    )
     await db.commit()
 
     return {"status": "reactivation_requested"}

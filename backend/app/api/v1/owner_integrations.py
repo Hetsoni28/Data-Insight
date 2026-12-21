@@ -1,221 +1,109 @@
+from datetime import timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import case, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db
-from app.models.integration import (
-    AutomationWorkflow,
-    IntegrationConnection,
-    IntegrationLog,
-)
+from app.api.deps import get_db, require_owner
+from app.models.tenant import Tenant
 from app.models.user import User
 from app.models.webhook import Webhook
 from app.models.webhook_delivery import WebhookDeliveryLog
+from app.services.platform_stats import iso, per_day, utc_now
 
 router = APIRouter()
 
-
-async def require_owner(current_user: User = Depends(get_current_user)) -> User:
-    if not getattr(current_user, "is_owner", False) and current_user.role != "owner":
-        raise HTTPException(
-            status_code=403, detail="Only platform owners can access this endpoint",
-        )
-    return current_user
-
-
-@router.get("/overview")
-async def get_overview(
-    db: AsyncSession = Depends(get_db), current_user: User = Depends(require_owner),
-) -> Any:
-    # Get connections stats
-    total_connections = await db.scalar(select(func.count(IntegrationConnection.id)))
-    online_connections = await db.scalar(
-        select(func.count(IntegrationConnection.id)).where(
-            IntegrationConnection.status == "online",
-        ),
-    )
-
-    # Get log stats (last 30 days)
-    total_syncs = await db.scalar(select(func.count(IntegrationLog.id)))
-    failed_syncs = await db.scalar(
-        select(func.count(IntegrationLog.id)).where(IntegrationLog.status_code >= 400),
-    )
-    avg_latency = await db.scalar(select(func.avg(IntegrationLog.latency_ms)))
-
-    # Active Webhooks
-    active_webhooks = await db.scalar(
-        select(func.count(Webhook.id)).where(Webhook.is_active == True),
-    )
-
-    global_health = 100.0
-    if total_connections and total_connections > 0:
-        avg_score = await db.scalar(
-            select(func.avg(IntegrationConnection.health_score)),
-        )
-        global_health = float(avg_score or 100.0)
-
-    return {
-        "kpis": {
-            "total_connections": total_connections or 0,
-            "online_connections": online_connections or 0,
-            "offline_connections": (total_connections or 0) - (online_connections or 0),
-            "global_health_score": round(global_health, 1),
-            "total_syncs_30d": total_syncs or 0,
-            "failed_syncs_30d": failed_syncs or 0,
-            "avg_latency_ms": int(avg_latency or 0),
-            "active_webhooks": active_webhooks or 0,
-        },
-    }
-
-
-@router.get("/connected")
-async def get_connected_integrations(
-    db: AsyncSession = Depends(get_db), current_user: User = Depends(require_owner),
-) -> Any:
-    result = await db.execute(
-        select(IntegrationConnection).order_by(desc(IntegrationConnection.health_score)),
-    )
-    integrations = result.scalars().all()
-
-    return {
-        "integrations": [
-            {
-                "id": str(i.id),
-                "name": i.name,
-                "provider": i.provider,
-                "category": i.category,
-                "status": i.status,
-                "health_score": i.health_score,
-                "auth_type": i.auth_type,
-                "latency_ms": i.latency_ms,
-                "error_rate": i.error_rate,
-                "is_active": i.is_active,
-                "last_sync_at": i.last_sync_at.isoformat() if i.last_sync_at else None,
-            }
-            for i in integrations
-        ],
-    }
+DELIVERED = case((WebhookDeliveryLog.success == True, 1), else_=0)
+FAILED = case((WebhookDeliveryLog.success == False, 1), else_=0)
 
 
 @router.get("/webhooks")
 async def get_webhooks(
-    db: AsyncSession = Depends(get_db), current_user: User = Depends(require_owner),
+    db: AsyncSession = Depends(get_db), _: User = Depends(require_owner),
 ) -> Any:
-    # Subquery to calculate real stats from delivery logs
-    stats_subq = (
+    """The webhooks of all organizations with their deliveries of the last 30 days."""
+    stats = (
         select(
             WebhookDeliveryLog.webhook_id,
-            func.avg(WebhookDeliveryLog.latency_ms).label("avg_latency"),
-            func.sum(WebhookDeliveryLog.retry_count).label("total_retries"),
-            func.count(WebhookDeliveryLog.id).label("total_deliveries"),
-            func.sum(case((WebhookDeliveryLog.success == True, 1), else_=0)).label(
-                "success_count",
-            ),
+            func.count(WebhookDeliveryLog.id).label("deliveries"),
+            func.sum(FAILED).label("failed"),
+            func.avg(WebhookDeliveryLog.latency_ms).label("latency"),
         )
+        .where(WebhookDeliveryLog.executed_at >= utc_now() - timedelta(days=30))
         .group_by(WebhookDeliveryLog.webhook_id)
         .subquery()
     )
-
-    query = (
-        select(Webhook, stats_subq)
-        .outerjoin(stats_subq, Webhook.id == stats_subq.c.webhook_id)
-        .order_by(desc(Webhook.created_at))
-    )
-
-    result = await db.execute(query)
-
-    webhooks_data = []
-    for row in result.all():
-        w = row.Webhook
-        avg_latency = float(row.avg_latency or 0)
-        total_retries = int(row.total_retries or 0)
-        total_deliveries = int(row.total_deliveries or 0)
-        success_count = int(row.success_count or 0)
-
-        success_rate = (
-            (success_count / total_deliveries * 100) if total_deliveries > 0 else 100.0
+    rows = (
+        await db.execute(
+            select(
+                Webhook, Tenant.name.label("organization"),
+                stats.c.deliveries, stats.c.failed, stats.c.latency,
+            )
+            .join(Tenant, Webhook.tenant_id == Tenant.id)
+            .outerjoin(stats, Webhook.id == stats.c.webhook_id)
+            .order_by(desc(Webhook.created_at)),
         )
-
-        webhooks_data.append(
-            {
-                "id": str(w.id),
-                "name": w.name,
-                "url": w.url,
-                "events": w.events,
-                "is_active": w.is_active,
-                "last_triggered_at": (
-                    w.last_triggered_at.isoformat() if w.last_triggered_at else None
-                ),
-                "latency_ms": int(avg_latency),
-                "success_rate": round(success_rate, 1),
-                "retries": total_retries,
-            },
-        )
-
-    return {"webhooks": webhooks_data}
-
-
-@router.get("/workflows")
-async def get_workflows(
-    db: AsyncSession = Depends(get_db), current_user: User = Depends(require_owner),
-) -> Any:
-    result = await db.execute(
-        select(AutomationWorkflow).order_by(desc(AutomationWorkflow.created_at)),
-    )
-    workflows = result.scalars().all()
-
+    ).all()
     return {
-        "workflows": [
+        "data": [
             {
-                "id": str(w.id),
-                "name": w.name,
-                "description": w.description,
-                "trigger_type": w.trigger_type,
-                "trigger_config": w.trigger_config,
-                "actions": w.actions,
-                "status": w.status,
-                "success_rate": w.success_rate,
-                "execution_count": w.execution_count,
-                "is_active": w.is_active,
-                "last_executed_at": (
-                    w.last_executed_at.isoformat() if w.last_executed_at else None
-                ),
+                "id": str(row.Webhook.id),
+                "name": row.Webhook.name,
+                "url": row.Webhook.url,
+                "events": row.Webhook.events,
+                "is_active": row.Webhook.is_active,
+                "organization": row.organization,
+                "deliveries_30d": row.deliveries or 0,
+                "failed_30d": int(row.failed or 0),
+                "avg_latency_ms": round(row.latency) if row.latency is not None else None,
+                "last_triggered_at": iso(row.Webhook.last_triggered_at),
+                "created_at": iso(row.Webhook.created_at),
             }
-            for w in workflows
+            for row in rows
         ],
+        "daily": await per_day(
+            db, WebhookDeliveryLog.executed_at, 30,
+            {"delivered": func.sum(DELIVERED), "failed": func.sum(FAILED)},
+        ),
     }
 
 
-@router.get("/logs")
-async def get_integration_logs(
-    limit: int = Query(50, le=100),
+@router.get("/deliveries")
+async def get_deliveries(
+    failed_only: bool = False,
+    limit: int = Query(25, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_owner),
+    _: User = Depends(require_owner),
 ) -> Any:
-    result = await db.execute(
-        select(IntegrationLog, IntegrationConnection)
-        .join(
-            IntegrationConnection,
-            IntegrationLog.integration_id == IntegrationConnection.id,
+    """The latest webhook deliveries and why they failed."""
+    where = [WebhookDeliveryLog.success == False] if failed_only else []
+    rows = (
+        await db.execute(
+            select(WebhookDeliveryLog, Webhook.name, Tenant.name)
+            .outerjoin(Webhook, WebhookDeliveryLog.webhook_id == Webhook.id)
+            .outerjoin(Tenant, WebhookDeliveryLog.tenant_id == Tenant.id)
+            .where(*where)
+            .order_by(desc(WebhookDeliveryLog.executed_at))
+            .limit(limit)
+            .offset(offset),
         )
-        .order_by(desc(IntegrationLog.created_at))
-        .limit(limit),
-    )
-
-    logs = []
-    for log, conn in result.all():
-        logs.append(
+    ).all()
+    return {
+        "total": await db.scalar(select(func.count(WebhookDeliveryLog.id)).where(*where)) or 0,
+        "data": [
             {
-                "id": str(log.id),
-                "provider": conn.provider,
-                "request_method": log.request_method,
-                "endpoint": log.endpoint,
-                "status_code": log.status_code,
-                "latency_ms": log.latency_ms,
-                "timestamp": log.created_at.isoformat(),
-            },
-        )
-
-    return {"logs": logs}
+                "id": str(delivery.id),
+                "webhook": webhook,
+                "organization": organization,
+                "success": delivery.success,
+                "status_code": delivery.status_code,
+                "latency_ms": delivery.latency_ms,
+                "retries": delivery.retry_count,
+                "error": delivery.error_message,
+                "created_at": iso(delivery.executed_at),
+            }
+            for delivery, webhook, organization in rows
+        ],
+    }

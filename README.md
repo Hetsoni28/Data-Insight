@@ -176,7 +176,7 @@ On Windows, `start_everything.bat` starts Redis, the API, the worker, the schedu
 ```bash
 docker compose up -d redis
 cd backend  && uvicorn app.main:app --reload                       # API
-cd backend  && celery -A app.worker.celery_app worker -P threads   # background jobs
+cd backend  && celery -A app.worker.celery_app worker -P threads -Q celery,datasets,reports,ai   # background jobs
 cd backend  && celery -A app.worker.celery_app beat                # schedules and backups
 cd frontend && npm run dev                                         # website
 ```

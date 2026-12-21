@@ -20,7 +20,7 @@ router = APIRouter()
     include_in_schema=True,
 )
 async def serve_local_file(
-    bucket: str, path: str, expires: int = 0, signature: str = "",
+    bucket: str, path: str, expires: int = 0, signature: str = "", save_as: str = "", view: bool = False,
 ):
     """Streams a file from the local uploads directory.
 
@@ -47,5 +47,7 @@ async def serve_local_file(
     return FileResponse(
         path=str(file_path),
         media_type=media_type,
-        filename=file_path.name,
+        filename=save_as or file_path.name,
+        # Only a PDF may open in the browser. Another file could run scripts there.
+        content_disposition_type="inline" if view and media_type == "application/pdf" else "attachment",
     )
