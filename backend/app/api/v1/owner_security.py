@@ -6,7 +6,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db
-from app.models.security import ComplianceReport, SecurityEvent, ThreatIntelligence
+from app.models.security import SecurityEvent, ThreatIntelligence
 from app.models.user import User
 from app.models.user_session import UserSession
 
@@ -149,31 +149,6 @@ async def get_sessions(
                 "created_at": s.created_at.isoformat(),
             }
             for s, u in rows
-        ],
-    }
-
-
-@router.get("/compliance")
-async def get_compliance(
-    db: AsyncSession = Depends(get_db), current_user: User = Depends(require_owner),
-) -> Any:
-    result = await db.execute(select(ComplianceReport))
-    reports = result.scalars().all()
-
-    return {
-        "reports": [
-            {
-                "id": str(r.id),
-                "framework": r.framework,
-                "status": r.status,
-                "score": r.score,
-                "controls_passed": r.controls_passed,
-                "controls_failed": r.controls_failed,
-                "last_audit_at": (
-                    r.last_audit_at.isoformat() if r.last_audit_at else None
-                ),
-            }
-            for r in reports
         ],
     }
 

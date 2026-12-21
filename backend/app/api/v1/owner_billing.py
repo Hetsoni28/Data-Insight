@@ -456,7 +456,7 @@ async def cancel_subscription(
 
 # ─── SECURE PROVISIONING ENDPOINTS ───────────────────────────────────────────
 # The raw DB URL is NEVER returned to the client — only provisioning status.
-# All URLs are AES-256 Fernet encrypted before writing to the database.
+# All URLs are encrypted (Fernet) before writing to the database.
 
 import re
 

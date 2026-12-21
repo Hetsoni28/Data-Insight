@@ -517,7 +517,7 @@ async def get_activity(
 async def get_security(
     db: AsyncSession = Depends(get_db), current_user: User = Depends(require_owner),
 ) -> Any:
-    """Get security overview for storage."""
+    """How many stored files are public and how many are private."""
     # Public vs Private files
     public_count = await db.scalar(
         select(func.count(StorageFile.id)).where(
@@ -530,48 +530,10 @@ async def get_security(
         ),
     )
 
-    # Encrypted files (assuming all new ones are true by default)
-    encrypted_count = await db.scalar(
-        select(func.count(StorageFile.id)).where(
-            StorageFile.is_encrypted == True, StorageFile.deleted_at.is_(None),
-        ),
-    )
-
-    total = (public_count or 0) + (private_count or 0)
-    unencrypted_files = total - (encrypted_count or 0)
-    malware_scanned = (
-        await db.scalar(
-            select(func.count(StorageFile.id)).where(
-                StorageFile.is_malware_scanned == True,
-            ),
-        )
-        or 0
-    )
-
-    # Calculate health score dynamically based on real security metrics
-    score = 100
-    if total > 0:
-        # Penalize for high public ratio
-        public_ratio = (public_count or 0) / total
-        if public_ratio > 0.1:
-            score -= public_ratio * 30  # up to -30 points
-
-        # Penalize for unencrypted files
-        unencrypted_ratio = unencrypted_files / total
-        score -= unencrypted_ratio * 40  # up to -40 points
-
-        # Penalize for unscanned files
-        unscanned_ratio = (total - malware_scanned) / total
-        score -= unscanned_ratio * 20  # up to -20 points
-
     return {
         "security": {
             "public_files": public_count or 0,
             "private_files": private_count or 0,
-            "encrypted_files": encrypted_count or 0,
-            "unencrypted_files": unencrypted_files,
-            "malware_scanned_files": malware_scanned,
-            "health_score": max(0, min(100, int(score))),
         },
     }
 

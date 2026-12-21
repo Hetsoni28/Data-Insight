@@ -34,18 +34,6 @@ interface SettingsGridProps {
   accentColor: string
   setAccentColor: (val: string) => void
   
-  // Security Props
-  dataResidency: string
-  setDataResidency: (val: string) => void
-  ssoEnabled: boolean
-  setSsoEnabled: (val: boolean) => void
-  ssoProvider: string
-  setSsoProvider: (val: string) => void
-  gdprMode: boolean
-  setGdprMode: (val: boolean) => void
-  enforce2FA: boolean
-  setEnforce2FA: (val: boolean) => void
-
   // Webhooks Props
   webhooks: Webhook[]
   newWebhookUrl: string
@@ -78,7 +66,7 @@ export function SettingsGrid(props: SettingsGridProps) {
         />
       </SettingCard>
 
-      <SettingCard title="White-labeling & Branding" description="Customize the visual appearance of your dashboard." icon={Palette} delay={0.15}>
+      <SettingCard title="Branding" description="Save a logo and color. The logo is not shown in the app yet." icon={Palette} delay={0.15}>
         <WhiteLabelForm 
           customLogoUrl={props.customLogoUrl} setCustomLogoUrl={props.setCustomLogoUrl}
           primaryColor={props.primaryColor} setPrimaryColor={props.setPrimaryColor}
@@ -86,14 +74,8 @@ export function SettingsGrid(props: SettingsGridProps) {
         />
       </SettingCard>
 
-      <SettingCard title="Security & Compliance" description="Configure organization-wide security policies." icon={Shield} delay={0.2}>
-        <SecurityForm 
-          dataResidency={props.dataResidency} setDataResidency={props.setDataResidency}
-          ssoEnabled={props.ssoEnabled} setSsoEnabled={props.setSsoEnabled}
-          ssoProvider={props.ssoProvider} setSsoProvider={props.setSsoProvider}
-          gdprMode={props.gdprMode} setGdprMode={props.setGdprMode}
-          enforce2FA={props.enforce2FA} setEnforce2FA={props.setEnforce2FA}
-        />
+      <SettingCard title="Security" description="How people in the organization sign in." icon={Shield} delay={0.2}>
+        <SecurityForm />
       </SettingCard>
 
       <SettingCard title="Developers & Webhooks" description="Configure outbound webhooks for real-time events." icon={Link} delay={0.25}>

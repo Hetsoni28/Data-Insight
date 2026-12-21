@@ -5,7 +5,7 @@ import { useMutation } from "@tanstack/react-query"
 import { motion } from "framer-motion"
 import {
   Server, Building2, Check, ArrowRight,
-  Mail, Phone, Zap, ShieldCheck,
+  Mail, ShieldCheck,
   CheckCircle2, Loader2
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -104,7 +104,7 @@ function PlanCard({ plan, isCurrent, onContact, delay = 0 }: PlanCardProps) {
         <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/5 border border-emerald-100 dark:border-emerald-500/15">
           <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
-            Active — system is fully provisioned
+            This is your current plan
           </span>
         </div>
       ) : (
@@ -127,10 +127,10 @@ function PlanCard({ plan, isCurrent, onContact, delay = 0 }: PlanCardProps) {
 function ContactSalesModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const [message, setMessage] = useState("")
 
-  const cancelMutation = useMutation({
-    mutationFn: () => billingService.requestCancellation(message || "Upgrade/plan change inquiry"),
+  const inquiry = useMutation({
+    mutationFn: () => billingService.askAboutPlan(message),
     onSuccess: () => {
-      toast.success("Your inquiry has been sent. Our team will contact you within 1 business day.")
+      toast.success("Your message has been sent to the Data Insight team.")
       setMessage("")
       onClose()
     },
@@ -146,22 +146,17 @@ function ContactSalesModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =
             Contact Our Sales Team
           </DialogTitle>
           <DialogDescription className="text-slate-500 text-sm">
-            We&apos;ll reach out within 1 business day to discuss your requirements.
+            Tell us what you need and we&apos;ll get back to you.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-5 py-2">
           {/* Contact Info Cards */}
-          <div className="grid grid-cols-2 gap-3">
+          <div>
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/60 dark:border-white/10 text-center">
               <Mail className="h-4 w-4 text-emerald-500 mx-auto mb-1" />
               <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300">Email</p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">sales@datainsight.ai</p>
-            </div>
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/60 dark:border-white/10 text-center">
-              <Zap className="h-4 w-4 text-emerald-500 mx-auto mb-1" />
-              <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300">Response Time</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Within 24 hours</p>
             </div>
           </div>
 
@@ -170,7 +165,7 @@ function ContactSalesModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =
               Your message or requirements
             </Label>
             <Textarea
-              placeholder="Describe your needs — e.g. custom global license, multi-region, on-premise deployment..."
+              placeholder="For example: we have three companies and want each to have its own workspace."
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               className="rounded-xl border-slate-200 dark:border-white/10 resize-none h-24 text-sm"
@@ -183,11 +178,11 @@ function ContactSalesModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =
             Cancel
           </Button>
           <Button
-            onClick={() => cancelMutation.mutate()}
-            disabled={cancelMutation.isPending}
+            onClick={() => inquiry.mutate()}
+            disabled={inquiry.isPending}
             className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold"
           >
-            {cancelMutation.isPending
+            {inquiry.isPending
               ? <><Loader2 className="h-3.5 w-3.5 animate-spin mr-2" />Sending...</>
               : <><Mail className="h-3.5 w-3.5 mr-2" />Send Inquiry</>
             }
@@ -250,10 +245,10 @@ export function BillingPlansTab({ catalog }: Props) {
         <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
         <div>
           <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-            All plans include: 99.99% SLA · SOC2 Type II · AES-256 encryption · 24/7 dedicated support
+            Every plan includes two-step sign-in, an audit log and nightly backups.
           </p>
           <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-            Plan changes and upgrades are handled directly with our engineering team to ensure zero downtime migration.
+            To change your plan, contact sales. Your data stays where it is.
           </p>
         </div>
       </motion.div>

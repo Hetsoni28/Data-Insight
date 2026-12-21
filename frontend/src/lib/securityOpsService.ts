@@ -46,16 +46,6 @@ export interface UserSession {
     created_at: string;
 }
 
-export interface ComplianceReport {
-    id: string;
-    framework: string;
-    status: 'compliant' | 'warning' | 'critical' | 'unaudited';
-    score: number;
-    controls_passed: number;
-    controls_failed: number;
-    last_audit_at: string | null;
-}
-
 export const securityOpsService = {
     getOverview: async (): Promise<SecurityOverview> => {
         const response = await api.get('/owner/security/overview');
@@ -75,10 +65,5 @@ export const securityOpsService = {
     getSessions: async (limit = 50): Promise<UserSession[]> => {
         const response = await api.get('/owner/security/sessions', { params: { limit } });
         return response.data.sessions;
-    },
-    
-    getCompliance: async (): Promise<ComplianceReport[]> => {
-        const response = await api.get('/owner/security/compliance');
-        return response.data.reports;
     }
 };

@@ -63,7 +63,7 @@ export function InvoiceHistoryTable({
             <div>
               <CardTitle className="text-lg font-black text-slate-900 dark:text-white">Contract Invoices & Statements</CardTitle>
               <CardDescription className="text-xs font-medium">
-                View, pay, and download tax receipts for your dedicated database and system rental invoices.
+                View, pay and download your invoices.
               </CardDescription>
             </div>
           </div>

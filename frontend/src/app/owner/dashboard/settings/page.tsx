@@ -34,11 +34,6 @@ export default function SettingsPage() {
   const [primaryColor, setPrimaryColor] = useState("#059669")
   const [accentColor, setAccentColor] = useState("#10b981")
   const [customLogoUrl, setCustomLogoUrl] = useState("")
-  const [dataResidency, setDataResidency] = useState("us-east-1")
-  const [gdprMode, setGdprMode] = useState(false)
-  const [enforce2FA, setEnforce2FA] = useState(false)
-  const [ssoEnabled, setSsoEnabled] = useState(false)
-  const [ssoProvider, setSsoProvider] = useState("okta")
   const [webhooks, setWebhooks] = useState<Webhook[]>([])
   const [newWebhookUrl, setNewWebhookUrl] = useState("")
   const [activeMembers, setActiveMembers] = useState(0)
@@ -66,13 +61,6 @@ export default function SettingsPage() {
         setPrimaryColor(tenantData.white_label_config.primaryColor || "#059669")
         setAccentColor(tenantData.white_label_config.accentColor || "#10b981")
         setCustomLogoUrl(tenantData.white_label_config.customLogoUrl || "")
-        setDataResidency(tenantData.white_label_config.dataResidency || "us-east-1")
-        setGdprMode(tenantData.white_label_config.gdprMode || false)
-        setEnforce2FA(tenantData.white_label_config.enforce2FA || false)
-      }
-      if (tenantData.sso_config) {
-        setSsoEnabled(tenantData.sso_config.enabled || false)
-        setSsoProvider(tenantData.sso_config.provider || "okta")
       }
       setWebhooks(webhooksData)
       setActiveMembers(activeUsers.length + 1)
@@ -86,8 +74,7 @@ export default function SettingsPage() {
     try {
       await TenantService.updateMe({ 
         name: companyName, domain: domain || undefined, custom_domain: customDomain || undefined, industry: industry || undefined, timezone, currency,
-        white_label_config: { primaryColor, accentColor, customLogoUrl, dataResidency, gdprMode, enforce2FA },
-        sso_config: { enabled: ssoEnabled, provider: ssoProvider }
+        white_label_config: { primaryColor, accentColor, customLogoUrl },
       })
       toast.success("Settings Saved")
     } catch { toast.error("Failed to update settings.") } finally { setIsSaving(false) }
@@ -122,7 +109,7 @@ export default function SettingsPage() {
         action={<Button onClick={handleSave} disabled={isSaving || !companyName.trim()} className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-md">{isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}{isSaving ? "Saving..." : "Save Changes"}</Button>}
       />
       <SettingsGrid 
-        tenant={tenant} companyName={companyName} setCompanyName={setCompanyName} domain={domain} setDomain={setDomain} customDomain={customDomain} setCustomDomain={setCustomDomain} customDomainStatus={customDomainStatus} industry={industry} setIndustry={setIndustry} timezone={timezone} setTimezone={setTimezone} currency={currency} setCurrency={setCurrency} customLogoUrl={customLogoUrl} setCustomLogoUrl={setCustomLogoUrl} primaryColor={primaryColor} setPrimaryColor={setPrimaryColor} accentColor={accentColor} setAccentColor={setAccentColor} dataResidency={dataResidency} setDataResidency={setDataResidency} ssoEnabled={ssoEnabled} setSsoEnabled={setSsoEnabled} ssoProvider={ssoProvider} setSsoProvider={setSsoProvider} gdprMode={gdprMode} setGdprMode={setGdprMode} enforce2FA={enforce2FA} setEnforce2FA={setEnforce2FA} webhooks={webhooks} newWebhookUrl={newWebhookUrl} setNewWebhookUrl={setNewWebhookUrl} handleCreateWebhook={handleCreateWebhook} handleDeleteWebhook={handleDeleteWebhook} activeMembers={activeMembers} pendingMembers={pendingMembers} onManageTeamClick={() => router.push("/owner/dashboard/users")} onManageBillingClick={() => router.push("/owner/dashboard/subscriptions")} handleDeleteOrganization={handleDeleteOrganization}
+        tenant={tenant} companyName={companyName} setCompanyName={setCompanyName} domain={domain} setDomain={setDomain} customDomain={customDomain} setCustomDomain={setCustomDomain} customDomainStatus={customDomainStatus} industry={industry} setIndustry={setIndustry} timezone={timezone} setTimezone={setTimezone} currency={currency} setCurrency={setCurrency} customLogoUrl={customLogoUrl} setCustomLogoUrl={setCustomLogoUrl} primaryColor={primaryColor} setPrimaryColor={setPrimaryColor} accentColor={accentColor} setAccentColor={setAccentColor} webhooks={webhooks} newWebhookUrl={newWebhookUrl} setNewWebhookUrl={setNewWebhookUrl} handleCreateWebhook={handleCreateWebhook} handleDeleteWebhook={handleDeleteWebhook} activeMembers={activeMembers} pendingMembers={pendingMembers} onManageTeamClick={() => router.push("/owner/dashboard/users")} onManageBillingClick={() => router.push("/owner/dashboard/subscriptions")} handleDeleteOrganization={handleDeleteOrganization}
       />
     </div>
   )

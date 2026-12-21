@@ -271,10 +271,10 @@ export const SettingsPanel: React.FC<{
           <div style={S.divider} />
           <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '6px' }}>
             <div style={S.infoRow}>
-              <span style={S.infoLabel}>Security</span>
+              <span style={S.infoLabel}>Status</span>
               <span style={S.infoValue}>
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#10B981" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
-                256-bit TLS
+                Signed in
               </span>
             </div>
             <div style={S.infoRow}>

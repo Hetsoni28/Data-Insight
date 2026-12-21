@@ -13,6 +13,7 @@ from app.core import storage
 from app.core.exceptions import AIServiceException
 from app.main import app
 from app.models.ai_token_usage import AITokenUsage
+from app.models.billing_activity import BillingActivity
 from app.models.dashboard import Dashboard
 from app.models.invoice import Invoice, InvoiceStatus
 from app.models.report import Report, ReportStatus
@@ -624,3 +625,34 @@ async def test_unlimited_plans_have_no_overage(client, test_db, world):
     assert costs["ai_token_allocation"] is None
     assert costs["ai_overage_fee"] == 0
     assert costs["total_due"] == costs["base_rental_fee"]
+
+
+# ─── What the billing page promises ───────────────────────────────────────────
+
+UNSUPPORTED = (
+    "soc", "hipaa", "99.9", "sla", "24/7", "vpc", "single-tenant", "snowflake",
+    "bigquery", "white-label", "on-premise", "zero data", "aes",
+)
+
+
+@pytest.mark.parametrize("path", ["plans", "contract", "costs"])
+async def test_billing_only_promises_what_exists(client, world, path):
+    res = await client.get(f"{API}/org/billing/{path}", headers=world.headers("org_admin"))
+    assert res.status_code == 200
+    words = res.text.lower()
+    assert [claim for claim in UNSUPPORTED if claim in words] == []
+
+
+async def test_asking_about_a_plan_is_not_a_cancellation(client, test_db, world):
+    res = await client.post(
+        f"{API}/org/billing/plan-inquiry", json={"message": "We have three companies."},
+        headers=world.headers("org_admin"),
+    )
+    assert res.json() == {"status": "received"}
+    saved = (await test_db.scalars(select(BillingActivity))).all()
+    assert [a.event_type for a in saved] == ["plan_inquiry"]
+    assert "three companies" in saved[0].description
+    res = await client.post(
+        f"{API}/org/billing/plan-inquiry", json={"message": ""}, headers=world.headers("viewer"),
+    )
+    assert res.status_code == 403

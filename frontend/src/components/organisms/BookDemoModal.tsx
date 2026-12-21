@@ -96,10 +96,10 @@ function SuccessScreen({ leadId, onClose }: { leadId: string; onClose: () => voi
       <div className="w-full space-y-2 text-left bg-slate-50 border border-slate-200 rounded-xl p-4">
         <p className="text-xs font-bold text-slate-700">What happens next?</p>
         {[
-          "Our team reviews your requirements (24 hrs)",
+          "Our team reviews your requirements",
           "We schedule a personalised demo call",
-          "Solutions Architect prepares your proposal",
-          "Contract signed → infrastructure provisioned",
+          "We prepare your proposal",
+          "You sign, and we set up your workspace",
         ].map((s, i) => (
           <div key={i} className="flex items-center gap-2 text-[12px] text-slate-600">
             <span className="h-5 w-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] font-black shrink-0">{i + 1}</span>

@@ -91,7 +91,7 @@ function ViewSecretModal({ app, secret: initialSecret, onClose }: { app: any; se
               </>
             ) : (
               <div className="rounded-lg border border-dashed border-slate-200 dark:border-white/10 p-3 text-xs text-slate-500 dark:text-slate-400">
-                The secret was shown once when it was issued and is stored encrypted. If it was lost, issue a new one.
+                The secret was shown once when it was issued and only a hash of it is stored. If it was lost, issue a new one.
                 <Button onClick={rotate} disabled={rotating} size="sm" variant="outline" className="mt-3 w-full">
                   {rotating ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />Issuing...</> : <><Key className="w-3.5 h-3.5 mr-2" />Generate new secret</>}
                 </Button>

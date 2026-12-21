@@ -39,7 +39,7 @@ function SecurityNote() {
     <div className="flex items-start gap-3 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/5 border border-emerald-200 dark:border-emerald-500/20">
       <Shield className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
       <div className="space-y-1">
-        <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">End-to-End Secure</p>
+        <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">How the address is kept safe</p>
         <ul className="text-[11px] text-emerald-700 dark:text-emerald-400 space-y-0.5">
           <li>• Connection validated before anything is saved</li>
           <li>• The address is stored encrypted, never in plain text</li>

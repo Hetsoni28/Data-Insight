@@ -357,7 +357,7 @@ export function DatasetIngestionWorkspace({ role }: DatasetIngestionWorkspacePro
                     </div>
                     <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-1">Audit Traceability</h4>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Every dataset creation, modification, and query is logged for compliance.
+                      Uploads, cleaning and deletions are written to the audit log.
                     </p>
                   </div>
                 </div>

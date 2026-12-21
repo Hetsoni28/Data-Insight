@@ -8,7 +8,7 @@ import { motion } from "framer-motion"
 import { useSearchParams } from "next/navigation"
 import { useEffect } from "react"
 import { toast } from "sonner"
-import { RefreshCw, Database, ShieldCheck, Layers, DollarSign, History, TrendingUp, LayoutGrid } from "lucide-react"
+import { RefreshCw, Database, ShieldCheck, Layers, DollarSign, History, LayoutGrid } from "lucide-react"
 
 import { billingService } from "@/lib/billing.service"
 import { Button } from "@/components/ui/button"
@@ -161,7 +161,8 @@ function BillingContent() {
     setDownloadingId(id)
     try {
       const { pdfUrl } = await billingService.getInvoicePdf(id)
-      pdfUrl ? window.open(pdfUrl, "_blank") : toast.info("Invoice PDF is being generated.")
+      if (pdfUrl) window.open(pdfUrl, "_blank")
+      else toast.info("Invoice PDF is being generated.")
     } catch { toast.error("Failed to retrieve invoice PDF.") }
     finally { setDownloadingId(null) }
   }
@@ -214,7 +215,7 @@ function BillingContent() {
             Billing & Resource Rental Center
           </h1>
           <p className="text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">
-            Authoritative management of your dedicated system rental contract, resources, and invoices.
+            Your contract, usage and invoices.
           </p>
         </div>
         <Button
@@ -253,7 +254,7 @@ function BillingContent() {
       <Tabs defaultValue="overview" className="space-y-6">
         <TabsList className="bg-slate-100/80 dark:bg-slate-900/60 p-1.5 rounded-2xl border border-slate-200/80 dark:border-white/10 backdrop-blur-xl flex flex-wrap h-auto gap-1">
           <TabTrigger value="overview"  icon={Database}    label="Rented Resources" />
-          <TabTrigger value="contract"  icon={ShieldCheck} label="Contract & SLA" />
+          <TabTrigger value="contract"  icon={ShieldCheck} label="Contract" />
           <TabTrigger value="plans"     icon={LayoutGrid}  label="Plans" />
           <TabTrigger value="requests"  icon={Layers}      label="Capacity Requests" badge={requests.data?.length} />
           <TabTrigger value="invoices"  icon={DollarSign}  label="Invoices" />
@@ -282,7 +283,7 @@ function BillingContent() {
           ) : null}
         </TabsContent>
 
-        {/* Tab 2: Contract & SLA */}
+        {/* Tab 2: Contract */}
         <TabsContent value="contract" className="space-y-6">
           {contract.isLoading ? (
             <Skeleton className="h-80 w-full rounded-2xl" />

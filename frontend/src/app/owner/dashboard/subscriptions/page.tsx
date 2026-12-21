@@ -26,8 +26,8 @@ import {
 
 
   SubscriptionPlanCard,
-  DEDICATED_RENTAL_FEATURES,
-  CUSTOM_LICENSE_FEATURES
+  COMPANY_LICENSE_FEATURES,
+  GROUP_LICENSE_FEATURES
 } from "@/components/organisms/SubscriptionPlanCard"
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -246,34 +246,32 @@ export default function SubscriptionsPage() {
         <TabsContent value="plans" className="space-y-8">
           <div className="text-center max-w-2xl mx-auto space-y-2">
             <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              Enterprise System Rental &{" "}
-              <span className="text-emerald-600 dark:text-emerald-400">Dedicated Platform Licensing</span>
+              Licenses you can sell
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Rent Data Insight as a turn-key private AI Business Intelligence infrastructure, or white-label it for enterprise clients.
+              One price for a whole company, or a group license for firms that run several.
             </p>
           </div>
 
           <div className="grid lg:grid-cols-2 gap-6 max-w-5xl mx-auto">
             <SubscriptionPlanCard
-              title="Dedicated System Rental"
-              description="Complete turn-key AI Business Intelligence system rental hosted in a dedicated, isolated single-tenant VPC."
+              title="Company license"
+              description="One price for the whole company, not per user."
               icon={Server}
               price="$15,000"
-              priceSub="/ month (or $12,500/mo annual)"
+              priceSub="/ month (or $12,500 paid yearly)"
               isFeatured
-              badgeLabel="Most Popular"
-              features={DEDICATED_RENTAL_FEATURES}
+              features={COMPANY_LICENSE_FEATURES}
               actionLabel="Create Subscription"
-              onAction={() => { setNewPlan("professional"); setIsCreateOpen(true) }}
+              onAction={() => { setNewPlan("enterprise"); setIsCreateOpen(true) }}
             />
             <SubscriptionPlanCard
-              title="Custom Global License"
-              description="For conglomerates, holding groups, and software providers wanting full platform whitelabel & resale rights."
+              title="Group license"
+              description="For holding companies and software firms that run Data Insight for several companies."
               icon={Building2}
               price="Custom"
               priceSub="/ annual contract"
-              features={CUSTOM_LICENSE_FEATURES}
+              features={GROUP_LICENSE_FEATURES}
               actionLabel="Contact Sales"
               onAction={() => { window.location.href = "mailto:licensing@datainsight.com" }}
             />
@@ -335,9 +333,9 @@ export default function SubscriptionsPage() {
               disabled={isCreating}
               className="w-full h-10 rounded-xl border border-slate-200/60 dark:border-white/10 bg-white dark:bg-card px-3 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-50">
               <option value="starter">Starter</option>
-              <option value="professional">Professional (Dedicated Rental)</option>
-              <option value="enterprise">Enterprise</option>
-              <option value="custom">Custom Global License</option>
+              <option value="professional">Professional</option>
+              <option value="enterprise">Company license</option>
+              <option value="custom">Group license</option>
             </select>
           </div>
 

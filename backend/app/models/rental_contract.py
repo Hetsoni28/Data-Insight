@@ -84,13 +84,13 @@ class RentalContract(Base):
         String(50), default="Annual Advance", nullable=False,
     )
     support_tier: Mapped[str] = mapped_column(
-        String(50), default="24/7 Dedicated Engineering", nullable=False,
+        String(50), default="Email", nullable=False,
     )
     sla_guarantee: Mapped[str] = mapped_column(
-        String(50), default="99.99% Uptime SLA", nullable=False,
+        String(50), default="Not agreed", nullable=False,
     )
     deployment_model: Mapped[str] = mapped_column(
-        String(100), default="Dedicated Single-Tenant VPC", nullable=False,
+        String(100), default="Hosted by Data Insight", nullable=False,
     )
 
     document_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)

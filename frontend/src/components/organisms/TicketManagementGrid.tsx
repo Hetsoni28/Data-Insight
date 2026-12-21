@@ -191,7 +191,7 @@ export function TicketManagementGrid({ tickets }: TicketManagementGridProps) {
         <div className="col-span-2">Status</div>
         <div className="col-span-2">Priority</div>
         <div className="col-span-2">Assignee</div>
-        <div className="col-span-2 text-right">SLA Target</div>
+        <div className="col-span-2 text-right">Actions</div>
       </div>
 
       {/* Grid Rows */}
@@ -237,10 +237,6 @@ export function TicketManagementGrid({ tickets }: TicketManagementGridProps) {
               </div>
 
               <div className="col-span-2 flex items-center justify-end gap-3">
-                <div className="flex items-center text-xs text-slate-500 whitespace-nowrap">
-                  <Clock className="w-3.5 h-3.5 mr-1 text-slate-400" />
-                  {ticket.sla}
-                </div>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -295,7 +291,6 @@ export function TicketManagementGrid({ tickets }: TicketManagementGridProps) {
                           <div className="flex gap-2"><span className="text-slate-400 w-24 shrink-0">Organization</span><span className="text-slate-700 dark:text-slate-300">{ticket.organization || "—"}</span></div>
                           <div className="flex gap-2"><span className="text-slate-400 w-24 shrink-0">Status</span>{getStatusBadge(ticket.status)}</div>
                           <div className="flex gap-2"><span className="text-slate-400 w-24 shrink-0">Priority</span><Badge variant="outline" className={`${getPriorityColor(ticket.priority)} text-[10px] font-bold`}>{ticket.priority?.toUpperCase()}</Badge></div>
-                          <div className="flex gap-2"><span className="text-slate-400 w-24 shrink-0">SLA</span><span className="text-slate-700 dark:text-slate-300">{ticket.sla || "—"}</span></div>
                           {ticket.description && (
                             <div className="flex gap-2 pt-1"><span className="text-slate-400 w-24 shrink-0">Description</span><span className="text-slate-600 dark:text-slate-400 text-xs leading-relaxed">{ticket.description}</span></div>
                           )}

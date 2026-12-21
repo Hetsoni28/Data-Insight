@@ -277,7 +277,7 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({ onLoginSuccess }) => {
         {/* Footer */}
         <div style={S.footer}>
           <p style={S.footerText}>
-            Dedicated single-tenant infrastructure.<br />Public self-serve signups are disabled.
+            Your company administrator creates your account.<br />There is no public sign-up.
           </p>
         </div>
       </div>
@@ -285,7 +285,7 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({ onLoginSuccess }) => {
       {/* Security badge */}
       <div style={S.securityBadge}>
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
-        <span>256-bit encrypted · SOC 2 compliant · Zero-trust security</span>
+        <span>Sign in with your Data Insight account</span>
       </div>
 
       <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>

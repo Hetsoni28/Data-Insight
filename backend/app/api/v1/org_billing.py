@@ -57,6 +57,10 @@ class CancelRequest(BaseModel):
     reason: str
 
 
+class PlanInquiry(BaseModel):
+    message: str = Field("", max_length=2000)
+
+
 class CreateResourceRequestPayload(BaseModel):
     resource_type: str = Field(
         ..., description="storage | database | ai_tokens | compute | backup | custom",
@@ -128,14 +132,10 @@ async def _get_or_create_tenant_contract(
         contracted_annual_amount=contracted_annual,
         currency=tenant.currency or "USD",
         payment_terms="Annual Advance (Net 30)",
-        support_tier="24/7 Dedicated Engineering SLA",
-        sla_guarantee="99.99% Uptime Guarantee",
-        deployment_model=(
-            "Dedicated Single-Tenant VPC"
-            if not is_custom
-            else "On-Premise / Multi-Region Cloud"
-        ),
-        notes=f"Authoritative infrastructure rental contract for {tenant.name}.",
+        support_tier="Email",
+        sla_guarantee="Not agreed",
+        deployment_model="Hosted by Data Insight",
+        notes=f"Contract for {tenant.name}.",
     )
     db.add(contract)
     await db.commit()
@@ -222,9 +222,6 @@ async def get_contract_details(
         "contracted_annual_amount": contract.contracted_annual_amount,
         "currency": contract.currency,
         "payment_terms": contract.payment_terms,
-        "support_tier": contract.support_tier,
-        "sla_guarantee": contract.sla_guarantee,
-        "deployment_model": contract.deployment_model,
         "document_url": contract.document_url,
         "notes": contract.notes,
     }
@@ -362,7 +359,6 @@ async def get_cost_breakdown(
         "ai_tokens_used": used_tokens,
         "ai_overage_tokens": ai_overage_tokens,
         "ai_overage_fee": ai_overage_fee,
-        "dedicated_support_fee": 0.0,  # Included in dedicated package
         "subtotal": subtotal,
         "discount": discount,
         "tax": tax,
@@ -664,41 +660,37 @@ async def get_plans(
         "plans": [
             {
                 "id": "enterprise",
-                "name": "Dedicated System Rental",
-                "description": "Complete turn-key AI Business Intelligence system rental hosted in a dedicated, isolated single-tenant VPC.",
+                "name": "Company license",
+                "description": "One price for the whole company, not per user.",
                 "price": 12500,  # Annual rate per month
                 "price_monthly": 15000,  # Monthly contract rate
-                "billing": "annual contract — $150,000/yr (Save $30,000)",
-                "billing_monthly": "$15,000/mo — monthly rental",
+                "billing": "$150,000 billed once a year (saves $30,000)",
+                "billing_monthly": "$15,000 billed every month",
                 "features": [
-                    "Dedicated single-tenant cloud deployment (AWS / GCP / Azure)",
-                    "Unlimited internal users, analysts & executive accounts",
-                    "Full white-labeling with custom domain (bi.yourcompany.com)",
-                    "Living multi-tab Excel spreadsheet compiler engine",
-                    "Autonomous 6-stage AI intelligence & anomaly cleansing pipeline",
-                    "Unlimited CSV, Excel, PostgreSQL, Snowflake & BigQuery connectors",
-                    "Zero data training retention & SOC2 Type II enterprise compliance",
-                    "99.99% Uptime SLA with 24/7 dedicated engineering support",
+                    "Unlimited users",
+                    "Datasets, dashboards and reports",
+                    "AI Copilot and AI Excel workbooks",
+                    "Excel add-in",
+                    "Scheduled reports by email",
+                    "Your own web address",
+                    "Your own database on request",
+                    "Nightly backups",
                 ],
                 "limits": {"users": None, "ai_tokens": None, "storage_gb": None},
                 "highlighted": True,
             },
             {
                 "id": "custom",
-                "name": "Custom Global License",
-                "description": "For conglomerates, holding groups, and software providers wanting full platform whitelabel & resale rights.",
+                "name": "Group license",
+                "description": "For holding companies and software firms that run Data Insight for several companies.",
                 "price": None,
                 "price_monthly": None,
-                "billing": "annual contract — tailored scope",
+                "billing": "Priced by how many companies you bring",
                 "billing_monthly": "Contact sales for pricing",
                 "features": [
-                    "On-premise air-gapped VPC or multi-region deployment",
-                    "Multi-tenant client sub-organizations & isolated workspaces",
-                    "Custom fine-tuned localized LLM adapters & ERP connectors (SAP/Oracle)",
-                    "Complete whitelabeling (custom CSS, logos, domains, and emails)",
-                    "Full source code audit, escrow guarantee & dedicated Solutions Architect",
-                    "Custom enterprise SLAs with dedicated 1-on-1 executive onboarding",
-                    "Tailored data retention & bespoke security policy enforcement",
+                    "Everything in the Company license",
+                    "Several companies at once",
+                    "Each company gets its own team, data and roles",
                 ],
                 "limits": {"users": None, "ai_tokens": None, "storage_gb": None},
                 "highlighted": False,
@@ -763,6 +755,26 @@ async def create_checkout(
         raise HTTPException(status_code=400, detail=str(e))
     except stripe.StripeError:
         raise HTTPException(status_code=502, detail="The payment provider could not start checkout. Please try again.")
+
+
+@router.post("/plan-inquiry", summary="Ask about another plan")
+async def ask_about_plan(
+    body: PlanInquiry,
+    current_user: User = Depends(get_current_org_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    message = body.message.strip()
+    db.add(
+        BillingActivity(
+            tenant_id=current_user.tenant_id,
+            event_type="plan_inquiry",
+            description=f"{current_user.email} asked about another plan. {message}".strip(),
+            metadata_json={"message": message},
+            actor_id=current_user.id,
+        ),
+    )
+    await db.commit()
+    return {"status": "received"}
 
 
 @router.post("/cancel", summary="Cancel subscription")

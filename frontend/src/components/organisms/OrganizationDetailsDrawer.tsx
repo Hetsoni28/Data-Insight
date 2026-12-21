@@ -185,12 +185,9 @@ export function OrganizationDetailsDrawer({ isOpen, onClose, tenant }: { isOpen:
             <div className="p-5 rounded-xl border border-slate-200/60 dark:border-white/10 bg-slate-50 dark:bg-white/5 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="text-lg font-bold text-slate-900 dark:text-white">{tenant?.plan === 'Enterprise' ? 'Dedicated System Rental' : `${tenant?.plan} Plan`}</span>
+                  <span className="text-lg font-bold text-slate-900 dark:text-white">{tenant?.plan === 'Enterprise' ? 'Company license' : `${tenant?.plan} Plan`}</span>
                   <Badge variant="secondary" className="bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">Current</Badge>
                 </div>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  {tenant?.plan === 'Enterprise' ? 'Dedicated Single-Tenant VPC • 99.99% SLA' : 'Standard shared infrastructure'}
-                </p>
                 <div className="mt-3 flex items-center gap-4 text-sm font-semibold text-slate-700 dark:text-slate-300">
                   <span>${tenant?.mrr?.toLocaleString() ?? 0}/month</span>
                   <span className="text-slate-300 dark:text-slate-600">•</span>

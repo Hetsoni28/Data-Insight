@@ -2,7 +2,7 @@
 
 import React from "react"
 import { motion } from "framer-motion"
-import { Database, Calendar, ShieldCheck, ExternalLink, RefreshCw, Layers } from "lucide-react"
+import { Database, Calendar, ExternalLink, RefreshCw, Layers } from "lucide-react"
 import { BillingSummary, RentalContractData } from "@/lib/billing.service"
 import { Button } from "@/components/ui/button"
 
@@ -67,12 +67,10 @@ export function BillingHero({
                 </div>
                 <div>
                   <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">
-                    {isCustom ? "Custom Global License" : "Dedicated Database & System Rental"}
+                    {isCustom ? "Group license" : "Company license"}
                   </h2>
-                  <p className="text-emerald-200/90 text-xs md:text-sm mt-0.5 font-medium flex items-center gap-2">
-                    <span>{contract?.deployment_model || "Dedicated Single-Tenant Cloud VPC (AWS / GCP)"}</span>
-                    <span>•</span>
-                    <span className="text-emerald-400 font-bold">{contract?.sla_guarantee || "99.99% SLA"}</span>
+                  <p className="text-emerald-200/90 text-xs md:text-sm mt-0.5 font-medium">
+                    {contract ? `Contract ${contract.contract_number}` : "One price for the whole company"}
                   </p>
                 </div>
               </div>
@@ -85,10 +83,6 @@ export function BillingHero({
                 <span>
                   Renews: <strong className="text-white">{formatDate(contract?.renewal_date || summary.current_period_end)}</strong>
                 </span>
-              </div>
-              <div className="flex items-center gap-1.5 bg-black/30 px-3.5 py-2 rounded-xl border border-white/10 backdrop-blur-md">
-                <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                <span>{contract?.support_tier || "24/7 Dedicated Engineering"}</span>
               </div>
             </div>
           </div>

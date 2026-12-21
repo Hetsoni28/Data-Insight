@@ -42,7 +42,7 @@ class Tenant(Base):
         String(50), default=PlanType.starter, nullable=False,
     )
 
-    # Database Isolation Routing (Shared vs Dedicated Enterprise VPC)
+    # Database Isolation Routing (shared or own database)
     db_connection_type: Mapped[str] = mapped_column(
         String(20), default=DBConnectionType.shared, nullable=False,
     )
@@ -111,7 +111,7 @@ class Tenant(Base):
 
     # Provisioning (enterprise dedicated DB/storage)
     # Values: "none" | "pending" | "ready" | "failed"
-    # The dedicated_db_url field is ALWAYS stored AES-256 Fernet encrypted
+    # The dedicated_db_url field is ALWAYS stored encrypted (Fernet)
     provisioning_status: Mapped[str] = mapped_column(
         String(20), default="none", nullable=False,
     )

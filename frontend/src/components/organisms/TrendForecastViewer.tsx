@@ -27,7 +27,7 @@ export function TrendForecastViewer({ report }: TrendForecastViewerProps) {
         <TrendingUp className="w-6 h-6 text-white/80 shrink-0" />
         <div className="min-w-0">
           <h2 className="text-base font-bold text-white truncate">{data.forecastTitle || report.title}</h2>
-          <p className="text-xs text-emerald-100/80 leading-tight">Predictive Machine Learning & Growth Modeling</p>
+          <p className="text-xs text-emerald-100/80 leading-tight">Based on the trend in your past data</p>
         </div>
       </div>
 

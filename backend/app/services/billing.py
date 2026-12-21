@@ -134,7 +134,7 @@ async def create_invoice_checkout_session(
                         "currency": (invoice.currency or "usd").lower(),
                         "product_data": {
                             "name": f"Data Insight Enterprise Contract Invoice #{str(invoice.id)[:8].upper()}",
-                            "description": f"Dedicated System Rental & Database Infrastructure — {tenant.name}",
+                            "description": f"Data Insight license — {tenant.name}",
                         },
                         "unit_amount": amount_cents,
                     },

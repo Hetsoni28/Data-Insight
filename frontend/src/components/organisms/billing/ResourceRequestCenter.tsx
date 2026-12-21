@@ -55,7 +55,7 @@ export function ResourceRequestCenter({
         requested_capacity: requestedCapacity.trim(),
         business_reason: businessReason.trim()
       })
-      toast.success("Resource expansion request submitted! Our engineering team will review your allocation.")
+      toast.success("Resource expansion request submitted! The Data Insight team will review it.")
       setRequestedCapacity("")
       setBusinessReason("")
       onOpenChange(false)
@@ -135,7 +135,7 @@ export function ResourceRequestCenter({
                 <DialogHeader>
                   <DialogTitle className="text-xl font-black text-slate-900 dark:text-white">Request Infrastructure Expansion</DialogTitle>
                   <DialogDescription className="text-xs font-medium text-slate-500">
-                    Submit a request to scale your dedicated single-tenant resources. Our infrastructure team provisions changes within SLA windows.
+                    Tell us what you need more of. The Data Insight team reviews every request.
                   </DialogDescription>
                 </DialogHeader>
 
@@ -150,9 +150,9 @@ export function ResourceRequestCenter({
                         className="w-full appearance-none rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-white/5 px-3.5 py-2.5 text-sm font-medium text-slate-900 dark:text-white transition-colors outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10"
                       >
                         <option value="storage" className="dark:bg-slate-900">Storage (+500 GB / +1 TB Cloud Storage)</option>
-                        <option value="database" className="dark:bg-slate-900">Database (IOPS & Dedicated Storage Tier)</option>
+                        <option value="database" className="dark:bg-slate-900">Your own database</option>
                         <option value="ai_tokens" className="dark:bg-slate-900">AI Tokens (+5M / +10M Monthly Tokens)</option>
-                        <option value="compute" className="dark:bg-slate-900">Dedicated Compute / Worker Threads</option>
+                        <option value="compute" className="dark:bg-slate-900">More processing power</option>
                         <option value="backup" className="dark:bg-slate-900">Custom Backup & Extended Retention</option>
                         <option value="custom" className="dark:bg-slate-900">Custom Architecture Specification</option>
                       </select>

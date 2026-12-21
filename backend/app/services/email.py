@@ -376,11 +376,11 @@ async def send_lead_inquiry_confirmation(
       <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:18px;margin-bottom:24px;">
         <p style="margin:0 0 10px;font-size:13px;font-weight:700;color:#0F172A;">What happens next?</p>
         <ol style="margin:0;padding-left:18px;font-size:13px;color:#475569;line-height:2;">
-          <li>Our team reviews your requirements (within 24 hours)</li>
+          <li>Our team reviews your requirements</li>
           <li>We contact you to schedule a personalised demo</li>
-          <li>You review the platform with a dedicated Solutions Architect</li>
-          <li>We prepare a tailored rental contract for your approval</li>
-          <li>Your dedicated infrastructure is provisioned and handed over</li>
+          <li>We show you the platform and answer your questions</li>
+          <li>We prepare a contract for your approval</li>
+          <li>We set up your workspace and invite your team</li>
         </ol>
       </div>
 

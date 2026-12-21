@@ -40,8 +40,8 @@ class PlanLimits(BaseModel):
 
 
 # The Single Source of Truth for Plan Configuration
-# enterprise = "Dedicated System Rental"
-# custom = "Custom Global License"
+# enterprise = "Company license"
+# custom = "Group license"
 PLAN_CATALOG = {
     "starter": PlanLimits(
         users=5,
@@ -65,7 +65,7 @@ PLAN_CATALOG = {
             BillingFeature.API_ACCESS,
         ],
     ),
-    "enterprise": PlanLimits(  # The $15,000/mo Dedicated System Rental
+    "enterprise": PlanLimits(  # The $15,000/mo Company license
         users=None,
         storage_gb=None,
         ai_tokens=None,
@@ -79,7 +79,7 @@ PLAN_CATALOG = {
             BillingFeature.DEDICATED_DB,
         ],
     ),
-    "custom": PlanLimits(  # Custom Global License
+    "custom": PlanLimits(  # Group license
         users=None,
         storage_gb=None,
         ai_tokens=None,

@@ -60,7 +60,7 @@ export function PaymentHistoryTable({
                 Billing Activity & Audit Trail
               </CardTitle>
               <CardDescription className="text-xs font-medium">
-                Immutable ledger of payment settlements, capacity requests, and contract operations.
+                Payments, capacity requests and contract changes.
               </CardDescription>
             </div>
           </div>

@@ -115,7 +115,7 @@ export function AiOpsHeroBanner() {
       icon: CheckCircle,
       label: "Success Rate",
       value: isLoading ? "—" : `${kpis?.success_rate ?? 0}%`,
-      sub: "Uptime SLA",
+      sub: "Of all AI requests",
       color: "bg-emerald-500",
     },
     {

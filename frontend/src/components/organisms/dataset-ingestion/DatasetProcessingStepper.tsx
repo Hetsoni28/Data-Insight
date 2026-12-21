@@ -1,7 +1,7 @@
 "use client"
 
 import { motion } from "framer-motion"
-import { CheckCircle2, Loader2, Circle, AlertCircle, Cpu, HardDrive, Sparkles, ShieldCheck } from "lucide-react"
+import { CheckCircle2, Loader2, AlertCircle, Cpu, HardDrive, Sparkles, ShieldCheck } from "lucide-react"
 
 export type ProcessingStatus = "idle" | "uploading" | "queued" | "profiling" | "ready" | "error"
 
@@ -15,13 +15,13 @@ const STEPS = [
   { 
     id: "uploading", 
     label: "Uploading Dataset Stream", 
-    desc: "Encrypting & storing dataset chunks in cloud workspace storage",
+    desc: "Saving your file to your workspace",
     icon: HardDrive 
   },
   { 
     id: "queued", 
     label: "Queued for Asynchronous Worker", 
-    desc: "Enqueued in Celery processing pipeline with dedicated queue priority",
+    desc: "Waiting for its turn to be processed",
     icon: Cpu 
   },
   { 

@@ -33,7 +33,7 @@ import { downloadBlob } from "@/lib/download";
 const TABS = [
   { id: "general", label: "General", icon: Building2 },
   { id: "branding", label: "Branding", icon: Sparkles },
-  { id: "security", label: "Security & SSO", icon: Shield },
+  { id: "security", label: "Security", icon: Shield },
   { id: "data", label: "Data Connections", icon: Database },
   { id: "integrations", label: "Integrations", icon: LinkIcon },
   { id: "notifications", label: "Notifications", icon: Bell },
@@ -373,14 +373,14 @@ export default function OrganizationSettingsPage() {
               <div className="space-y-6">
                 <div>
                   <h3 className="text-lg font-medium text-slate-900 dark:text-white">Branding</h3>
-                  <p className="text-sm text-slate-500">Customize the look and feel of your platform.</p>
+                  <p className="text-sm text-slate-500">Your company logo and color.</p>
                 </div>
                 <Separator />
                 <Card>
                   <CardHeader>
-                    <CardTitle>White Label Configuration</CardTitle>
+                    <CardTitle>Logo and color</CardTitle>
                     <CardDescription>
-                      Upload your logo and choose your primary brand color to match your company&apos;s identity.
+                      Save your company logo and main color. The logo is stored here but is not shown on other pages yet.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-6">
@@ -436,7 +436,7 @@ export default function OrganizationSettingsPage() {
                         />
                       </div>
                       <p className="text-xs text-slate-500">
-                        This color will be used for buttons, charts, and key accents across the platform.
+                        Used on some buttons and highlights.
                       </p>
                     </div>
                   </CardContent>
@@ -456,8 +456,8 @@ export default function OrganizationSettingsPage() {
             {activeTab === 'security' && (
               <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
                 <div>
-                  <h3 className="text-lg font-medium text-slate-900 dark:text-white">Security & SSO</h3>
-                  <p className="text-sm text-slate-500">Manage access controls and single sign-on across your enterprise.</p>
+                  <h3 className="text-lg font-medium text-slate-900 dark:text-white">Security</h3>
+                  <p className="text-sm text-slate-500">How people in your company sign in.</p>
                 </div>
                 <Separator />
                 <Card className="border-slate-200 dark:border-slate-800 shadow-sm">
@@ -488,13 +488,13 @@ export default function OrganizationSettingsPage() {
               <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
                 <div>
                   <h3 className="text-lg font-medium text-slate-900 dark:text-white">Data Connections</h3>
-                  <p className="text-sm text-slate-500">Manage external database connections for your BI platform.</p>
+                  <p className="text-sm text-slate-500">Connections to your own databases.</p>
                 </div>
                 <Separator />
                 <Card className="border-slate-200 dark:border-slate-800 shadow-sm">
                   <CardHeader>
-                    <CardTitle className="text-base">Warehouse Configuration</CardTitle>
-                    <CardDescription>Activate and sync your external data lakes and data warehouses.</CardDescription>
+                    <CardTitle className="text-base">Databases</CardTitle>
+                    <CardDescription>Today you add data by uploading files. Direct connections are not available yet.</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <div className="flex items-start space-x-4 rounded-lg border border-slate-200 dark:border-slate-800 p-4 hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
@@ -654,7 +654,7 @@ export default function OrganizationSettingsPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-lg font-medium text-slate-900 dark:text-white">Audit Logs</h3>
-                    <p className="text-sm text-slate-500">Immutable record of significant organization events.</p>
+                    <p className="text-sm text-slate-500">Record of significant organization events.</p>
                   </div>
                   <Button variant="outline" className="text-slate-600 dark:text-slate-300" onClick={exportAuditLogs} disabled={auditLogs.length === 0}>
                     <Download className="h-4 w-4 mr-2" />
@@ -721,7 +721,7 @@ export default function OrganizationSettingsPage() {
                 <Card className="border-slate-200 dark:border-slate-800 shadow-sm">
                   <CardHeader>
                     <CardTitle className="text-base">Custom Domain</CardTitle>
-                    <CardDescription>White-label the platform by hosting it on your own domain.</CardDescription>
+                    <CardDescription>Open Data Insight from your own web address.</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <div className="space-y-2">

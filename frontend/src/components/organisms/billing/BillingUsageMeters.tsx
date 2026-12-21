@@ -4,7 +4,7 @@ import { motion } from "framer-motion"
 import {
   HardDrive, Cpu, Users, BarChart3,
   FileStack, LayoutDashboard, AlertTriangle,
-  CheckCircle2, Zap, TrendingUp
+  CheckCircle2, TrendingUp
 } from "lucide-react"
 import type { BillingUsage, UsageMeterData } from "@/lib/billing.service"
 
@@ -109,7 +109,7 @@ function MeterCard({ label, icon: Icon, meter, usedLabel, limitLabel, delay = 0 
         <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/5 border border-emerald-100 dark:border-emerald-500/10">
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-            No limit on your dedicated system rental plan
+            No limit on your plan
           </span>
         </div>
       )}
@@ -190,7 +190,7 @@ export function BillingUsageMeters({ usage }: Props) {
             Live Usage Meters
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Real-time resource consumption across your dedicated system allocation
+            What your company has used so far
           </p>
         </div>
         {hasWarnings && (

@@ -3,9 +3,9 @@
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import { SecurityEvent, ThreatIntelligence, UserSession, ComplianceReport } from '@/lib/securityOpsService';
-import { ShieldCheck, ShieldAlert, Globe, MonitorSmartphone, FileCheck2, AlertCircle, MapPin, Search, ArrowUpRight, Laptop, Smartphone, Monitor } from 'lucide-react';
-import { formatDistanceToNow, format } from 'date-fns';
+import { SecurityEvent, ThreatIntelligence, UserSession } from '@/lib/securityOpsService';
+import { ShieldCheck, ShieldAlert, Globe, MonitorSmartphone, AlertCircle, MapPin, Search, ArrowUpRight, Laptop, Smartphone, Monitor } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
 import { PaginationControls } from '@/components/molecules/PaginationControls';
 import api from '@/lib/api';
 import { toast } from 'sonner';
@@ -14,18 +14,16 @@ interface SecurityOperationsCenterProps {
     events: SecurityEvent[] | undefined;
     threats: ThreatIntelligence[] | undefined;
     sessions: UserSession[] | undefined;
-    compliance: ComplianceReport[] | undefined;
     isLoading: boolean;
 }
 
-export function SecurityOperationsCenter({ events, threats, sessions, compliance, isLoading }: SecurityOperationsCenterProps) {
-    const [activeTab, setActiveTab] = useState<'events' | 'threats' | 'sessions' | 'compliance'>('events');
+export function SecurityOperationsCenter({ events, threats, sessions, isLoading }: SecurityOperationsCenterProps) {
+    const [activeTab, setActiveTab] = useState<'events' | 'threats' | 'sessions'>('events');
 
-    const tabs: { id: 'events' | 'threats' | 'sessions' | 'compliance'; label: string; icon: React.ReactNode }[] = [
+    const tabs: { id: 'events' | 'threats' | 'sessions'; label: string; icon: React.ReactNode }[] = [
         { id: 'events', label: 'Live Events', icon: <AlertCircle className="w-4 h-4" /> },
         { id: 'threats', label: 'Threat Intelligence', icon: <Globe className="w-4 h-4" /> },
         { id: 'sessions', label: 'Sessions', icon: <MonitorSmartphone className="w-4 h-4" /> },
-        { id: 'compliance', label: 'Compliance', icon: <FileCheck2 className="w-4 h-4" /> },
     ];
 
     return (
@@ -70,11 +68,6 @@ export function SecurityOperationsCenter({ events, threats, sessions, compliance
                     {activeTab === 'sessions' && (
                         <motion.div key="sessions" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
                             <SessionsTable sessions={sessions} isLoading={isLoading} />
-                        </motion.div>
-                    )}
-                    {activeTab === 'compliance' && (
-                        <motion.div key="compliance" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
-                            <ComplianceBoard compliance={compliance} isLoading={isLoading} />
                         </motion.div>
                     )}
                 </AnimatePresence>
@@ -367,93 +360,6 @@ function SessionsTable({ sessions, isLoading }: { sessions?: UserSession[], isLo
                     onPageChange={setCurrentPage}
                     onPageSizeChange={setPageSize}
                 />
-            )}
-        </div>
-    );
-}
-
-function ComplianceBoard({ compliance, isLoading }: { compliance?: ComplianceReport[], isLoading: boolean }) {
-    const [currentPage, setCurrentPage] = useState(1);
-    const [pageSize, setPageSize] = useState(10);
-
-    const totalItems = compliance?.length || 0;
-    const totalPages = Math.ceil(totalItems / pageSize);
-    const paginatedCompliance = useMemo(() =>
-        compliance?.slice((currentPage - 1) * pageSize, currentPage * pageSize) || [],
-        [compliance, currentPage, pageSize]
-    );
-
-    if (isLoading) return <LoadingState />;
-
-    return (
-        <div className="flex flex-col h-full justify-between">
-            <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-                {paginatedCompliance.map((c) => (
-                <div key={c.id} className="p-5 border border-slate-200/60 dark:border-white/10 rounded-xl bg-white dark:bg-white/5 flex flex-col justify-between">
-                    <div className="flex justify-between items-start mb-4">
-                        <h4 className="text-lg font-bold text-slate-900 dark:text-white">{c.framework}</h4>
-                        <span className={`px-3 py-1 rounded-full text-xs font-semibold
-                            ${c.status === 'compliant' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400' :
-                              c.status === 'warning' ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400' :
-                              c.status === 'unaudited' ? 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-400' :
-                              'bg-rose-100 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400'}
-                        `}>
-                            {c.status.toUpperCase()}
-                        </span>
-                    </div>
-                    
-                    <div className="mb-4">
-                        <div className="flex justify-between text-sm mb-1">
-                            <span className="text-slate-500 dark:text-slate-400">Compliance Score</span>
-                            <span className="font-bold text-slate-900 dark:text-white">{c.score}%</span>
-                        </div>
-                        <div className="w-full bg-slate-200 dark:bg-white/10 rounded-full h-2">
-                            <div className={`h-2 rounded-full ${c.score > 90 ? 'bg-emerald-500' : c.score > 70 ? 'bg-amber-500' : 'bg-rose-500'}`} style={{ width: `${c.score}%` }}></div>
-                        </div>
-                    </div>
-
-                    <div className="flex justify-between text-sm text-slate-600 dark:text-slate-400">
-                        <div><span className="font-medium text-emerald-600 dark:text-emerald-400">{c.controls_passed}</span> Controls Passed</div>
-                        <div><span className="font-medium text-rose-600 dark:text-rose-400">{c.controls_failed}</span> Failed</div>
-                    </div>
-                    
-                    <div className="mt-4 pt-4 border-t border-slate-100 dark:border-white/10 text-xs text-slate-500 dark:text-slate-400 flex justify-between">
-                        <span>Last Audit: {c.last_audit_at ? format(new Date(c.last_audit_at), 'MMM d, yyyy') : 'Never'}</span>
-                        <button 
-                            onClick={() => {
-                                const blob = new Blob([JSON.stringify(c, null, 2)], { type: 'application/json' });
-                                const url = URL.createObjectURL(blob);
-                                const a = document.createElement('a');
-                                a.href = url;
-                                a.download = `compliance_report_${format(new Date(), 'yyyy-MM-dd')}.json`;
-                                a.click();
-                                URL.revokeObjectURL(url);
-                            }}
-                            className="text-emerald-600 dark:text-emerald-400 hover:underline"
-                        >
-                            Download Report
-                        </button>
-                    </div>
-                </div>
-            ))}
-            {totalItems === 0 && (
-                <div className="py-8 text-center text-slate-400 dark:text-slate-500 text-sm col-span-full">
-                    No compliance frameworks audited.
-                </div>
-            )}
-            </div>
-            
-            {totalItems > 0 && (
-                <div className="px-6 pb-6 mt-auto">
-                    <PaginationControls 
-                        currentPage={currentPage}
-                        totalPages={totalPages}
-                        totalItems={totalItems}
-                        pageSize={pageSize}
-                        onPageChange={setCurrentPage}
-                        onPageSizeChange={setPageSize}
-                    />
-                </div>
             )}
         </div>
     );

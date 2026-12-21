@@ -58,9 +58,6 @@ export interface RentalContractData {
   contracted_annual_amount: number
   currency: string
   payment_terms: string
-  support_tier: string
-  sla_guarantee: string
-  deployment_model: string
   document_url: string | null
   notes: string | null
 }
@@ -95,7 +92,6 @@ export interface CostBreakdownData {
   ai_tokens_used: number
   ai_overage_tokens: number
   ai_overage_fee: number
-  dedicated_support_fee: number
   subtotal: number
   discount: number
   tax: number
@@ -251,8 +247,8 @@ export const billingService = {
     return res.data
   },
 
-  async requestCancellation(reason: string): Promise<{ status: string }> {
-    const res = await api.post("/org/billing/cancel", { reason })
+  async askAboutPlan(message: string): Promise<{ status: string }> {
+    const res = await api.post("/org/billing/plan-inquiry", { message })
     return res.data
   },
 

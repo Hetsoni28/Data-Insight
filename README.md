@@ -33,7 +33,7 @@ Data Insight is an analytics platform for many companies at once. You run the pl
 
 - Ask about a dataset in plain English and get answers with charts.
 - Runs on Groq or Google Gemini. The owner picks the provider and sees the token use of each company.
-- AI Excel builds a formatted workbook from a dataset, with formulas, charts and a written summary.
+- AI Excel builds a formatted workbook from a dataset, with charts and a written summary.
 - Trend forecasts with a confidence range.
 
 </td>

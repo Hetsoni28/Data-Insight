@@ -1,7 +1,7 @@
 ﻿import { FormInput } from "./FormInput"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { 
   Globe, Briefcase, Clock, Coins, CheckCircle2, Loader2, XCircle, Building2 
@@ -115,61 +115,24 @@ export function WhiteLabelForm(props: any) {
   )
 }
 
-export function SecurityForm(props: any) {
+const UNAVAILABLE_SECURITY = [
+  { name: "Require two-step sign-in for everyone", detail: "Each person can turn it on in their own profile today." },
+  { name: "Single sign-on (SAML or OIDC)", detail: "People sign in with their email and password." },
+]
+
+export function SecurityForm() {
   return (
-    <div className="space-y-6 mt-4">
-      <div className="space-y-2">
-        <Label className="flex items-center gap-2">Data Residency</Label>
-        <select value={props.dataResidency} onChange={(e) => props.setDataResidency(e.target.value)} className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
-          <option value="us-east-1">US East (N. Virginia)</option>
-          <option value="us-west-2">US West (Oregon)</option>
-          <option value="eu-central-1">EU Central (Frankfurt)</option>
-          <option value="ap-southeast-2">Asia Pacific (Sydney)</option>
-        </select>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Changes to data residency may take up to 24 hours to migrate.</p>
-      </div>
-
-      <div className="flex items-center justify-between border-t pt-4 border-b pb-4">
-        <div>
-          <Label className="text-sm font-medium">Enterprise Single Sign-On (SSO)</Label>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-[280px]">Allow users to authenticate via SAML or OIDC.</p>
-        </div>
-        <Switch checked={props.ssoEnabled} onCheckedChange={props.setSsoEnabled} />
-      </div>
-      
-      {props.ssoEnabled && (
-        <div className="p-4 bg-slate-50 dark:bg-white/5 rounded-lg border border-slate-200 dark:border-white/10 mt-2 space-y-4">
-          <div className="space-y-2">
-            <Label>SSO Provider</Label>
-            <select value={props.ssoProvider} onChange={(e) => props.setSsoProvider(e.target.value)} className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm">
-              <option value="okta">Okta (SAML)</option>
-              <option value="azure">Azure Active Directory</option>
-              <option value="google">Google Workspace</option>
-            </select>
+    <ul className="mt-4 divide-y divide-slate-200 dark:divide-white/10">
+      {UNAVAILABLE_SECURITY.map((item) => (
+        <li key={item.name} className="flex items-start justify-between gap-4 py-4 first:pt-0">
+          <div>
+            <p className="text-sm font-medium">{item.name}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{item.detail}</p>
           </div>
-          <div className="space-y-2">
-            <Label>SAML Metadata URL</Label>
-            <Input placeholder="https://example.okta.com/app/exk..." />
-          </div>
-        </div>
-      )}
-
-      <div className="flex items-center justify-between border-b pb-4">
-        <div>
-          <Label className="text-sm font-medium">Strict GDPR Compliance Mode</Label>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-[280px]">Automatically enforces 30-day data retention and PII masking across all reports.</p>
-        </div>
-        <Switch checked={props.gdprMode} onCheckedChange={props.setGdprMode} />
-      </div>
-
-      <div className="flex items-center justify-between">
-        <div>
-          <Label className="text-sm font-medium">Enforce 2FA for all members</Label>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-[280px]">Require all organization members to set up Two-Factor Authentication upon next login.</p>
-        </div>
-        <Switch checked={props.enforce2FA} onCheckedChange={props.setEnforce2FA} />
-      </div>
-    </div>
+          <Badge variant="secondary" className="shrink-0">Not available yet</Badge>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -232,11 +195,11 @@ export function BillingCard(props: any) {
           </div>
           <div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">Storage Limit</p>
-            <p className="text-sm font-medium text-slate-900 dark:text-white">0 GB / {tenant?.max_storage_gb || 5} GB</p>
+            <p className="text-sm font-medium text-slate-900 dark:text-white">{(tenant?.max_storage_gb ?? 0) >= 999_999 ? "No limit" : `${tenant?.max_storage_gb ?? 5} GB`}</p>
           </div>
           <div className="col-span-2">
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">AI Tokens (Monthly)</p>
-            <p className="text-sm font-medium text-slate-900 dark:text-white">0 / {(tenant?.max_ai_tokens_per_month || 100000).toLocaleString()}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">AI Token Limit (Monthly)</p>
+            <p className="text-sm font-medium text-slate-900 dark:text-white">{(tenant?.max_ai_tokens_per_month ?? 0) >= 10_000_000 ? "No limit" : (tenant?.max_ai_tokens_per_month ?? 100_000).toLocaleString()}</p>
           </div>
         </div>
       </div>

@@ -38,14 +38,7 @@ export default function SecurityPage() {
         refetchInterval: 30000,
     });
 
-    // 5. Fetch Compliance
-    const { data: compliance, isLoading: complianceLoading } = useQuery({
-        queryKey: ['security-compliance'],
-        queryFn: securityOpsService.getCompliance,
-        refetchInterval: 300000,
-    });
-
-    const isAnyLoading = overviewLoading || eventsLoading || threatsLoading || sessionsLoading || complianceLoading;
+    const isAnyLoading = overviewLoading || eventsLoading || threatsLoading || sessionsLoading;
 
     return (
         <div className="p-8 max-w-[1600px] mx-auto space-y-8 pb-24">
@@ -58,7 +51,6 @@ export default function SecurityPage() {
                 events={events}
                 threats={threats}
                 sessions={sessions}
-                compliance={compliance}
                 isLoading={isAnyLoading && !events}
             />
         </div>

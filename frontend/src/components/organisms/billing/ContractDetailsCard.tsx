@@ -5,7 +5,6 @@ import { motion } from "framer-motion"
 import { FileText, Award, Mail } from "lucide-react"
 import { RentalContractData } from "@/lib/billing.service"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
 interface ContractDetailsCardProps {
@@ -44,10 +43,10 @@ export function ContractDetailsCard({ contract }: ContractDetailsCardProps) {
               </div>
               <div>
                 <CardTitle className="text-lg font-black text-slate-900 dark:text-white">
-                  Master Rental Agreement & SLA Terms
+                  Your contract
                 </CardTitle>
                 <CardDescription className="text-xs font-medium">
-                  Authoritative multi-tenant infrastructure contract parameters and compliance guarantees.
+                  What you have agreed to, and when it renews.
                 </CardDescription>
               </div>
             </div>
@@ -59,7 +58,7 @@ export function ContractDetailsCard({ contract }: ContractDetailsCardProps) {
             <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-white/5 border border-slate-200/60 dark:border-white/5">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">Contract Type</span>
               <span className="font-extrabold text-slate-900 dark:text-white text-sm">
-                {contract.contract_type === "custom_global_license" ? "Custom Global License" : "Dedicated System Rental"}
+                {contract.contract_type === "custom_global_license" ? "Group license" : "Company license"}
               </span>
             </div>
 
@@ -71,16 +70,16 @@ export function ContractDetailsCard({ contract }: ContractDetailsCardProps) {
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-white/5 border border-slate-200/60 dark:border-white/5">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">SLA Guarantee</span>
-              <span className="font-black text-emerald-600 dark:text-emerald-400 text-sm">
-                {contract.sla_guarantee}
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">Billing</span>
+              <span className="font-extrabold text-slate-900 dark:text-white text-sm capitalize">
+                {contract.billing_cycle}
               </span>
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-white/5 border border-slate-200/60 dark:border-white/5">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">Deployment Model</span>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">Payment terms</span>
               <span className="font-extrabold text-slate-900 dark:text-white text-sm">
-                {contract.deployment_model}
+                {contract.payment_terms}
               </span>
             </div>
           </div>
@@ -95,7 +94,7 @@ export function ContractDetailsCard({ contract }: ContractDetailsCardProps) {
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 font-medium">
-                Total Contract Value: <strong className="text-slate-900 dark:text-white font-mono">{formatCurrency(contract.annual_contract_value, contract.currency)}/yr</strong> • Multi-Year Discount: <strong className="text-emerald-600 dark:text-emerald-400 font-mono">-{formatCurrency(contract.annual_discount, contract.currency)}</strong>
+                Total Contract Value: <strong className="text-slate-900 dark:text-white font-mono">{formatCurrency(contract.annual_contract_value, contract.currency)}/yr</strong> • Yearly discount: <strong className="text-emerald-600 dark:text-emerald-400 font-mono">-{formatCurrency(contract.annual_discount, contract.currency)}</strong>
               </p>
             </div>
 
@@ -107,7 +106,7 @@ export function ContractDetailsCard({ contract }: ContractDetailsCardProps) {
                 onClick={() => window.open("mailto:enterprise-support@datainsight.ai?subject=Contract%20Inquiry%20" + contract.contract_number, "_blank")}
               >
                 <Mail className="h-3.5 w-3.5 mr-1.5" />
-                Contact Account Executive
+                Ask about this contract
               </Button>
             </div>
           </div>

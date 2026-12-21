@@ -66,7 +66,7 @@ export function CostBreakdownCard({ costs, onOpenPortal }: CostBreakdownCardProp
             <div className="flex items-center justify-between py-1.5">
               <div>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  Dedicated Environment Base Rental
+                  License
                 </span>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
                   Monthly price in your contract
@@ -104,21 +104,6 @@ export function CostBreakdownCard({ costs, onOpenPortal }: CostBreakdownCardProp
               </div>
               <span className="font-mono font-extrabold text-slate-900 dark:text-white text-base">
                 {costs.ai_overage_fee > 0 ? formatCurrency(costs.ai_overage_fee) : "$0.00"}
-              </span>
-            </div>
-
-            {/* Support */}
-            <div className="flex items-center justify-between py-1.5 border-t border-slate-100 dark:border-white/5">
-              <div>
-                <span className="font-bold text-slate-900 dark:text-white">
-                  24/7 Dedicated Engineering Support & 99.99% SLA
-                </span>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  Direct Slack / MS Teams bridge with enterprise engineering team
-                </p>
-              </div>
-              <span className="font-mono font-extrabold text-slate-900 dark:text-white text-base">
-                $0.00
               </span>
             </div>
           </div>

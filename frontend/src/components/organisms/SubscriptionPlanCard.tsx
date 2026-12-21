@@ -1,7 +1,7 @@
 "use client"
 
 import { motion } from "framer-motion"
-import { Check, ArrowRight, Server, Building2 } from "lucide-react"
+import { Check, ArrowRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
 interface PlanCardProps {
@@ -87,24 +87,20 @@ export function SubscriptionPlanCard({
   )
 }
 
-// ── Plan data constants (matching PricingSection.tsx) ─────────────────────────
-export const DEDICATED_RENTAL_FEATURES = [
-  "Dedicated single-tenant cloud deployment (AWS / GCP / Azure)",
-  "Unlimited internal users, analysts & executive accounts",
-  "Full white-labeling with custom domain (bi.yourcompany.com)",
-  "Living multi-tab Excel spreadsheet compiler engine",
-  "Autonomous 6-stage AI intelligence & anomaly cleansing pipeline",
-  "Unlimited CSV, Excel, PostgreSQL, Snowflake & BigQuery connectors",
-  "Zero data training retention & SOC2 Type II enterprise compliance",
-  "99.99% Uptime SLA with 24/7 dedicated engineering support",
+// ── What each license includes (keep in step with landing/PricingSection.tsx) ──
+export const COMPANY_LICENSE_FEATURES = [
+  "Unlimited users",
+  "Datasets, dashboards and reports",
+  "AI Copilot and AI Excel workbooks",
+  "Excel add-in",
+  "Scheduled reports by email",
+  "Their own web address",
+  "Their own database on request",
+  "Nightly backups",
 ]
 
-export const CUSTOM_LICENSE_FEATURES = [
-  "On-premise air-gapped VPC or multi-region deployment",
-  "Multi-tenant client sub-organizations & isolated workspaces",
-  "Custom fine-tuned localized LLM adapters & ERP connectors (SAP/Oracle)",
-  "Complete whitelabeling (custom CSS, logos, domains, and emails)",
-  "Full source code audit, escrow guarantee & dedicated Solutions Architect",
-  "Custom enterprise SLAs with dedicated 1-on-1 executive onboarding",
-  "Tailored data retention & bespoke security policy enforcement",
+export const GROUP_LICENSE_FEATURES = [
+  "Everything in the Company license",
+  "Several companies at once",
+  "Each company gets its own team, data and roles",
 ]

@@ -24,13 +24,12 @@ export default function Error({
         <StateLayout
           illustration={<ServerErrorIllustration />}
           headline="Something went wrong"
-          description={error.message || "An unexpected error occurred in our system. Our engineering team has been notified."}
+          description={error.message || "An unexpected error occurred. Please try again."}
           primaryAction={{
             label: "Try Again",
             icon: <RotateCcw className="w-4 h-4" />,
             onClick: () => reset(),
           }}
-          aiSuggestion="AI diagnostic: Temporary network failure or internal server error."
         />
       </div>
     </div>
