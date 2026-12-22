@@ -119,7 +119,7 @@ function WorkspaceCard({ row, open, canManage, onOpen, onEdit, onDelete }: {
         {row.description || "No description yet."}
       </p>
 
-      <dl className="mx-4 mt-3 grid grid-cols-4 gap-px border border-border bg-border">
+      <dl className="mx-4 mt-3 grid grid-cols-2 gap-px border border-border bg-border sm:grid-cols-4">
         {counts.map(([label, value]) => (
           <div key={label} className="bg-card px-2 py-2">
             <dt className="truncate text-xs text-muted-foreground">{label}</dt>
