@@ -3,6 +3,8 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
+import { Ellipsis } from "lucide-react"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import api from "@/lib/api"
 import { useDebounced, useOwnerAction, useOwnerData } from "../data"
 import { ago } from "../format"
@@ -73,10 +75,18 @@ export function NotificationList() {
                   <p className="mt-0.5 whitespace-pre-line wrap-break-word text-muted-foreground">{item.message}</p>
                   <p className="mt-1 text-xs text-muted-foreground">{[item.is_pinned && "Pinned", item.category, ago(item.created_at)].filter(Boolean).join(", ")}</p>
                 </div>
-                <div className="flex shrink-0 flex-wrap gap-2">
+                {/* The common action stays visible, the others wait in a menu */}
+                <div className="flex shrink-0 gap-2">
                   <QuietButton size="sm" onClick={() => change.mutate({ item, is_read: !item.is_read, done: item.is_read ? "Marked as not read." : "Marked as read." })}>{item.is_read ? "Mark as not read" : "Mark as read"}</QuietButton>
-                  <QuietButton size="sm" onClick={() => change.mutate({ item, is_pinned: !item.is_pinned, done: item.is_pinned ? "No longer pinned." : "Pinned to the top." })}>{item.is_pinned ? "Unpin" : "Pin"}</QuietButton>
-                  <QuietButton size="sm" onClick={() => change.mutate({ item, is_archived: !item.is_archived, done: item.is_archived ? "Back in the inbox." : "Archived." })}>{item.is_archived ? "Move to inbox" : "Archive"}</QuietButton>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <QuietButton size="sm" aria-label={`More for ${item.title}`} title="More"><Ellipsis aria-hidden /></QuietButton>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-44 rounded-none p-1 shadow-md">
+                      <DropdownMenuItem className="rounded-none" onClick={() => change.mutate({ item, is_pinned: !item.is_pinned, done: item.is_pinned ? "No longer pinned." : "Pinned to the top." })}>{item.is_pinned ? "Unpin" : "Pin to the top"}</DropdownMenuItem>
+                      <DropdownMenuItem className="rounded-none" onClick={() => change.mutate({ item, is_archived: !item.is_archived, done: item.is_archived ? "Back in the inbox." : "Archived." })}>{item.is_archived ? "Move to inbox" : "Archive"}</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               </li>
             ))}

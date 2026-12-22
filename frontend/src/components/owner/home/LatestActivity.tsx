@@ -30,7 +30,7 @@ export function LatestActivity() {
               </li>
             ))}
           </ul>
-        ) : <Empty title="Nothing has happened yet" />
+        ) : <Empty title="Nothing has happened yet">Uploads, reports and changes in every organization are listed here.</Empty>
       ) : events.error ? <Problem error={events.error} onRetry={events.refetch} /> : <div className="px-4 py-3"><Loading /></div>}
     </Panel>
   )

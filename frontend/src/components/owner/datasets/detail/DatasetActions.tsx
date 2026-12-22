@@ -1,8 +1,9 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { LoaderCircle } from "lucide-react"
+import { ChevronDown, LoaderCircle } from "lucide-react"
 import { toast } from "sonner"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { NewReportDialog } from "../../reports/NewReportDialog"
 import { PrimaryButton, QuietButton } from "../../ui"
 import { AlertsDrawer } from "./AlertsDrawer"
@@ -12,6 +13,12 @@ import { ScheduleDrawer } from "./ScheduleDrawer"
 import { ShareDrawer } from "./ShareDrawer"
 
 type Open = "files" | "report" | "schedule" | "alerts" | "share" | null
+
+const MORE: { open: Exclude<Open, null>; label: string; help: string }[] = [
+  { open: "schedule", label: "Schedule", help: "A new AI report on a regular day" },
+  { open: "alerts", label: "Alerts", help: "A notification when a row matches" },
+  { open: "share", label: "Share", help: "A link to the quality report" },
+]
 
 export function DatasetActions({ dataset }: { dataset: DatasetDetails }) {
   const [open, setOpen] = useState<Open>(null)
@@ -32,9 +39,20 @@ export function DatasetActions({ dataset }: { dataset: DatasetDetails }) {
         {busy && <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden />}
         {!busy ? "Excel and PDF" : dataset.profile ? "Making files…" : "Reading the data…"}
       </QuietButton>
-      <QuietButton onClick={() => setOpen("schedule")}>Schedule</QuietButton>
-      <QuietButton onClick={() => setOpen("alerts")}>Alerts</QuietButton>
-      <QuietButton onClick={() => setOpen("share")}>Share</QuietButton>
+      {/* One main action, one next to it, the rest in a menu */}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <QuietButton>More<ChevronDown aria-hidden /></QuietButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56 rounded-none p-1 shadow-md">
+          {MORE.map((item) => (
+            <DropdownMenuItem key={item.open} onClick={() => setOpen(item.open)} className="flex-col items-start gap-0 rounded-none py-2">
+              <span className="font-medium text-foreground">{item.label}</span>
+              <span className="text-xs text-muted-foreground">{item.help}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <PrimaryButton onClick={() => setOpen("report")}>Create report</PrimaryButton>
 
       {open === "files" && <FilesDrawer dataset={dataset} onClose={close} />}

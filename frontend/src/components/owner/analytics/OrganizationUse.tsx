@@ -46,7 +46,7 @@ export function OrganizationUse() {
       <DataTable
         label="Use per organization" columns={COLUMNS} rows={organizations.data?.data} pageSize={15}
         error={organizations.error} onRetry={organizations.refetch} defaultSort={{ key: "active", descending: true }}
-        empty={<Empty title="No organizations yet" />}
+        empty={<Empty title="No organizations yet">Each organization you create under Organizations shows its use here.</Empty>}
       />
     </Panel>
   )

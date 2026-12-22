@@ -26,7 +26,7 @@ export function AiOrganizations({ rows, error, onRetry }: { rows: OrganizationUs
     <Panel title="Organizations" flush>
       <DataTable
         label="AI usage per organization" columns={COLUMNS} rows={rows} pageSize={10} error={error} onRetry={onRetry}
-        defaultSort={{ key: "requests", descending: true }} empty={<Empty title="No organization used AI in this period" />}
+        defaultSort={{ key: "requests", descending: true }} empty={<Empty title="No organization used AI in this period">Choose a longer period to see earlier use.</Empty>}
       />
     </Panel>
   )

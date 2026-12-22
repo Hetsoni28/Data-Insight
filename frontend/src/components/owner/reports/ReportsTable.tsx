@@ -58,7 +58,7 @@ export function ReportsTable({ onNew }: { onNew: () => void }) {
         <DataTable
           label="Reports" columns={columns} rows={list.rows} total={list.total} page={list.page} pageSize={list.pageSize} onPage={list.onPage}
           error={list.error} onRetry={list.refetch}
-          empty={wanted ? <Empty title="No report matches" /> : (
+          empty={wanted ? <Empty title="No report matches">Try another search.</Empty> : (
             <Empty title="No reports yet" action={<QuietButton onClick={onNew}>Create a report</QuietButton>}>AI writes a report from one of your datasets. You download it as an Excel file.</Empty>
           )}
         />

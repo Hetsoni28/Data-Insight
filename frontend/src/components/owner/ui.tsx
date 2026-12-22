@@ -26,8 +26,8 @@ export function OwnerPage({ title, description, actions, children }: {
       <title>{`${title} | Data Insight`}</title>
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 space-y-1">
-          <h1 className="text-xl font-semibold text-foreground">{title}</h1>
-          {description && <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>}
+          <h1 className="text-balance text-xl font-semibold text-foreground">{title}</h1>
+          {description && <p className="max-w-2xl text-pretty text-sm text-muted-foreground">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </header>
@@ -162,8 +162,8 @@ export function Panel({ title, description, actions, children, className, flush 
       {(title || actions) && (
         <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 pb-3">
           <div className="min-w-0">
-            {title && <h2 className="text-base font-semibold text-foreground">{title}</h2>}
-            {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+            {title && <h2 className="text-balance text-base font-semibold text-foreground">{title}</h2>}
+            {description && <p className="mt-0.5 text-pretty text-sm text-muted-foreground">{description}</p>}
           </div>
           {actions}
         </div>

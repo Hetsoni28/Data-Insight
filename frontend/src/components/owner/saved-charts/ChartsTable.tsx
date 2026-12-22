@@ -38,7 +38,7 @@ export function ChartsTable() {
         <DataTable
           label="Charts" columns={columns} rows={list.rows} total={list.total} page={list.page} pageSize={list.pageSize} onPage={list.onPage}
           error={list.error} onRetry={list.refetch} onOpen={(c) => router.push(`/owner/dashboard/charts/${c.id}`)}
-          empty={wanted ? <Empty title="No chart matches" /> : (
+          empty={wanted ? <Empty title="No chart matches">Try another search.</Empty> : (
             <Empty title="No charts yet" action={<PageLink href="/owner/dashboard/charts/new">Create a chart</PageLink>}>Choose a dataset and what to calculate. The chart is saved with its settings and always shows the numbers of the file.</Empty>
           )}
         />

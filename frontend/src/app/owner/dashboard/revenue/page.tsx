@@ -55,7 +55,7 @@ export default function RevenuePage() {
             format={money} axis={moneyShort} empty="Not enough payments for a forecast yet."
           />
         </Panel>
-        <Panel title="Recurring revenue by plan" description={o && `AI cost you ${money(o.ai_cost_30d)} in the last 30 days.`}>
+        <Panel title="Recurring revenue by plan" description="What the active subscriptions pay each month, per plan.">
           <BarList
             format={money} empty="No organization pays yet."
             items={o?.plans.filter((p) => p.mrr > 0).map((p) => ({ key: p.plan, label: plan(p.plan), value: p.mrr, note: plural(p.organizations, "organization") }))}

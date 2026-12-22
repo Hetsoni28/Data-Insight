@@ -50,7 +50,7 @@ export function DatasetsTable() {
         <DataTable
           label="Datasets" columns={columns} rows={list.rows} total={list.total} page={list.page} pageSize={list.pageSize} onPage={list.onPage}
           error={list.error} onRetry={list.refetch} onOpen={(d) => router.push(`/owner/dashboard/datasets/${d.id}`)}
-          empty={wanted ? <Empty title="No dataset matches" /> : (
+          empty={wanted ? <Empty title="No dataset matches">Try another search.</Empty> : (
             <Empty title="No datasets yet" action={<PageLink href="/owner/dashboard/upload-dataset">Upload a dataset</PageLink>}>Upload a CSV, Excel, JSON or Parquet file to work with it.</Empty>
           )}
         />

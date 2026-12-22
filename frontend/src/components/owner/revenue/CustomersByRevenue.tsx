@@ -23,7 +23,7 @@ export function CustomersByRevenue() {
     >
       <DataTable
         label="Customers by revenue" columns={CUSTOMERS} rows={customers.data?.data} pageSize={10} error={customers.error} onRetry={customers.refetch}
-        defaultSort={{ key: "mrr", descending: true }} empty={<Empty title="No customers yet" />}
+        defaultSort={{ key: "mrr", descending: true }} empty={<Empty title="No customers yet">Each organization you create shows up here with what it pays.</Empty>}
       />
     </Panel>
   )

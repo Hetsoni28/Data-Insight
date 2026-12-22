@@ -22,7 +22,7 @@ export function SystemHealth() {
   return (
     <Panel title="System status" flush>
       {data ? (
-        <ul className="grid gap-x-8 gap-y-5 px-4 py-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-5 px-4 py-4 text-sm sm:gap-x-8 lg:grid-cols-4">
           {data.data.map((part) => (
             <li key={part.id} className="min-w-0">
               <span className="block font-medium text-foreground">{part.name}</span>

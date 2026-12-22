@@ -34,7 +34,7 @@ export function DashboardsTable({ onNew }: { onNew: () => void }) {
         <DataTable
           key={wanted} label="Dashboards" columns={columns} rows={data?.filter((row) => row.name.toLowerCase().includes(wanted))} error={error} onRetry={refetch}
           onOpen={(row) => router.push(`/owner/dashboard/builder/${row.id}`)} defaultSort={{ key: "updated", descending: true }}
-          empty={wanted ? <Empty title="No dashboard matches" /> : (
+          empty={wanted ? <Empty title="No dashboard matches">Try another search.</Empty> : (
             <Empty title="No dashboards yet" action={<QuietButton onClick={onNew}>Create a dashboard</QuietButton>}>A dashboard puts numbers, charts, tables and text from your datasets on one page.</Empty>
           )}
         />

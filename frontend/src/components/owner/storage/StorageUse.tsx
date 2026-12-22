@@ -45,7 +45,7 @@ export function StorageUse() {
         <DataTable
           label="Storage per organization" columns={COLUMNS} rows={organizations.data?.organizations} pageSize={15}
           error={organizations.error} onRetry={organizations.refetch} defaultSort={{ key: "used", descending: true }}
-          empty={<Empty title="No organizations yet" />}
+          empty={<Empty title="No organizations yet">Each organization you create under Organizations shows its storage here.</Empty>}
         />
       </Panel>
     </>
