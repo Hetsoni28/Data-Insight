@@ -40,6 +40,14 @@ async def list_workspaces(
     return await svc.list_workspaces(current_user)
 
 
+@router.get("/overview", summary="Workspaces with what is in each")
+async def workspaces_overview(
+    current_user: User = Depends(get_current_active_tenant_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"data": await WorkspaceService(db).overview(current_user)}
+
+
 @router.get(
     "/{workspace_id}", response_model=WorkspaceResponse, summary="Get workspace",
 )

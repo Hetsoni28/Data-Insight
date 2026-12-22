@@ -6,6 +6,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
+    ConflictException,
     ForbiddenException,
     ResourceNotFoundException,
 )
@@ -118,6 +119,14 @@ class WorkspaceService:
             raise ForbiddenException("Only Owners and Admins can delete workspaces.")
         if ws.is_default:
             raise ForbiddenException("The default workspace cannot be deleted.")
+        # Deleting only hides the workspace: anything still in it would stay stored
+        # and use space, but nobody could open it any more.
+        held = (await self.contents([ws.id])).get(ws.id)
+        if held and any(held[key] for key in ("datasets", "charts", "dashboards", "reports")):
+            raise ConflictException(
+                "This workspace still has datasets, charts, dashboards or reports. "
+                "Delete them first, then delete the workspace.",
+            )
         await self.ws_repo.soft_delete(ws)
         await self.audit_repo.log(
             "workspace.delete",
@@ -126,6 +135,80 @@ class WorkspaceService:
             resource_type="workspace",
             resource_id=str(ws.id),
         )
+
+    async def contents(self, ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:
+        """Per workspace: datasets, charts, dashboards, reports, stored bytes and the last change."""
+        from sqlalchemy import func, select
+
+        from app.models.chart import Chart
+        from app.models.dashboard import Dashboard
+        from app.models.dataset import Dataset
+        from app.models.report import Report
+
+        found: dict[uuid.UUID, dict] = {
+            one: {"datasets": 0, "charts": 0, "dashboards": 0, "reports": 0, "storage_bytes": 0, "last_change": None}
+            for one in ids
+        }
+        if not ids:
+            return found
+
+        def keep_latest(row: dict, when) -> None:
+            if when is not None and (row["last_change"] is None or when > row["last_change"]):
+                row["last_change"] = when
+
+        datasets = await self.session.execute(
+            select(
+                Dataset.workspace_id, func.count(Dataset.id),
+                func.coalesce(func.sum(Dataset.file_size_bytes), 0), func.max(Dataset.updated_at),
+            )
+            .where(Dataset.workspace_id.in_(ids), Dataset.is_deleted == False)
+            .group_by(Dataset.workspace_id),
+        )
+        for ws_id, count, stored, when in datasets.all():
+            found[ws_id].update(datasets=count, storage_bytes=int(stored or 0))
+            keep_latest(found[ws_id], when)
+
+        for model, key in ((Chart, "charts"), (Dashboard, "dashboards"), (Report, "reports")):
+            rows = await self.session.execute(
+                select(model.workspace_id, func.count(model.id), func.max(model.updated_at))
+                .where(model.workspace_id.in_(ids), model.is_deleted == False)
+                .group_by(model.workspace_id),
+            )
+            for ws_id, count, when in rows.all():
+                if ws_id in found:
+                    found[ws_id][key] = count
+                    keep_latest(found[ws_id], when)
+        return found
+
+    async def overview(self, actor: User) -> list[dict]:
+        """Every workspace of the organization with what is in it."""
+        from sqlalchemy import select
+
+        workspaces = await self.list_workspaces(actor)
+        held = await self.contents([ws.id for ws in workspaces])
+        makers = {ws.created_by_id for ws in workspaces if ws.created_by_id}
+        names: dict[uuid.UUID, str] = {}
+        if makers:
+            from app.models.user import User as UserModel
+
+            rows = await self.session.execute(
+                select(UserModel.id, UserModel.full_name, UserModel.email).where(UserModel.id.in_(makers)),
+            )
+            names = {uid: (full or email) for uid, full, email in rows.all()}
+        return [
+            {
+                "id": ws.id,
+                "name": ws.name,
+                "description": ws.description,
+                "icon": ws.icon,
+                "color": ws.color,
+                "is_default": ws.is_default,
+                "created_at": ws.created_at,
+                "created_by": names.get(ws.created_by_id) if ws.created_by_id else None,
+                **held[ws.id],
+            }
+            for ws in workspaces
+        ]
 
     async def get_workspace_stats(self, workspace_id: uuid.UUID, actor: User) -> dict:
         await self.get_workspace(workspace_id, actor)

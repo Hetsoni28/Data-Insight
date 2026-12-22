@@ -1,6 +1,6 @@
 "use client"
 import { WelcomeOverlay } from "@/components/organisms/welcome/WelcomeOverlay"
-import { Users, Database, LayoutDashboard, BarChart2, Brain, Settings, UploadCloud, LayoutTemplate, FileSpreadsheet, Activity, User, Receipt } from "lucide-react"
+import { Users, Database, LayoutDashboard, BarChart2, Brain, Settings, UploadCloud, LayoutTemplate, FileSpreadsheet, Activity, User, Receipt, Layers } from "lucide-react"
 import DashboardSidebar, { NavItem } from "@/components/layouts/dashboard/DashboardSidebar"
 import DashboardNavbar from "@/components/layouts/dashboard/DashboardNavbar"
 import { DashboardFooter } from "@/components/molecules/DashboardFooter"
@@ -31,6 +31,8 @@ const MEMBER_NAV: { icon: typeof Users; label: string; href: string; permission?
   { icon: FileSpreadsheet, label: "Reports", href: "/dashboard/reports", allowedRoles: ["organization-admin", "org_admin", "manager", "analyst", "viewer"] },
   
   { icon: Activity, label: "Analytics", href: "/dashboard/analytics", allowedRoles: ["organization-admin", "org_admin", "manager", "analyst", "viewer"] },
+
+  { icon: Layers, label: "Workspaces", href: "/dashboard/workspaces", allowedRoles: ["organization-admin", "org_admin", "manager", "analyst", "viewer"] },
   
   { icon: Settings, label: "Org Settings", href: "/dashboard/settings", allowedRoles: ["organization-admin", "org_admin"] },
   { icon: Receipt, label: "Billing", href: "/dashboard/billing", allowedRoles: ["organization-admin", "org_admin"] },
