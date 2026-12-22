@@ -378,6 +378,113 @@ async def test_ai_service_chat_in_session(test_db, seeded_tenant, seeded_user, s
         assert messages[1].artifact_data["type"] == "chart"
 
 
+class _LiveRouter:
+    """Writes the query with generate and streams the answer, like the real router."""
+
+    def __init__(self, sql, tokens, fail_sql=False):
+        self.sql, self.tokens, self.fail_sql = sql, tokens, fail_sql
+        self.prompts = []
+
+    async def generate(self, **kwargs):
+        if self.fail_sql:
+            raise RuntimeError("no query")
+        assert kwargs.get("quick") is True
+        return LLMResponse(json.dumps({"sql": self.sql, "recommended_chart": "bar"}),
+                           100, 20, 120, 0.0, 300.0, "groq", "openai/gpt-oss-120b")
+
+    async def generate_stream(self, **kwargs):
+        self.prompts.append(kwargs)
+        usage = kwargs["usage"]
+        usage.update(provider="groq", model="openai/gpt-oss-120b")
+        for token in self.tokens:
+            yield token
+        usage.update(prompt_tokens=40, completion_tokens=len(self.tokens))
+
+    def get_provider(self, name):
+        return None
+
+
+async def _stream(ai_svc, session_id, question, actor):
+    events = []
+    async for chunk in ai_svc.chat_in_session_stream(session_id=session_id, question=question, actor=actor):
+        assert chunk.startswith("data: ") and chunk.endswith("\n\n")
+        events.append(json.loads(chunk[6:]))
+    return events
+
+
+@pytest.mark.asyncio
+async def test_chat_stream_sends_the_answer_while_it_is_written(
+    test_db, seeded_tenant, seeded_user, seeded_dataset, copilot_sales_df,
+):
+    chat_repo = ChatRepository(test_db)
+    session = await chat_repo.create_session(
+        tenant_id=seeded_tenant.id, user_id=seeded_user.id, title="New Chat",
+        dataset_id=seeded_dataset.id,
+    )
+    ai_svc = AIService(test_db)
+    router = _LiveRouter("SELECT region, revenue FROM data ORDER BY revenue DESC",
+                         ["Asia ", "Pacific ", "leads."])
+    ai_svc.router = ai_svc.visual_sql_agent.router = router  # type: ignore[assignment]
+
+    with patch.object(ai_svc, "_load_dataset_df", new=AsyncMock(return_value=copilot_sales_df)):
+        events = await _stream(ai_svc, session.id, "What was revenue by region?", seeded_user)
+
+    kinds = [e["type"] for e in events]
+    assert kinds == ["status", "status", "artifact", "status", "token", "token", "token", "meta", "done"]
+    assert "".join(e["content"] for e in events if e["type"] == "token") == "Asia Pacific leads."
+    # The answer is written from the real query result
+    assert "Asia Pacific" in router.prompts[0]["prompt"]
+    # Real token counts: query step plus the streamed answer
+    assert events[-1]["prompt_tokens"] == 140 and events[-1]["completion_tokens"] == 23
+
+    messages = await chat_repo.get_session_messages(session.id)
+    assert [m.role for m in messages] == ["user", "assistant"]
+    assert messages[1].content == "Asia Pacific leads."
+    assert messages[1].artifact_data["type"] == "chart"
+
+
+@pytest.mark.asyncio
+async def test_chat_stream_still_answers_when_the_query_fails(
+    test_db, seeded_tenant, seeded_user, seeded_dataset, copilot_sales_df,
+):
+    chat_repo = ChatRepository(test_db)
+    session = await chat_repo.create_session(
+        tenant_id=seeded_tenant.id, user_id=seeded_user.id, title="New Chat",
+        dataset_id=seeded_dataset.id,
+    )
+    ai_svc = AIService(test_db)
+    router = _LiveRouter("", ["I could not run that."], fail_sql=True)
+    ai_svc.router = ai_svc.visual_sql_agent.router = router  # type: ignore[assignment]
+
+    with patch.object(ai_svc, "_load_dataset_df", new=AsyncMock(return_value=copilot_sales_df)):
+        events = await _stream(ai_svc, session.id, "What was revenue by region?", seeded_user)
+
+    assert "artifact" not in [e["type"] for e in events]
+    assert events[-1]["type"] == "done"
+    assert "no figures" in router.prompts[0]["system_instruction"]
+    messages = await chat_repo.get_session_messages(session.id)
+    assert messages[1].content == "I could not run that."
+
+
+@pytest.mark.asyncio
+async def test_chat_keeps_a_loaded_dataset_for_follow_up_questions(test_db, copilot_sales_df):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    ai_svc = AIService(test_db)
+    reads = AsyncMock(return_value=copilot_sales_df)
+    day = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    ds = SimpleNamespace(id=uuid.uuid4(), file_url="a/sales.csv", updated_at=day)
+    with patch.object(ai_svc, "_read_dataset_df", new=reads):
+        await ai_svc._load_dataset_df(ds)
+        await ai_svc._load_dataset_df(ds)
+        assert reads.await_count == 1
+        # A changed file is read again
+        ds.updated_at = datetime(2026, 1, 2, tzinfo=timezone.utc)
+        await ai_svc._load_dataset_df(ds)
+        assert reads.await_count == 2
+
+
 # ==============================================================================
 # 5. REST API Endpoints Verification
 # ==============================================================================

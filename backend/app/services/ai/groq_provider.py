@@ -72,6 +72,7 @@ class GroqProvider(BaseLLMProvider):
         max_tokens: int = 4096,
         json_mode: bool = False,
         model: str | None = None,
+        quick: bool = False,
     ) -> LLMResponse:
         client = self._get_client()
         target_model = model or settings.GROQ_DEFAULT_MODEL or self.default_model
@@ -89,6 +90,9 @@ class GroqProvider(BaseLLMProvider):
         }
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
+        if quick and "gpt-oss" in target_model:
+            # Short tasks like writing one query need little thinking time
+            kwargs["reasoning_effort"] = "low"
 
         start_time = time.perf_counter()
         try:
@@ -165,9 +169,12 @@ class GroqProvider(BaseLLMProvider):
         temperature: float = 0.2,
         max_tokens: int = 4096,
         model: str | None = None,
+        usage: dict[str, Any] | None = None,
     ) -> AsyncIterator[str]:
         client = self._get_client()
         target_model = model or settings.GROQ_DEFAULT_MODEL or self.default_model
+        if usage is not None:
+            usage["model"] = target_model
 
         messages: list[ChatCompletionMessageParam] = []
         if system_instruction:
@@ -186,6 +193,11 @@ class GroqProvider(BaseLLMProvider):
             buffer = ""
             inside_think = False
             async for chunk in stream:
+                # The last chunk carries the real token counts
+                counted = chunk.usage or (chunk.x_groq.usage if chunk.x_groq else None)
+                if usage is not None and counted:
+                    usage["prompt_tokens"] = counted.prompt_tokens
+                    usage["completion_tokens"] = counted.completion_tokens
                 if chunk.choices and chunk.choices[0].delta.content:
                     token = chunk.choices[0].delta.content
                     buffer += token

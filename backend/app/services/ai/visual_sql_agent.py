@@ -234,7 +234,21 @@ Guidelines:
             "kpi_metrics": kpi_metrics,
         }
 
-    async def execute_and_synthesize(
+    @staticmethod
+    def _parse_sql(raw: str, fallback_chart: str) -> tuple[str, str]:
+        """The SQL and chart kind from the AI's JSON answer."""
+        raw = raw.strip()
+        if raw.startswith("```"):
+            raw = re.sub(r"^```(?:json)?\s*", "", raw)
+            raw = re.sub(r"\s*```$", "", raw)
+        try:
+            parsed = json.loads(raw)
+            return parsed.get("sql", ""), parsed.get("recommended_chart", fallback_chart)
+        except Exception:
+            match = re.search(r"SELECT\s+.+;", raw, re.DOTALL | re.IGNORECASE)
+            return (match.group(0) if match else raw), fallback_chart
+
+    async def run_query(
         self,
         question: str,
         df: pl.DataFrame,
@@ -242,9 +256,11 @@ Guidelines:
         preview_rows: list[dict[str, Any]] | None = None,
         preferred_provider: str | None = None,
     ) -> dict[str, Any]:
-        """Execute NL-to-SQL query on DuckDB and return grounded narrative + interactive visual artifact."""
-        schema_context = self._build_schema_context(schema_info, preview_rows)
+        """Has the AI write a query, runs it on all rows, and builds the chart.
 
+        Returns sql, records, total_rows, artifact_data and the AI responses used.
+        """
+        schema_context = self._build_schema_context(schema_info, preview_rows)
         sql_prompt = f"""Dataset Schema:
 {schema_context}
 
@@ -253,7 +269,7 @@ User Question:
 
 Generate the DuckDB SQL query and recommended visualization in JSON."""
 
-        # 1. Generate SQL
+        # 1. Write the query (a short task, so little thinking time)
         sql_response = await self.router.generate(
             prompt=sql_prompt,
             task_type="sql",
@@ -261,26 +277,14 @@ Generate the DuckDB SQL query and recommended visualization in JSON."""
             system_instruction=self.SQL_SYSTEM_PROMPT,
             temperature=0.0,
             json_mode=True,
+            quick=True,
         )
-
-        raw_sql_json = sql_response.content.strip()
-        if raw_sql_json.startswith("```"):
-            raw_sql_json = re.sub(r"^```(?:json)?\s*", "", raw_sql_json)
-            raw_sql_json = re.sub(r"\s*```$", "", raw_sql_json)
-
-        recommended_chart = "bar"
-        try:
-            parsed_data = json.loads(raw_sql_json)
-            generated_sql = parsed_data.get("sql", "")
-            recommended_chart = parsed_data.get("recommended_chart", "bar")
-        except Exception:
-            match = re.search(r"SELECT\s+.+;", raw_sql_json, re.DOTALL | re.IGNORECASE)
-            generated_sql = match.group(0) if match else raw_sql_json
-
+        responses = [sql_response]
+        generated_sql, recommended_chart = self._parse_sql(sql_response.content, "bar")
         if not generated_sql:
             raise AIServiceException("AI failed to generate a valid SQL query.")
 
-        # 2. Execute on DuckDB with self-healing retry
+        # 2. Run it on DuckDB, with one repair attempt
         try:
             query_result = DuckDBEngine.execute_query(
                 df=df, sql=generated_sql, table_name="data", limit=100,
@@ -303,79 +307,80 @@ Provide the corrected DuckDB SQL in JSON format."""
                 system_instruction=self.SQL_SYSTEM_PROMPT,
                 temperature=0.0,
                 json_mode=True,
+                quick=True,
             )
-            fix_json = fix_resp.content.strip()
-            if fix_json.startswith("```"):
-                fix_json = re.sub(r"^```(?:json)?\s*", "", fix_json)
-                fix_json = re.sub(r"\s*```$", "", fix_json)
-
-            try:
-                parsed_fix = json.loads(fix_json)
-                generated_sql = parsed_fix.get("sql", generated_sql)
-                recommended_chart = parsed_fix.get(
-                    "recommended_chart", recommended_chart,
-                )
-            except Exception:
-                match = re.search(r"SELECT\s+.+;", fix_json, re.DOTALL | re.IGNORECASE)
-                generated_sql = match.group(0) if match else fix_json
-
+            responses.append(fix_resp)
+            fixed_sql, recommended_chart = self._parse_sql(fix_resp.content, recommended_chart)
+            generated_sql = fixed_sql or generated_sql
             query_result = DuckDBEngine.execute_query(
                 df=df, sql=generated_sql, table_name="data", limit=100,
             )
 
-        # 3. Construct In-Chat Visual Artifact Specification
+        # 3. The chart shown in the chat
         artifact_data = self._detect_visual_artifact(
             query_result=query_result,
             recommended_chart=recommended_chart,
             sql=generated_sql,
         )
-
-        # 4. Synthesize Executive Narrative
         cols = query_result.get("columns", [])
         raw_rows = query_result.get("rows", [])
-        records = [dict(zip(cols, r)) for r in raw_rows]
-        total_rows = query_result.get("total_rows", len(raw_rows))
+        return {
+            "sql": generated_sql,
+            "records": [dict(zip(cols, r)) for r in raw_rows],
+            "total_rows": query_result.get("total_rows", len(raw_rows)),
+            "artifact_data": artifact_data,
+            "responses": responses,
+        }
 
-        synthesis_prompt = f"""User Question:
+    @staticmethod
+    def answer_prompt(question: str, plan: dict[str, Any]) -> str:
+        """The prompt for the written answer, from run_query's result."""
+        records = plan["records"]
+        return f"""User Question:
 "{question}"
 
 Executed SQL:
-{generated_sql}
+{plan["sql"]}
 
 Query Results (Top {min(8, len(records))} rows):
 {json.dumps(records[:8], default=str, indent=2)}
 
-Total Rows: {total_rows}
+Total Rows: {plan["total_rows"]}
 
 Provide the executive business summary."""
 
+    async def execute_and_synthesize(
+        self,
+        question: str,
+        df: pl.DataFrame,
+        schema_info: dict[str, Any],
+        preview_rows: list[dict[str, Any]] | None = None,
+        preferred_provider: str | None = None,
+    ) -> dict[str, Any]:
+        """Execute NL-to-SQL query on DuckDB and return grounded narrative + interactive visual artifact."""
+        plan = await self.run_query(
+            question, df, schema_info, preview_rows, preferred_provider,
+        )
         synthesis_response = await self.router.generate(
-            prompt=synthesis_prompt,
+            prompt=self.answer_prompt(question, plan),
             task_type="chat",
             preferred_provider=preferred_provider,
             system_instruction=self.SYNTHESIS_SYSTEM_PROMPT,
             temperature=0.2,
         )
-
-        total_prompt_tokens = (
-            sql_response.prompt_tokens + synthesis_response.prompt_tokens
-        )
-        total_completion_tokens = (
-            sql_response.completion_tokens + synthesis_response.completion_tokens
-        )
-
+        used = [*plan["responses"], synthesis_response]
+        prompt_tokens = sum(r.prompt_tokens for r in used)
+        completion_tokens = sum(r.completion_tokens for r in used)
         return {
             "question": question,
             "answer": synthesis_response.content,
-            "generated_sql": generated_sql,
-            "artifact_data": artifact_data,
-            "prompt_tokens": total_prompt_tokens,
-            "completion_tokens": total_completion_tokens,
-            "total_tokens": total_prompt_tokens + total_completion_tokens,
-            "cost_usd": round(sql_response.cost_usd + synthesis_response.cost_usd, 6),
-            "latency_ms": round(
-                sql_response.latency_ms + synthesis_response.latency_ms, 2,
-            ),
+            "generated_sql": plan["sql"],
+            "artifact_data": plan["artifact_data"],
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+            "cost_usd": round(sum(r.cost_usd for r in used), 6),
+            "latency_ms": round(sum(r.latency_ms for r in used), 2),
             "provider": synthesis_response.provider,
             "model": synthesis_response.model,
         }

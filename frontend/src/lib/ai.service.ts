@@ -226,7 +226,8 @@ export class AIService {
     onDone?: OnDone,
     onError?: OnError,
     sessionId?: string | null,
-    onArtifact?: OnArtifact
+    onArtifact?: OnArtifact,
+    onStatus?: (status: string) => void
   ) {
     const token = useAuthStore.getState().token ?? "";
     const { activeWs } = useWorkspaceStore.getState();
@@ -293,7 +294,9 @@ export class AIService {
           }
 
           // Session stream format: { type: "token"|"artifact"|"done"|"meta", content, artifact_data }
-          if (data.type === "token" && data.content) {
+          if (data.type === "status" && data.content) {
+            onStatus?.(data.content);
+          } else if (data.type === "token" && data.content) {
             onChunk?.(data.content);
           } else if (data.type === "artifact" && data.artifact_data) {
             onArtifact?.(data.artifact_data);

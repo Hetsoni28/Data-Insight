@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import uuid
+from collections import OrderedDict
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -31,6 +33,11 @@ from app.services.quota_service import QuotaService
 logger = logging.getLogger(__name__)
 
 MAX_HISTORY = 10
+
+# Datasets the chat loaded lately: (id, file, updated_at) -> (loaded at, rows)
+_DF_CACHE: OrderedDict[tuple[str, str, str], tuple[float, pl.DataFrame]] = OrderedDict()
+_DF_CACHE_SECONDS = 600
+_DF_CACHE_BYTES = 512 * 1024 * 1024
 
 _MASTER_PERSONA = """You are an elite Business Intelligence Principal and Chief AI Analytics Officer.
 You combine the computational rigor of DuckDB and Polars with the strategic advisory of top-tier strategy consultants.
@@ -369,6 +376,31 @@ class AIService:
     async def _load_dataset_df(
         self, dataset: Any, n_rows: int | None = None,
     ) -> pl.DataFrame:
+        """The dataset's rows. Whole files stay in memory for a few minutes,
+        so follow-up chat questions don't load the file again."""
+        if n_rows is not None:
+            return await self._read_dataset_df(dataset, n_rows)
+        key = (
+            str(getattr(dataset, "id", "")),
+            getattr(dataset, "file_url", "") or "",
+            str(getattr(dataset, "updated_at", "")),
+        )
+        now = time.monotonic()
+        for old in [k for k, (at, _) in _DF_CACHE.items() if now - at > _DF_CACHE_SECONDS]:
+            del _DF_CACHE[old]
+        if key in _DF_CACHE:
+            _DF_CACHE.move_to_end(key)
+            return _DF_CACHE[key][1]
+        df = await self._read_dataset_df(dataset)
+        if df.estimated_size() <= _DF_CACHE_BYTES:
+            _DF_CACHE[key] = (now, df)
+            while sum(d.estimated_size() for _, d in _DF_CACHE.values()) > _DF_CACHE_BYTES:
+                _DF_CACHE.popitem(last=False)
+        return df
+
+    async def _read_dataset_df(
+        self, dataset: Any, n_rows: int | None = None,
+    ) -> pl.DataFrame:
         """Load Polars DataFrame for a dataset, supporting both local filesystem and MinIO object storage."""
         from pathlib import Path
 
@@ -506,14 +538,11 @@ class AIService:
             preferred_provider=preferred_provider,
         )
 
-    async def chat_in_session(
-        self,
-        session_id: uuid.UUID,
-        question: str,
-        actor: User,
-        preferred_provider: str | None = None,
+    async def _start_turn(
+        self, session_id: uuid.UUID, question: str, actor: User,
     ) -> dict[str, Any]:
-        """Send message into persistent session, execute NL-to-SQL + visual synthesis if dataset bound, and store history."""
+        """Checks the chat and the AI quota, saves the question, reads the history
+        and decides whether the question needs the data."""
         tenant_id = actor.tenant_id
         if not tenant_id:
             raise ResourceNotFoundException("ChatSession", str(session_id))
@@ -672,6 +701,82 @@ class AIService:
                 f"[AIService] Intent detection: '{clean_question[:60]}' → {'DATA' if is_data_question else 'CHAT'}",
             )
 
+        return {
+            "tenant_id": tenant_id,
+            "user_id": user_id,
+            "chat_repo": chat_repo,
+            "chat_sess": chat_sess,
+            "clean_question": clean_question,
+            "history": history_payload,
+            "dataset_id": dataset_id,
+            "is_data_question": is_data_question,
+        }
+
+    async def _finish_turn(
+        self,
+        session_id: uuid.UUID,
+        turn: dict[str, Any],
+        *,
+        content: str,
+        artifact_data: dict[str, Any] | None,
+        provider: str,
+        model: str,
+        prompt_tokens: int,
+        completion_tokens: int,
+        cost_usd: float,
+        latency_ms: float,
+    ) -> Any:
+        """Saves the answer, names a new chat after its first question and counts the tokens."""
+        tenant_id, user_id = turn["tenant_id"], turn["user_id"]
+        chat_repo, chat_sess = turn["chat_repo"], turn["chat_sess"]
+        clean_question, dataset_id = turn["clean_question"], turn["dataset_id"]
+        assistant_content = content
+        # 3. Save assistant message with visual artifacts
+        asst_msg = await chat_repo.add_message(
+            session_id=session_id,
+            role="assistant",
+            content=assistant_content,
+            artifact_data=artifact_data,
+        )
+
+        # 4. Auto-update session title if it is default
+        if chat_sess.title == "New Chat":
+            clean_title = clean_question[:40].strip()
+            if len(clean_question) > 40:
+                clean_title += "..."
+            await chat_repo.update_session(
+                session_id, tenant_id, user_id, title=clean_title,
+            )
+
+        # 5. Track tokens
+        await self._track_tokens(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            provider=provider,
+            model=model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            feature="copilot_session_chat",
+            cost_usd=cost_usd,
+            latency_ms=latency_ms,
+            dataset_id=dataset_id,
+        )
+        return asst_msg
+
+    async def chat_in_session(
+        self,
+        session_id: uuid.UUID,
+        question: str,
+        actor: User,
+        preferred_provider: str | None = None,
+    ) -> dict[str, Any]:
+        """Send message into persistent session, execute NL-to-SQL + visual synthesis if dataset bound, and store history."""
+        turn = await self._start_turn(session_id, question, actor)
+        tenant_id = turn["tenant_id"]
+        chat_sess, clean_question = turn["chat_sess"], turn["clean_question"]
+        history_payload, dataset_id = turn["history"], turn["dataset_id"]
+        is_data_question = turn["is_data_question"]
+
         if dataset_id and is_data_question:
             from app.repositories.dataset import DatasetRepository
 
@@ -746,35 +851,16 @@ class AIService:
             cost_usd = chat_res["cost_usd"]
             latency_ms = chat_res["latency_ms"]
 
-        # 3. Save assistant message with visual artifacts
-        asst_msg = await chat_repo.add_message(
-            session_id=session_id,
-            role="assistant",
+        asst_msg = await self._finish_turn(
+            session_id, turn,
             content=assistant_content,
             artifact_data=artifact_data,
-        )
-
-        # 4. Auto-update session title if it is default
-        if chat_sess.title == "New Chat":
-            clean_title = clean_question[:40].strip()
-            if len(clean_question) > 40:
-                clean_title += "..."
-            await chat_repo.update_session(
-                session_id, tenant_id, user_id, title=clean_title,
-            )
-
-        # 5. Track tokens
-        await self._track_tokens(
-            tenant_id=tenant_id,
-            user_id=user_id,
             provider=provider,
             model=model,
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
-            feature="copilot_session_chat",
             cost_usd=cost_usd,
             latency_ms=latency_ms,
-            dataset_id=dataset_id,
         )
 
         return {
@@ -795,6 +881,39 @@ class AIService:
             ),
         }
 
+    @staticmethod
+    def _chat_prompt(
+        question: str,
+        history: list[dict[str, str]],
+        dataset: Any = None,
+        note: str = "",
+    ) -> tuple[str, str]:
+        """System text and prompt for a chat answer that needs no query."""
+        system = (
+            "You are DataInsight AI, a helpful assistant for business and data questions. "
+            "Answer any question clearly and directly, including general business, market, "
+            "and world-knowledge questions, from what you know. When an answer may have "
+            "changed since your training, say so. Never make up figures about the user's "
+            "own data: those only come from queries run on it. Use short markdown."
+        )
+        if dataset is not None:
+            columns = ", ".join(str(c) for c in (dataset.profile or {}).get("columns", {}))
+            system += (
+                f"\n\nThe user has the dataset '{dataset.name}' open"
+                f"{f' ({dataset.row_count:,} rows)' if dataset.row_count else ''}."
+                f"{f' Its columns: {columns}.' if columns else ''}"
+                " For figures from it they can ask things like 'total sales by region'."
+            )
+        if note:
+            system += f"\n\n{note}"
+        lines = [
+            f"{'User' if turn.get('role') == 'user' else 'Assistant'}: {_sanitize_prompt(turn.get('content', ''))}"
+            for turn in history[-MAX_HISTORY:]
+            if turn.get("role") in ("user", "assistant") and turn.get("content")
+        ]
+        earlier = "Conversation so far:\n" + "\n".join(lines) + "\n\n" if lines else ""
+        return system, f"{earlier}User: {question}\nAssistant:"
+
     async def chat_in_session_stream(
         self,
         session_id: uuid.UUID,
@@ -802,51 +921,114 @@ class AIService:
         actor: User,
         preferred_provider: str | None = None,
     ) -> AsyncIterator[str]:
-        """Stream response for session chat and persist assistant message + artifact at the end."""
-        # Execute chat logic
-        res = await self.chat_in_session(
-            session_id=session_id,
-            question=question,
-            actor=actor,
+        """Streams the answer while the AI writes it, then saves it with its chart.
+
+        Events: status (what it is doing), artifact (the chart), token (answer text),
+        meta and done.
+        """
+        def event(**data: Any) -> str:
+            return f"data: {json.dumps(data, default=str)}\n\n"
+
+        turn = await self._start_turn(session_id, question, actor)
+        # Keep the question even if the answer fails later
+        await self.session.commit()
+        clean_question = turn["clean_question"]
+
+        dataset = None
+        if turn["dataset_id"]:
+            from app.repositories.dataset import DatasetRepository
+
+            dataset = await DatasetRepository(self.session).get_tenant_dataset(
+                turn["tenant_id"], turn["dataset_id"],
+            )
+
+        spent: list[LLMResponse] = []
+        artifact_data = None
+        prompt = system = ""
+        note = ""
+        if dataset is not None and turn["is_data_question"]:
+            yield event(type="status", content="Reading your data…")
+            try:
+                df = await self._load_dataset_df(dataset)
+                yield event(type="status", content="Working out the numbers…")
+                plan = await self.visual_sql_agent.run_query(
+                    question=clean_question,
+                    df=df,
+                    schema_info={col: str(dtype) for col, dtype in df.schema.items()},
+                    preview_rows=df.head(3).to_dicts(),
+                    preferred_provider=preferred_provider,
+                )
+                spent = plan["responses"]
+                artifact_data = plan["artifact_data"]
+                prompt = self.visual_sql_agent.answer_prompt(clean_question, plan)
+                system = self.visual_sql_agent.SYNTHESIS_SYSTEM_PROMPT
+            except Exception as e:
+                logger.warning(f"[AIService] Data query failed, answering without figures: {e}")
+                note = (
+                    "A query on the data could not be run for this question, so you have "
+                    "no figures from it. Say that briefly, help with what you can, and "
+                    "suggest a clearer way to ask."
+                )
+        if not prompt:
+            system, prompt = self._chat_prompt(clean_question, turn["history"], dataset, note)
+
+        if artifact_data:
+            yield event(type="artifact", artifact_data=artifact_data)
+        yield event(type="status", content="Writing the answer…")
+
+        usage: dict[str, Any] = {}
+        answer = ""
+        started = time.perf_counter()
+        async for token in self.router.generate_stream(
+            prompt=prompt,
+            task_type="chat",
             preferred_provider=preferred_provider,
+            system_instruction=system,
+            temperature=0.3,
+            max_tokens=2048,
+            usage=usage,
+        ):
+            answer += token
+            yield event(type="token", content=token)
+
+        provider = str(usage.get("provider") or "unknown")
+        model = str(usage.get("model") or "unknown")
+        # Real counts when the provider sends them, else the usual estimate
+        prompt_tokens = int(usage.get("prompt_tokens") or len(system + prompt) // 4)
+        completion_tokens = int(usage.get("completion_tokens") or len(answer) // 4)
+        maker = self.router.get_provider(provider)
+        cost = maker.calculate_cost(model, prompt_tokens, completion_tokens) if maker else 0.0
+        latency_ms = (time.perf_counter() - started) * 1000 + sum(r.latency_ms for r in spent)
+        prompt_tokens += sum(r.prompt_tokens for r in spent)
+        completion_tokens += sum(r.completion_tokens for r in spent)
+
+        asst_msg = await self._finish_turn(
+            session_id, turn,
+            content=answer,
+            artifact_data=artifact_data,
+            provider=provider,
+            model=model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            cost_usd=round(cost + sum(r.cost_usd for r in spent), 6),
+            latency_ms=round(latency_ms, 2),
         )
-        # A streamed reply runs after the request's own commit has already happened,
-        # so save the messages and usage here or they would be lost.
+        # A streamed reply runs after the request's own commit, so save here
         await self.session.commit()
 
-        # Emit metadata event
-        meta_event = {
-            "type": "meta",
-            "session_id": str(session_id),
-            "message_id": res["message_id"],
-            "provider": res["provider"],
-            "model": res["model"],
-            "created_at": res["created_at"],
-        }
-        yield f"data: {json.dumps(meta_event)}\n\n"
-
-        # Stream content word by word
-        content_words = res["content"].split(" ")
-        for i, word in enumerate(content_words):
-            chunk = word + (" " if i < len(content_words) - 1 else "")
-            token_event = {"type": "token", "content": chunk}
-            yield f"data: {json.dumps(token_event)}\n\n"
-
-        # Emit artifact if available
-        if res.get("artifact_data"):
-            artifact_event = {
-                "type": "artifact",
-                "artifact_data": res["artifact_data"],
-            }
-            yield f"data: {json.dumps(artifact_event)}\n\n"
-
-        # Emit done event
-        done_event = {
-            "type": "done",
-            "session_id": str(session_id),
-            "prompt_tokens": res["prompt_tokens"],
-            "completion_tokens": res["completion_tokens"],
-            "total_tokens": res["total_tokens"],
-            "latency_ms": res["latency_ms"],
-        }
-        yield f"data: {json.dumps(done_event)}\n\n"
+        yield event(
+            type="meta",
+            session_id=str(session_id),
+            message_id=str(asst_msg.id),
+            provider=provider,
+            model=model,
+            created_at=asst_msg.created_at.isoformat() if asst_msg.created_at else None,
+        )
+        yield event(
+            type="done",
+            session_id=str(session_id),
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=prompt_tokens + completion_tokens,
+            latency_ms=round(latency_ms, 2),
+        )

@@ -171,7 +171,7 @@ const markdownComponents = {
   p: ({ children }: any) => <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>,
 };
 
-type Message = ChatMessageItem & { failed?: boolean };
+type Message = ChatMessageItem & { failed?: boolean; status?: string };
 
 const ChatMessageBubble = memo(function ChatMessageBubble({ msg, onRetry }: { msg: Message; onRetry?: () => void }) {
   if (msg.role === "user") {
@@ -200,11 +200,12 @@ const ChatMessageBubble = memo(function ChatMessageBubble({ msg, onRetry }: { ms
           </div>
         ) : msg.content ? (
           <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{msg.content}</ReactMarkdown>
-        ) : !msg.artifact_data ? (
-          <div className="flex items-center gap-1.5 py-2" aria-label="Thinking">
+        ) : msg.status || !msg.artifact_data ? (
+          <div className="flex items-center gap-1.5 py-2" role="status" aria-label={msg.status || "Thinking"}>
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-bounce" />
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-bounce [animation-delay:0.15s]" />
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-bounce [animation-delay:0.3s]" />
+            {msg.status && <span className="ml-1.5 text-xs text-slate-500 dark:text-slate-400">{msg.status}</span>}
           </div>
         ) : null}
         <ArtifactView artifact={msg.artifact_data} />
@@ -384,9 +385,10 @@ export function CopilotChat({
       "groq",
       (chunk) => {
         answer += chunk;
-        updateAnswer({ content: answer });
+        updateAnswer({ content: answer, status: undefined });
       },
       () => {
+        updateAnswer({ status: undefined });
         finish();
         void refreshSessions(false);
       },
@@ -396,6 +398,7 @@ export function CopilotChat({
       },
       activeId,
       (artifact) => updateAnswer({ artifact_data: artifact }),
+      (status) => updateAnswer({ status }),
     );
   };
 

@@ -6,7 +6,7 @@ import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
-from typing import cast
+from typing import Any, cast
 
 from google import genai
 from google.genai import types
@@ -91,6 +91,7 @@ class GeminiProvider(BaseLLMProvider):
         max_tokens: int = 4096,
         json_mode: bool = False,
         model: str | None = None,
+        quick: bool = False,
     ) -> LLMResponse:
         client = self._get_client()
         config = types.GenerateContentConfig(
@@ -162,6 +163,7 @@ class GeminiProvider(BaseLLMProvider):
         temperature: float = 0.2,
         max_tokens: int = 4096,
         model: str | None = None,
+        usage: dict[str, Any] | None = None,
     ) -> AsyncIterator[str]:
         client = self._get_client()
         config = types.GenerateContentConfig(
@@ -183,6 +185,11 @@ class GeminiProvider(BaseLLMProvider):
                     ),
                 )
                 async for chunk in stream:
+                    counted = chunk.usage_metadata
+                    if usage is not None and counted:
+                        usage["model"] = trial_model
+                        usage["prompt_tokens"] = counted.prompt_token_count or 0
+                        usage["completion_tokens"] = counted.candidates_token_count or 0
                     if chunk.text:
                         yield chunk.text
                 return  # Success — stop trying models

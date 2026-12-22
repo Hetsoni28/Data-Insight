@@ -40,8 +40,9 @@ class BaseLLMProvider(ABC):
         max_tokens: int = 4096,
         json_mode: bool = False,
         model: str | None = None,
+        quick: bool = False,
     ) -> LLMResponse:
-        """Generate a complete response from the LLM."""
+        """Generate a complete response. quick asks for less thinking time where the model has it."""
 
     @abstractmethod
     def generate_stream(
@@ -51,8 +52,9 @@ class BaseLLMProvider(ABC):
         temperature: float = 0.2,
         max_tokens: int = 4096,
         model: str | None = None,
+        usage: dict[str, Any] | None = None,
     ) -> AsyncIterator[str]:
-        """Stream response tokens from the LLM. Implement as an async generator (with yield)."""
+        """Stream response tokens. Fills usage (model, prompt_tokens, completion_tokens) when given."""
 
     def calculate_cost(
         self, model: str, prompt_tokens: int, completion_tokens: int,

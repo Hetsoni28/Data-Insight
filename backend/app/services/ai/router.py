@@ -109,8 +109,10 @@ class LLMRouter:
         max_tokens: int = 4096,
         json_mode: bool = False,
         model: str | None = None,
+        quick: bool = False,
     ) -> LLMResponse:
         chain = self._determine_provider_chain(task_type, preferred_provider)
+        extra: dict[str, Any] = {"quick": True} if quick else {}
         if not chain:
             raise AIServiceException(
                 "No AI providers configured. Please set GROQ_API_KEY or GEMINI_API_KEY.",
@@ -132,6 +134,7 @@ class LLMRouter:
                     model=(
                         model if preferred_provider == provider.provider_name else None
                     ),
+                    **extra,
                 )
                 return response
             except Exception as e:
@@ -153,7 +156,10 @@ class LLMRouter:
         temperature: float = 0.2,
         max_tokens: int = 4096,
         model: str | None = None,
+        usage: dict[str, Any] | None = None,
     ) -> AsyncIterator[str]:
+        """Streams the answer. When usage is given it is filled with the provider,
+        model and the real token counts, if the provider reports them."""
         chain = self._determine_provider_chain(task_type, preferred_provider)
         if not chain:
             raise AIServiceException("No AI providers configured for streaming.")
@@ -161,6 +167,11 @@ class LLMRouter:
         last_error: Exception | None = None
         for provider in chain:
             sent_any = False
+            extra: dict[str, Any] = {}
+            if usage is not None:
+                usage.clear()
+                usage["provider"] = provider.provider_name
+                extra["usage"] = usage
             try:
                 logger.info(
                     f"[LLMRouter] Streaming ({task_type}) with {provider.provider_name}",
@@ -172,6 +183,7 @@ class LLMRouter:
                     max_tokens=max_tokens,
                     # A model name only makes sense for the provider it belongs to.
                     model=model if preferred_provider == provider.provider_name else None,
+                    **extra,
                 ):
                     if token:
                         sent_any = True
