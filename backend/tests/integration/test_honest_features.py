@@ -147,11 +147,13 @@ async def test_scheduled_report_is_emailed_when_it_is_ready(
     await schedule_tasks._process_schedules_async()
     assert sent_emails == []  # nothing to send before the report exists
 
+    from app.services.insight import texts
+
+    async def ask(prompt):
+        return ai_response('{"summary": "Sales by region.", "findings": [], "todo": []}')
+
     monkeypatch.setattr(ai_report_tasks, "AsyncSessionLocal", TestSessionLocal)
-    monkeypatch.setattr(
-        ai_report_tasks, "generate_structured_report",
-        lambda prompt, schema: (BLUEPRINT, ai_response()),
-    )
+    monkeypatch.setattr(texts, "_ask_ai", ask)
     _, tenant_id, report_id, dataset_id = dispatched[0]
     await ai_report_tasks._process_ai_report(
         tenant_id, report_id, dataset_id, "executive",
@@ -289,21 +291,30 @@ async def test_report_activity_names_the_person_and_report(
     assert step["user"] == (world.users["manager"].full_name or world.users["manager"].email)
 
 
-async def test_ai_excel_uses_the_answer_of_the_ai(test_db, world, sales, monkeypatch):
+async def test_ai_words_keep_only_real_numbers(test_db, world, sales, monkeypatch):
     import polars as pl
 
-    from app.services.ai.router import LLMRouter
-    from app.worker.tasks.excel_tasks import _get_ai_content
+    from app.services.insight import texts
+    from app.services.insight.facts import find_facts
 
-    async def generate(self, **kwargs):
-        return ai_response('```json\n{"executive_summary": "North leads"}\n```')
-
-    monkeypatch.setattr(LLMRouter, "generate", generate)
-    content = await _get_ai_content(
-        pl.DataFrame({"a": [1]}), {}, "Sales", test_db, sales,
-        str(world.users["analyst"].id),
+    answer = (
+        '```json\n{"summary": "North leads with 30. Sales will reach 9,999 next year.", '
+        '"findings": ["North has 30 in total."], "todo": ["Grow North."], "columns": {"region": "Sales area"}}\n```'
     )
-    assert content["executive_summary"] == "North leads"
+
+    async def ask(prompt):
+        return ai_response(answer)
+
+    monkeypatch.setattr(texts, "_ask_ai", ask)
+    df = pl.DataFrame({"region": ["North", "South", "North"], "amount": [10.0, 5.0, 20.0]})
+    facts = find_facts(df, "Sales")
+    words = await texts.write_texts(
+        facts, "the whole dataset", test_db, world.acme.id, str(world.users["analyst"].id), sales.id,
+    )
+    # The invented 9,999 is left out; the real total of North (30) stays
+    assert words["executive_summary"] == "North leads with 30."
+    assert words["column_descriptions"] == {"region": "Sales area"}
+    assert words["by_ai"] and words["tokens"] == 120
     usage = (await test_db.scalars(select(AITokenUsage))).one()
     assert (usage.total_tokens, usage.feature) == (120, "excel_generation")
 

@@ -354,6 +354,13 @@ async def get_report_insights(
     if not report:
         raise HTTPException(status_code=404, detail="Report not found")
 
+    # Reports made from the facts keep their checked notes: no new AI call is needed
+    from app.services.insight.reports import notes
+
+    saved = notes(report.ai_blueprint or {})
+    if saved is not None:
+        return {"status": "success", "data": saved}
+
     try:
         ai = AIService(db)
         prompt = f"""Analyze the report {report.title} and return EXACTLY a JSON object with this exact schema (NO markdown formatting, just raw JSON):
@@ -1285,16 +1292,17 @@ async def download_report(
                     f"{report.id}: {dl_err} — falling back to blueprint",
                 )
 
-        # No stored file: build one from the AI blueprint
-        if file_bytes:
-            output = io.BytesIO(file_bytes)
-        else:
-            if not report.ai_blueprint:
+        # No stored file: make the workbook again from the report's dataset
+        if not file_bytes:
+            from app.services.insight.reports import rebuild_workbook
+
+            if not report.ai_blueprint:  # not made yet
                 raise HTTPException(status_code=404, detail="Report data not ready")
-
-            from app.core.excel_generator import generate_excel_from_blueprint
-
-            output = generate_excel_from_blueprint(report.ai_blueprint, report.title)
+            try:
+                file_bytes = await rebuild_workbook(db, report)
+            except LookupError:
+                raise HTTPException(status_code=404, detail="The dataset of this report no longer exists.")
+        output = io.BytesIO(file_bytes)
 
         audit = AuditLog(
             tenant_id=tenant_id,

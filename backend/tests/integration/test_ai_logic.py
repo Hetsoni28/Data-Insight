@@ -241,26 +241,6 @@ async def test_cleaning_suggestions_unwrap_and_keep_only_valid_operations():
     assert present(agent.last_response).total_tokens == 15
 
 
-async def test_report_writer_skips_an_incomplete_answer(monkeypatch):
-    from app.core import ai as core_ai
-
-    answers = iter([
-        SimpleNamespace(text='{"dashboardTitle": "Only a title"}', usage_metadata=None),
-        SimpleNamespace(text='{"dashboardTitle": "T", "dashboardSummary": "S", "charts": []}', usage_metadata=None),
-    ])
-    calls = []
-
-    def fake_generate(model, contents, config):
-        calls.append(model)
-        return next(answers)
-
-    monkeypatch.setattr(core_ai, "client", SimpleNamespace(models=SimpleNamespace(generate_content=fake_generate)))
-    schema = {"type": "OBJECT", "required": ["dashboardTitle", "dashboardSummary", "charts"]}
-    report, usage = core_ai.generate_structured_report("p", schema)
-    assert report["dashboardSummary"] == "S"
-    assert len(calls) == 2 and calls[0] != calls[1]  # the second model was asked
-
-
 async def test_ai_dashboard_builder_saves_the_ai_layout(world, test_db, isolated, monkeypatch):
     import app.api.v1.tenant_dashboards as td
     from app.models.dashboard import Dashboard

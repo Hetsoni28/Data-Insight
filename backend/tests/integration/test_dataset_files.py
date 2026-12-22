@@ -11,9 +11,10 @@ from kombu.exceptions import OperationalError
 from app.core import storage
 from app.models.dataset import DatasetStatus
 from app.models.tenant import PlanType
-from app.services.ingestion import excel_builder
 from app.services.ingestion.cleaner import DatasetCleaner
-from app.services.ingestion.excel_builder import AdvancedExcelBuilder
+from app.services.insight.facts import allowed_numbers, find_facts
+from app.services.insight.texts import checked, from_code
+from app.services.insight.workbook import build_workbook
 from app.services.ingestion.pdf_builder import AdvancedPdfBuilder
 from app.services.ingestion.profiler import DataProfiler
 from tests.integration.test_feature_fixes import (  # noqa: F401  (fixtures)
@@ -95,16 +96,46 @@ def test_pdf_of_an_empty_file():
     assert AdvancedPdfBuilder(pl.DataFrame(), {}, "", {}).build().startswith(b"%PDF")
 
 
-def test_excel_opens_and_says_how_many_rows_it_holds(monkeypatch):
-    monkeypatch.setattr(excel_builder, "MAX_DATA_CELLS", 4)  # two rows of two columns
+def make_workbook(df, kind="dataset"):
+    facts = find_facts(df, "Sales")
+    return facts, openpyxl.load_workbook(io.BytesIO(build_workbook(df, facts, from_code(facts), kind)))
+
+
+def test_workbook_uses_every_row_as_uploaded():
+    df = pl.DataFrame({
+        "date": ["2024-01-05", "2024-02-05", "2024-02-05", "2024-03-09", None],
+        "region": ["North", "South", "South", "North", None],
+        "amount": [10.0, 5.0, 5.0, None, None],
+    })
+    facts, book = make_workbook(df)
+    assert book.sheetnames == [
+        "Summary", "Breakdown", "Over time", "Numbers", "Unusual values", "Data quality", "Columns", "Data",
+    ]
+    # One double row counted once, the empty row left out, the empty amount not guessed
+    assert (facts["rows_uploaded"], facts["double_rows"], facts["rows"]) == (5, 1, 3)
+    assert facts["main"] == "amount" and facts["measures"][0]["total"] == 15.0
+    assert facts["date"] == "date"  # dates written as text are found
+    data = list(book["Data"].iter_rows(values_only=True))
+    assert len(data) == 4 and data[3][2] is None
+    north = next(i for i in facts["breakdowns"][0]["items"] if i["value"] == "North")
+    assert (north["total"], north["total_pct"]) == (10.0, 66.7)
+
+
+def test_each_report_kind_has_its_own_sheets():
     df = pl.DataFrame({"city": ["Surat", "Pune", "Surat"], "cost": [1.5, 2.0, 3.0]})
-    profile = DataProfiler.profile_dataframe(df)
-    data = AdvancedExcelBuilder(df=df, profile=profile, dataset_name="Sales", ai_content={}).build()
-    book = openpyxl.load_workbook(io.BytesIO(data))
-    assert book["07 Cleaned Data"].max_row == 3
-    texts = [str(cell) for row in book["02 Contents"].iter_rows(values_only=True) for cell in row]
-    assert book["05 KPI Dashboard"]["B4"].value == 3  # the figures still use every row
-    assert any("first 2 of 3 rows" in text for text in texts), texts
+    assert make_workbook(df, "forecast")[1].sheetnames == ["Summary", "Over time", "Numbers"]
+    assert make_workbook(df, "dashboard")[1].sheetnames == ["Summary", "Breakdown", "Over time"]
+    facts, book = make_workbook(df, "executive")
+    # Without a date there is no forecast, and the sheet says why instead of inventing one
+    assert "reason" in facts["forecast"]
+    texts = [str(c) for row in book["Over time"].iter_rows(values_only=True) for c in row if c]
+    assert any("no date column" in t for t in texts), texts
+
+
+def test_ai_words_with_a_number_not_in_the_facts_are_left_out():
+    facts = find_facts(pl.DataFrame({"region": ["A", "B", "A"], "sales": [1.0, 2.0, 3.0]}), "Sales")
+    known = allowed_numbers(facts)
+    assert checked(["Sales total 6.", "Sales will grow 40% next year."], known) == ["Sales total 6."]
 
 
 @pytest.mark.asyncio

@@ -323,42 +323,11 @@ class ForecastingEngine:
 
     @staticmethod
     def _generate_fallback_forecast(reason: str) -> dict[str, Any]:
+        """No forecast: the reason, and no invented points."""
         return {
-            "forecastTitle": "Data Forecast (Preliminary Estimate)",
-            "executiveSummary": f"Automated forecast generated. Note: {reason}",
-            "growthDrivers": ["Initial baseline estimates", "Linear extrapolation"],
-            "riskFactors": [
-                "Limited historical sample depth",
-                "High estimation variance",
-            ],
-            "predictedTrendline": [
-                {
-                    "period": "Period 1",
-                    "historicalValue": 100,
-                    "predictedValue": 100,
-                    "pessimisticBound": None,
-                    "optimisticBound": None,
-                },
-                {
-                    "period": "Period 2",
-                    "historicalValue": 120,
-                    "predictedValue": 120,
-                    "pessimisticBound": None,
-                    "optimisticBound": None,
-                },
-                {
-                    "period": "Period 3 (Est)",
-                    "historicalValue": None,
-                    "predictedValue": 140,
-                    "pessimisticBound": 125,
-                    "optimisticBound": 155,
-                },
-                {
-                    "period": "Period 4 (Est)",
-                    "historicalValue": None,
-                    "predictedValue": 160,
-                    "pessimisticBound": 140,
-                    "optimisticBound": 180,
-                },
-            ],
+            "forecastTitle": "No forecast",
+            "executiveSummary": f"There is no forecast for this data. {reason}",
+            "growthDrivers": [],
+            "riskFactors": [],
+            "predictedTrendline": [],
         }

@@ -653,30 +653,24 @@ async def test_saving_a_dedicated_database_keeps_the_organization_working(
 
 
 async def test_excel_report_is_generated(
-    client, test_db, in_workspace, new_report, monkeypatch,
+    client, test_db, in_workspace, new_report,
 ):
-    from app.services.ai_service import AIService
     from app.worker.tasks import report_tasks
 
-    async def no_ai(self, *args, **kwargs):
-        raise RuntimeError("no AI in tests")
-
-    for name in (
-        "generate_blueprint", "write_executive_summary", "write_ai_insights",
-        "write_recommendations",
-    ):
-        monkeypatch.setattr(AIService, name, no_ai)
     report = await new_report(status=ReportStatus.queued, ai_blueprint=None)
 
     await report_tasks._run_excel_pipeline(None, str(report.id))
 
     await test_db.refresh(report)
     assert report.status == "ready", report.error_message
+    assert report.ai_blueprint["facts"]["rows"] > 0  # the figures it was made from are kept
     res = await client.get(
         f"{API}/tenant-reports/{report.id}/download", headers=in_workspace("analyst"),
     )
     assert len(res.content) == report.output_size_bytes
-    assert len(openpyxl.load_workbook(io.BytesIO(res.content)).sheetnames) > 5
+    assert openpyxl.load_workbook(io.BytesIO(res.content)).sheetnames == [
+        "Summary", "Breakdown", "Over time", "Numbers", "Unusual values", "Data quality", "Columns", "Data",
+    ]
 
 
 # ─── 14. Routes the website called but that did not exist ─────────────────────

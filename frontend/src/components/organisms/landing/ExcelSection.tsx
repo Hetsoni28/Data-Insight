@@ -6,36 +6,36 @@ import { FOCUS, Section, SectionHeading } from "./parts"
 import { MONTHS, dollars, number } from "./sampleData"
 
 /** Rows and columns of each sheet. The first row is the header. */
-function stats(name: string, values: number[], show: (n: number) => string) {
-  const mean = values.reduce((a, b) => a + b, 0) / values.length
-  return [name, String(values.length), show(mean), show(Math.min(...values)), show(Math.max(...values)), "0"]
+function stats(name: string, values: number[], show: (n: number) => string, total = true) {
+  const sum = values.reduce((a, b) => a + b, 0)
+  return [name, total ? show(sum) : "", show(sum / values.length), show(Math.min(...values)), show(Math.max(...values)), "0"]
 }
 const whole = (n: number) => number(Math.round(n))
 
 const SHEETS = [
   {
-    name: "05 KPI Dashboard",
+    name: "Numbers",
     rows: [
-      ["Column", "Count", "Mean", "Min", "Max", "Nulls"],
+      ["Column", "Total", "Average", "Lowest", "Highest", "Empty cells"],
       stats("revenue", MONTHS.map((r) => r.revenue), whole),
       stats("customers", MONTHS.map((r) => r.customers), whole),
-      stats("margin", MONTHS.map((r) => r.margin), (n) => n.toFixed(1)),
+      stats("margin", MONTHS.map((r) => r.margin), (n) => n.toFixed(1), false),
     ],
   },
   {
-    name: "07 Cleaned Data",
+    name: "Data",
     rows: [
       ["month", "revenue", "customers", "margin"],
       ...MONTHS.map((r) => [r.month, number(r.revenue), number(r.customers), r.margin.toFixed(1)]),
     ],
   },
-  { name: "10 Trend Analysis", rows: null },
+  { name: "Over time", rows: null },
 ]
 
 const CONTENTS = [
-  "Cover and contents", "Executive summary", "AI insights", "KPI and executive dashboards", "Cleaned data",
-  "Data quality", "Pivot analysis", "Trends or correlations", "Forecast or top records", "Risks and anomalies",
-  "Recommendations", "Method and data dictionary",
+  "Key numbers and what the data shows", "What to do next", "Totals for each group, with charts",
+  "Month by month, and a forecast", "Total, average, lowest and highest", "Unusual values to check",
+  "Empty cells and double rows", "What each column holds", "Every row of the file",
 ]
 
 const LETTERS = "ABCDEF"
@@ -60,7 +60,7 @@ function Grid({ rows }: { rows: string[][] }) {
                 className={cn(
                   "border border-slate-200 px-3 py-1.5 tabular-nums",
                   c > 0 && "text-right",
-                  r === 0 ? "border-[#0b3d2b] bg-[#0b3d2b] font-medium text-white" : "text-slate-800",
+                  r === 0 ? "bg-slate-50 font-medium text-slate-600" : "text-slate-800",
                 )}
               >
                 {cell}
