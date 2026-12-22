@@ -3,12 +3,14 @@
 import { useState } from "react"
 import { ReportService } from "@/lib/report.service"
 import { useWorkspaceStore } from "@/store/workspaceStore"
+import { useHome } from "../access"
 import { useOwnerAction, useOwnerData, type Page } from "../data"
 import { Field, FormDialog, Loading, PageLink, Problem, SelectInput, TextInput } from "../ui"
 import { KINDS } from "./kinds"
 
 /** With `dataset` the report is about that one, and there is nothing to choose. */
 export function NewReportDialog({ onClose, dataset: fixed }: { onClose: () => void; dataset?: { id: string; name: string } }) {
+  const home = useHome()
   const workspace = useWorkspaceStore((state) => state.activeWs)
   const { data, error, refetch } = useOwnerData<Page<{ id: string; name: string; status: string }>>("/tenant-datasets/", { limit: 100, workspace_id: workspace?.id }, { enabled: !fixed })
   const datasets = fixed ? [fixed] : data?.data.filter((dataset) => dataset.status === "ready")
@@ -27,7 +29,7 @@ export function NewReportDialog({ onClose, dataset: fixed }: { onClose: () => vo
       {!datasets ? (error ? <Problem error={error} onRetry={refetch} /> : <Loading rows={3} />) : !datasets.length ? (
         <div className="space-y-3 text-sm">
           <p>There is no dataset that is ready to use.</p>
-          <PageLink href="/owner/dashboard/upload-dataset">Upload a dataset</PageLink>
+          <PageLink href={`${home}/upload-dataset`}>Upload a dataset</PageLink>
         </div>
       ) : (
         <>

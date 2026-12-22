@@ -1,11 +1,7 @@
 "use client"
-import dynamic from "next/dynamic"
 
+import { DashboardPage } from "@/components/owner/builder/DashboardPage"
 
-
-
-const DashboardBuilderWorkspace = dynamic(() => import('@/components/organisms/DashboardBuilderWorkspace').then(m => m.DashboardBuilderWorkspace), { ssr: false })
-
-export default function ManagerDashboardBuilderWorkspacePage() {
-  return <DashboardBuilderWorkspace basePath="/manager/dashboard/builder" />
+export default function DashboardBuilderDashboardPage() {
+  return <DashboardPage />
 }

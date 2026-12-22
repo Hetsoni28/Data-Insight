@@ -1,10 +1,7 @@
 "use client"
-import dynamic from "next/dynamic"
 
+import { DashboardPage } from "@/components/owner/builder/DashboardPage"
 
-
-const AnalystBuilderShell = dynamic(() => import('@/components/organisms/AnalystBuilderShell').then(m => m.AnalystBuilderShell), { ssr: false })
-
-export default function AdminDashboardBuilderWorkspacePage() {
-  return <AnalystBuilderShell />
+export default function DashboardBuilderDashboardPage() {
+  return <DashboardPage />
 }

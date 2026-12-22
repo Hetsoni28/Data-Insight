@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { DatasetService } from "@/lib/dataset.service"
 import { useWorkspaceStore } from "@/store/workspaceStore"
+import { useHome } from "../access"
 import { useDebounced, useOwnerAction, useOwnerList } from "../data"
 import { DataTable, TwoLines, type Column } from "../DataTable"
 import { ago, bytes, number } from "../format"
@@ -22,6 +23,7 @@ function State({ status }: { status: string }) {
 }
 
 export function DatasetsTable() {
+  const home = useHome()
   const router = useRouter()
   const workspace = useWorkspaceStore((state) => state.activeWs)
   const [search, setSearch] = useState("")
@@ -49,9 +51,9 @@ export function DatasetsTable() {
       <Panel flush className="border-t-0">
         <DataTable
           label="Datasets" columns={columns} rows={list.rows} total={list.total} page={list.page} pageSize={list.pageSize} onPage={list.onPage}
-          error={list.error} onRetry={list.refetch} onOpen={(d) => router.push(`/owner/dashboard/datasets/${d.id}`)}
+          error={list.error} onRetry={list.refetch} onOpen={(d) => router.push(`${home}/datasets/${d.id}`)}
           empty={wanted ? <Empty title="No dataset matches">Try another search.</Empty> : (
-            <Empty title="No datasets yet" action={<PageLink href="/owner/dashboard/upload-dataset">Upload a dataset</PageLink>}>Upload a CSV, Excel, JSON or Parquet file to work with it.</Empty>
+            <Empty title="No datasets yet" action={<PageLink href={`${home}/upload-dataset`}>Upload a dataset</PageLink>}>Upload a CSV, Excel, JSON or Parquet file to work with it.</Empty>
           )}
         />
       </Panel>

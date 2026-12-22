@@ -4,11 +4,13 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import api from "@/lib/api"
 import { useWorkspaceStore } from "@/store/workspaceStore"
+import { useHome } from "../access"
 import { useOwnerAction, useOwnerData, type Page } from "../data"
 import { Field, FormDialog, Loading, PageLink, Problem, SelectInput, TextArea } from "../ui"
 
 /** AI chooses the parts. The server goes on after the answer, so the dashboard opens and waits for them. */
 export function AiDialog({ onClose }: { onClose: () => void }) {
+  const home = useHome()
   const router = useRouter()
   const workspace = useWorkspaceStore((state) => state.activeWs)
   const { data, error, refetch } = useOwnerData<Page<{ id: string; name: string; status: string }>>("/tenant-datasets/", { limit: 100, workspace_id: workspace?.id })
@@ -18,7 +20,7 @@ export function AiDialog({ onClose }: { onClose: () => void }) {
   const dataset = chosen || datasets?.[0]?.id || ""
   const create = useOwnerAction(
     async () => (await api.post<{ id: string }>("/tenant-dashboards/ai-generate", { dataset_id: dataset, prompt: prompt.trim() })).data,
-    { done: "AI started on the dashboard.", onDone: ({ id }) => router.push(`/owner/dashboard/builder/${id}?ai=1`) },
+    { done: "AI started on the dashboard.", onDone: ({ id }) => router.push(`${home}/builder/${id}?ai=1`) },
   )
   return (
     <FormDialog
@@ -28,7 +30,7 @@ export function AiDialog({ onClose }: { onClose: () => void }) {
       {!datasets ? (error ? <Problem error={error} onRetry={refetch} /> : <Loading rows={3} />) : !datasets.length ? (
         <div className="space-y-3 text-sm">
           <p>There is no dataset that is ready to use.</p>
-          <PageLink href="/owner/dashboard/upload-dataset">Upload a dataset</PageLink>
+          <PageLink href={`${home}/upload-dataset`}>Upload a dataset</PageLink>
         </div>
       ) : (
         <>

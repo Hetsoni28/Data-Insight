@@ -1,6 +1,7 @@
 "use client"
 
 import { useWorkspaceStore } from "@/store/workspaceStore"
+import { useHome } from "../access"
 import { useOwnerData, type Page } from "../data"
 import { isNumeric, type DataColumn } from "../datasets/detail/dataset"
 import { Field, Loading, PageLink, Problem, SelectInput } from "../ui"
@@ -23,6 +24,7 @@ export function DataFields({ kind, choice, onChange, fixed }: {
   /** The dataset cannot be changed any more */
   fixed?: boolean
 }) {
+  const home = useHome()
   const workspace = useWorkspaceStore((state) => state.activeWs)
   const list = useOwnerData<Page<{ id: string; name: string; status: string }>>("/tenant-datasets/", { limit: 100, workspace_id: workspace?.id })
   const { columns, error, refetch } = useColumns(choice.dataset_id)
@@ -30,7 +32,7 @@ export function DataFields({ kind, choice, onChange, fixed }: {
 
   const datasets = list.data.data.filter((dataset) => dataset.status === "ready" || dataset.id === choice.dataset_id)
   if (!datasets.length) {
-    return <div className="space-y-2 text-sm"><p>There is no dataset that is ready to use.</p><PageLink href="/owner/dashboard/upload-dataset">Upload a dataset</PageLink></div>
+    return <div className="space-y-2 text-sm"><p>There is no dataset that is ready to use.</p><PageLink href={`${home}/upload-dataset`}>Upload a dataset</PageLink></div>
   }
 
   // A pie shows parts of a whole. Averages do not add up to one.

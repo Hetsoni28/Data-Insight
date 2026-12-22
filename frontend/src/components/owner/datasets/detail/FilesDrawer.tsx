@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { FileSpreadsheet, FileText, LoaderCircle } from "lucide-react"
 import api, { API_BASE_URL } from "@/lib/api"
+import { useCan, useHome } from "../../access"
 import { useOwnerAction, useOwnerData } from "../../data"
 import { ago, bytes } from "../../format"
 import { Drawer, Notice, PrimaryButton, Problem, QuietButton } from "../../ui"
@@ -61,8 +62,10 @@ function FileButtons({ kind, dataset }: { kind: Kind; dataset: DatasetDetails })
 }
 
 /** The files are made by a background job. Without a worker they would never come, so that is said here. */
-function MakingNote({ since, onAgain }: { since: string; onAgain: () => void }) {
-  const health = useOwnerData<{ data: { id: string; status: string }[] }>("/owner/health", undefined, { every: 15_000 })
+function MakingNote({ since, onAgain }: { since: string; onAgain?: () => void }) {
+  // Only the owner can see the state of the server
+  const owner = useHome().startsWith("/owner")
+  const health = useOwnerData<{ data: { id: string; status: string }[] }>("/owner/health", undefined, { every: 15_000, enabled: owner })
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 15_000)
@@ -71,7 +74,7 @@ function MakingNote({ since, onAgain }: { since: string; onAgain: () => void }) 
   if (health.data?.data.find((part) => part.id === "jobs")?.status === "down") {
     return <Notice>The background worker is not running. The files are made as soon as someone starts it on the server.</Notice>
   }
-  if (now - new Date(since).getTime() > LOST_AFTER) {
+  if (onAgain && now - new Date(since).getTime() > LOST_AFTER) {
     return <Action text="This takes longer than usual."><QuietButton onClick={onAgain}>Try again</QuietButton></Action>
   }
   return <p className="text-sm text-muted-foreground">This takes a few minutes. You can close this panel, the files appear here when they are ready.</p>
@@ -88,6 +91,7 @@ function Action({ text, children }: { text: string; children: React.ReactNode })
 
 export function FilesDrawer({ dataset, onClose }: { dataset: DatasetDetails; onClose: () => void }) {
   const busy = isBusy(dataset.status)
+  const mayMake = useCan()("DATASET_AI_EXCEL")
   // The time is part of the request, so new files are not shown with the facts of the old ones
   const files = useOwnerData<{ data: MadeFile[] }>(`/tenant-datasets/${dataset.id}/files`, { changed: dataset.updated_at }, { enabled: !busy })
   const make = useOwnerAction(() => api.post(`/tenant-datasets/${dataset.id}/ai-excel`), { done: "The files are being made." })
@@ -114,7 +118,9 @@ export function FilesDrawer({ dataset, onClose }: { dataset: DatasetDetails; onC
               </FileRow>
             ))}
           </ul>
-          {busy ? <MakingNote since={dataset.updated_at} onAgain={() => make.mutate()} /> : any ? (
+          {busy ? <MakingNote since={dataset.updated_at} onAgain={mayMake ? () => make.mutate() : undefined} /> : !mayMake ? (
+            !any && <p className="text-sm text-muted-foreground">Your role can download the files. Someone who can make them has to start it first.</p>
+          ) : any ? (
             <Action text="New files replace these."><QuietButton disabled={waiting} onClick={() => make.mutate()}>{make.isPending ? "One moment…" : "Make again"}</QuietButton></Action>
           ) : (
             <Action text="This takes a few minutes."><PrimaryButton disabled={waiting} onClick={() => make.mutate()}>{make.isPending ? "One moment…" : "Make the files"}</PrimaryButton></Action>

@@ -240,7 +240,7 @@ async def get_share_data(token: str, db: AsyncSession = Depends(get_db)):
             ),
             "allow_excel_download": link.allow_excel_download,
             "allow_clean_download": link.allow_clean_download,
-            "label": link.label,
+            # The label is the sharer's own note ("for whom") and stays private
             "expires_at": link.expires_at.isoformat() if link.expires_at else None,
             "view_count": link.view_count,
             "created_at": link.created_at.isoformat(),

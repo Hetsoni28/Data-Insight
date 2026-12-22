@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { DashboardService } from "@/lib/services/dashboard.service"
+import { useCan, useHome } from "../access"
 import { useOwnerAction } from "../data"
 import { Empty, OwnerPage, PageLink, Panel, PrimaryButton, QuietButton } from "../ui"
 import { AddPart } from "./AddPart"
@@ -11,10 +12,12 @@ import { newPart, partsOf, type Dashboard, type Part } from "./parts"
 import { PartSettings } from "./PartSettings"
 
 export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
+  const home = useHome()
+  const mayEdit = useCan()("DATASET_CREATE_DASHBOARD")
   const [parts, setParts] = useState(() => partsOf(dashboard))
   const [saved, setSaved] = useState(parts)
   // A dashboard that has parts is opened to read it
-  const [editing, setEditing] = useState(!parts.length)
+  const [editing, setEditing] = useState(mayEdit && !parts.length)
   const [chosen, setChosen] = useState<string | null>(null)
   const [naming, setNaming] = useState(false)
   const side = useRef<HTMLDivElement>(null)
@@ -50,20 +53,24 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
       onMove={(places) => setParts((now) => now.map((one) => ({ ...one, ...places.find((place) => place.id === one.id) })))}
     />
   ) : (
-    <Panel><Empty title="This dashboard is empty" action={!editing && <QuietButton onClick={() => setEditing(true)}>Add parts</QuietButton>}>Add a number, a chart, a table or a text.</Empty></Panel>
+    <Panel>
+      {mayEdit
+        ? <Empty title="This dashboard is empty" action={!editing && <QuietButton onClick={() => setEditing(true)}>Add parts</QuietButton>}>Add a number, a chart, a table or a text.</Empty>
+        : <Empty title="This dashboard is empty">Nobody has added a part yet. It shows here as soon as someone does.</Empty>}
+    </Panel>
   )
 
   return (
     <OwnerPage
-      title={dashboard.name} description={<>{dashboard.description && <span className="mb-1 block">{dashboard.description}</span>}<PageLink href="/owner/dashboard/builder">All dashboards</PageLink></>}
-      actions={
+      title={dashboard.name} description={<>{dashboard.description && <span className="mb-1 block">{dashboard.description}</span>}<PageLink href={`${home}/builder`}>All dashboards</PageLink></>}
+      actions={mayEdit && (
         <>
           {changed && <span className="text-sm text-amber-700 dark:text-amber-400">Not saved yet</span>}
           <QuietButton onClick={() => setNaming(true)}>Rename</QuietButton>
           <QuietButton onClick={() => setEditing(!editing)}>{editing ? "Look at it" : "Change"}</QuietButton>
           {(editing || changed) && <PrimaryButton disabled={!changed || save.isPending} onClick={() => save.mutate(parts)}>{save.isPending ? "Saving…" : "Save"}</PrimaryButton>}
         </>
-      }
+      )}
     >
       {editing ? (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">

@@ -3,11 +3,13 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardService } from "@/lib/services/dashboard.service"
+import { useHome } from "../access"
 import { useOwnerAction } from "../data"
 import { Field, FormDialog, TextArea, TextInput } from "../ui"
 
 /** Creates an empty dashboard and opens it, or renames one. */
 export function NameDialog({ dashboard, onClose }: { dashboard?: { id: string; name: string; description: string | null }; onClose: () => void }) {
+  const home = useHome()
   const router = useRouter()
   const [name, setName] = useState(dashboard?.name ?? "")
   const [description, setDescription] = useState(dashboard?.description ?? "")
@@ -18,7 +20,7 @@ export function NameDialog({ dashboard, onClose }: { dashboard?: { id: string; n
     },
     {
       done: dashboard ? "The name is saved." : "The dashboard is created.",
-      onDone: (saved) => { if (dashboard) onClose(); else router.push(`/owner/dashboard/builder/${saved.id}`) },
+      onDone: (saved) => { if (dashboard) onClose(); else router.push(`${home}/builder/${saved.id}`) },
     },
   )
   return (

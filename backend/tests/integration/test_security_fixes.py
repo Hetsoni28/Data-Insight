@@ -560,3 +560,19 @@ async def test_old_unscoped_exports_are_not_served(client, test_db, world):
     assert res.status_code == 404
     res = await client.get(f"{API}/share-links/share-token/clean-download")
     assert res.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_share_page_keeps_the_label_private(client, test_db, world):
+    """The label is the sharer's own note ("for whom"); the public page never shows it."""
+    ds = await world.dataset(world.acme)
+    test_db.add(DatasetShareLink(
+        dataset_id=ds.id, tenant_id=world.acme.id, created_by_id=world.users["org_admin"].id,
+        token="labelled-token", label="For the bank, do not forward",
+    ))
+    await test_db.commit()
+
+    res = await client.get(f"{API}/share-links/labelled-token")
+    assert res.status_code == 200, res.text
+    assert "label" not in res.json()["data"]
+    assert "do not forward" not in res.text

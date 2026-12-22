@@ -1,11 +1,7 @@
 "use client"
-import dynamic from "next/dynamic"
 
+import { DashboardsPage } from "@/components/owner/builder/DashboardsPage"
 
-
-
-const DashboardBuilderHub = dynamic(() => import('@/components/organisms/DashboardBuilderHub').then(m => m.DashboardBuilderHub), { ssr: false })
-
-export default function ManagerDashboardBuilderPage() {
-  return <DashboardBuilderHub basePath="/manager/dashboard/builder" />
+export default function DashboardBuilderPage() {
+  return <DashboardsPage />
 }
