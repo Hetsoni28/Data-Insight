@@ -251,6 +251,20 @@ async def test_cleaning_apply_saves_the_cleaned_file(
     assert no_celery
 
 
+async def test_cleaning_apply_says_so_when_no_fix_fits(
+    client, test_db, in_workspace, sales, no_celery,
+):
+    before = await storage.download_file_bytes(storage.DATASETS_BUCKET, sales.file_url)
+    res = await client.post(
+        f"{API}/tenant-datasets/{sales.id}/cleaning/apply",
+        headers=in_workspace("org_admin"),
+        json={"operations": [{"column": "revenue", "operation": "to_uppercase"}]},
+    )
+    assert res.status_code == 422
+    assert "Look for problems again" in res.json()["detail"]
+    assert await storage.download_file_bytes(storage.DATASETS_BUCKET, sales.file_url) == before
+
+
 # ─── 5. Report download, export and builder ───────────────────────────────────
 
 

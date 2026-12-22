@@ -235,10 +235,58 @@ async def test_cleaning_suggestions_unwrap_and_keep_only_valid_operations():
     ]})
     agent = CleaningAgent(cast(LLMRouter, FixedRouter(answer)))
     ops = await agent.suggest_cleaning(df, {})
+    # No row is there twice, so drop_duplicates is left out too
     assert [(o["column"], o["operation"]) for o in ops] == [
-        ("status", "trim_whitespace"), ("status", "fill_null"), ("*", "drop_duplicates"),
+        ("status", "trim_whitespace"), ("status", "fill_null"),
     ]
     assert present(agent.last_response).total_tokens == 15
+
+
+async def test_cleaning_fixes_keep_column_types_and_count_every_row():
+    df = pl.DataFrame({
+        "qty": [1, None, 3, 3] * 50,
+        "name": [" a ", None, "b", "b"] * 50,
+    })
+    answer = json.dumps({"operations": [
+        {"column": "qty", "operation": "fill_null", "value": "Unknown"},
+        {"column": "qty", "operation": "trim_whitespace"},
+        {"column": "qty", "operation": "to_uppercase"},
+        {"column": "qty", "operation": "fill_null", "value": "0"},
+        {"column": "name", "operation": "to_uppercase", "reason": "Found 3 bad cells"},
+    ]})
+    agent = CleaningAgent(cast(LLMRouter, FixedRouter(answer)))
+    ops = await agent.suggest_cleaning(df)
+    by = {(o["column"], o["operation"]): o for o in ops}
+    assert set(by) == {
+        ("qty", "fill_null"), ("name", "to_uppercase"), ("*", "drop_duplicates"),
+        ("name", "trim_whitespace"), ("name", "fill_null"),
+    }
+    assert by[("qty", "fill_null")]["value"] == 0
+    # Reasons are counted from all 200 rows, not taken from the AI
+    assert by[("name", "to_uppercase")]["reason"] == "150 cells are not in capital letters."
+    assert by[("qty", "fill_null")]["reason"] == "50 of 200 rows are empty in this column."
+
+    cleaned = agent.apply_operations(df, [
+        {"column": "qty", "operation": "fill_null", "value": "Unknown"},
+        {"column": "qty", "operation": "trim_whitespace"},
+        {"column": "qty", "operation": "fill_null", "value": "0"},
+    ])
+    assert agent.applied == 1
+    assert cleaned["qty"].dtype == pl.Int64
+    assert cleaned["qty"].null_count() == 0
+
+
+async def test_cleaning_still_suggests_fixes_when_the_ai_fails():
+    class Broken:
+        async def generate(self, **kwargs):
+            raise RuntimeError("no AI")
+
+    df = pl.DataFrame({"city": [" Pune", "Delhi", "Delhi"], "n": [1, 2, 2]})
+    agent = CleaningAgent(cast(LLMRouter, Broken()))
+    ops = await agent.suggest_cleaning(df)
+    assert [(o["column"], o["operation"]) for o in ops] == [
+        ("*", "drop_duplicates"), ("city", "trim_whitespace"),
+    ]
 
 
 async def test_ai_dashboard_builder_saves_the_ai_layout(world, test_db, isolated, monkeypatch):

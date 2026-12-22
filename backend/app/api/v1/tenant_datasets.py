@@ -1746,15 +1746,6 @@ async def get_cleaning_suggestions(
     ds_svc = DatasetService(db)
     df = await ds_svc.load_dataframe(d)
 
-    # For large datasets: sample 10,000 rows for AI analysis.
-    # The agent only needs a representative sample to detect patterns —
-    # loading 1.8M rows into the AI context window would time out.
-    SAMPLE_ROWS = 10_000
-    if len(df) > SAMPLE_ROWS:
-        df_sample = df.sample(n=SAMPLE_ROWS, seed=42)
-    else:
-        df_sample = df
-
     from app.services.quota_service import QuotaService
 
     await QuotaService(db).check_ai_quota(tenant_id_or_403(current_user.tenant_id), estimated_tokens=2000)
@@ -1762,8 +1753,8 @@ async def get_cleaning_suggestions(
     router_instance = LLMRouter()
     agent = CleaningAgent(router_instance)
 
-    schema = d.profile.get("columns", {}) if d.profile else {}
-    suggestions = await agent.suggest_cleaning(df_sample, schema)
+    # The AI sees a few rows; every fix is then checked and counted against all rows
+    suggestions = await agent.suggest_cleaning(df)
     if agent.last_response:
         await _record_usage(db, current_user, d.id, "data_cleaning", agent.last_response)
 
@@ -1810,6 +1801,11 @@ async def apply_cleaning_operations(
         raise HTTPException(
             status_code=422, detail=f"This cleaning step does not fit the data: {e}",
         )
+    if not agent.applied:
+        raise HTTPException(
+            status_code=422,
+            detail="These fixes no longer match the data. Look for problems again.",
+        )
     if df_cleaned.is_empty():
         raise HTTPException(
             status_code=422, detail="These steps would remove every row.",
@@ -1849,9 +1845,12 @@ async def apply_cleaning_operations(
     if new_path != old_path:
         await delete_file(DATASETS_BUCKET, old_path)
 
-    # Re-trigger AI Excel gen to update the PDF
+    # Rebuild the Excel and PDF from the cleaned data; the data is saved either way
     from app.worker.tasks.excel_tasks import generate_ai_excel_task
 
-    generate_ai_excel_task.delay(str(d.id), str(current_user.id))
+    try:
+        generate_ai_excel_task.delay(str(d.id), str(current_user.id))
+    except Exception as exc:
+        logger.warning("Could not queue the Excel rebuild after cleaning: %s", exc)
 
     return {"status": "success", "message": "Cleaning applied successfully"}
