@@ -123,7 +123,7 @@ export function LoginForm() {
                   label="Password"
                   htmlFor="password"
                   error={errors.password}
-                  aside={<Link href="/forgot-password" className="rounded text-[13px] font-medium text-emerald-700 outline-none hover:text-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-500/40">Forgot password?</Link>}
+                  aside={<Link href="/forgot-password" className="inline-flex min-h-6 items-center rounded text-[13px] font-medium text-emerald-700 outline-none hover:text-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-500/40">Forgot password?</Link>}
                 >
                   <PasswordInput
                     id="password"
@@ -142,7 +142,7 @@ export function LoginForm() {
             </form>
             <Item className="mt-8 border-t border-slate-100 pt-6 text-center text-[13.5px] text-slate-500">
               New to Data Insight?{" "}
-              <Link href="/register" className="font-medium text-slate-900 underline-offset-4 hover:underline">Request access</Link>
+              <Link href="/register" className="inline-flex min-h-6 items-center rounded font-medium text-slate-900 underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-emerald-500/40">Request access</Link>
             </Item>
           </Stagger>
         </motion.div>

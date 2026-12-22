@@ -388,7 +388,7 @@ export function SubmitButton({
       onClick={onClick}
       disabled={disabled || loading}
       whileTap={{ scale: 0.985 }}
-      className="group relative flex h-11 w-full items-center justify-center gap-2 overflow-hidden rounded-lg bg-emerald-600 text-[14.5px] font-semibold text-white shadow-[0_1px_2px_rgba(6,78,59,0.25),0_8px_20px_-10px_rgba(5,150,105,0.7)] outline-none transition-colors hover:bg-emerald-700 focus-visible:ring-4 focus-visible:ring-emerald-500/25 disabled:cursor-not-allowed disabled:bg-emerald-600/60 disabled:shadow-none"
+      className="group relative flex h-11 w-full items-center justify-center gap-2 overflow-hidden rounded-lg bg-emerald-700 text-[14.5px] font-semibold text-white outline-none transition-colors hover:bg-emerald-800 focus-visible:ring-4 focus-visible:ring-emerald-500/25 disabled:cursor-not-allowed disabled:bg-emerald-700/60 disabled:shadow-none"
     >
       {/* A soft sheen that sweeps across on hover */}
       <span aria-hidden className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 -skew-x-12 bg-white/20 opacity-0 transition-all duration-700 group-hover:left-[120%] group-hover:opacity-100 group-disabled:hidden" />

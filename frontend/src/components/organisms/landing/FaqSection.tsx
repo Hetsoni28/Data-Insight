@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 import { FOCUS, Section, SectionHeading } from "./parts"
 
 const FAQS = [
-  { q: "Can the AI make numbers up?", a: "The Copilot writes a query, the database runs it, and the answer is written from the result. The numbers come from your data and the query is shown so you can check it. The wording is still written by AI, so read a report before you approve it." },
+  { q: "Can the AI make numbers up?", a: "Not in the figures. In reports and Excel workbooks, every number is worked out by code from all rows of your file. The AI only writes the sentences, and a sentence with a number that isn't in those figures is left out. In the Copilot, the database runs the query and you can see it. The wording is still written by AI, so read a report before you send it on." },
   { q: "Does our data go to an AI company?", a: "Partly. To answer a question, the AI provider (Groq or Google Gemini) receives your question, the column names, a few example rows and the result of the query. The whole file is not sent. If some columns must never leave, remove them before you upload." },
   { q: "Which files can we upload?", a: "CSV, TSV, Excel (.xlsx and .xls), JSON and Parquet. Large files are sent in parts and read in the background, so you can keep working." },
   { q: "How do our people get in?", a: "Your admin invites them by email and picks their role. There is no public sign-up." },

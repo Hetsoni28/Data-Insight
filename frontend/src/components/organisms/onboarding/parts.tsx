@@ -127,7 +127,7 @@ export function PrimaryButton({
       onClick={onClick}
       disabled={disabled || loading}
       className={cn(
-        "group relative inline-flex h-12 items-center justify-center gap-2 overflow-hidden rounded-xl bg-emerald-600 px-6 text-[15px] font-semibold text-white shadow-[0_1px_0_rgba(255,255,255,0.25)_inset,0_8px_20px_-8px_rgba(5,150,105,0.55)] outline-none transition-[background-color,transform,opacity] hover:bg-emerald-700 focus-visible:ring-4 focus-visible:ring-emerald-500/30 active:scale-98.5 disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none",
+        "group relative inline-flex h-12 items-center justify-center gap-2 overflow-hidden rounded-xl bg-emerald-700 px-6 text-[15px] font-semibold text-white shadow-[0_1px_0_rgba(255,255,255,0.25)_inset,0_8px_20px_-8px_rgba(5,150,105,0.55)] outline-none transition-[background-color,transform,opacity] hover:bg-emerald-800 focus-visible:ring-4 focus-visible:ring-emerald-500/30 active:scale-98.5 disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none",
         className,
       )}
     >

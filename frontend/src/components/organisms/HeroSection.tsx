@@ -60,7 +60,7 @@ export function HeroSection() {
           <motion.div {...rise(0.6)} className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
               href="/register"
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-emerald-600 px-6 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(6,78,59,0.2),0_8px_20px_-8px_rgba(5,150,105,0.55)] transition-colors hover:bg-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:ring-offset-2 outline-none sm:w-auto"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-emerald-700 px-6 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:ring-offset-2 outline-none sm:w-auto"
             >
               Request access <ArrowRight className="h-4 w-4" />
             </Link>

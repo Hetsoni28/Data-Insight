@@ -1,6 +1,7 @@
 "use client"
 import { useEffect, useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
+import { AlertTriangle } from "lucide-react"
 import { BrandLoader } from "@/components/atoms/BrandLoader"
 import { useAuthStore } from "@/store/authStore"
 import { useAuth } from "@/hooks/useAuth"
@@ -69,21 +70,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // If the token was invalid (401), the hook clears it and the effect above will redirect.
     // But if it's a 500 or Network Error, the token remains. We shouldn't show a blank white page!
     return (
-      <div className="flex h-screen w-full flex-col items-center justify-center bg-slate-50 dark:bg-white/5 gap-4 p-4 text-center">
-        <div className="w-16 h-16 rounded-full bg-red-100 flex items-center justify-center mb-2">
-          <svg className="w-8 h-8 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-          </svg>
-        </div>
-        <h2 className="text-xl font-bold text-slate-800 dark:text-white">Unable to Connect</h2>
-        <p className="text-slate-500 dark:text-slate-400 max-w-md">
-          We could not reach the server to verify your session. Please check your internet connection and try again.
+      <div role="alert" className="flex min-h-dvh w-full flex-col items-center justify-center gap-3 bg-white p-6 text-center dark:bg-slate-950">
+        <AlertTriangle className="h-6 w-6 text-red-600 dark:text-red-400" aria-hidden />
+        <h1 className="text-lg font-semibold text-slate-900 dark:text-white">We can&apos;t reach Data Insight</h1>
+        <p className="max-w-sm text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+          Your sign-in could not be checked. Check your internet connection, then try again.
         </p>
-        <button 
+        <button
+          type="button"
           onClick={() => window.location.reload()}
-          className="mt-4 px-6 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg transition-colors"
+          className="mt-2 h-10 rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white outline-none transition-colors hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:ring-offset-2"
         >
-          Try Again
+          Try again
         </button>
       </div>
     )

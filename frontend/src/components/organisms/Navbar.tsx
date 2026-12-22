@@ -90,7 +90,7 @@ export function Navbar() {
           <Link
             href="/register"
             className={cn(
-              "inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-600 px-4 text-[13.5px] font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500/40 outline-none",
+              "inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-700 px-4 text-[13.5px] font-semibold text-white shadow-sm transition-colors hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-500/40 outline-none",
             )}
           >
             Request access <ArrowRight className="h-4 w-4" />
@@ -137,7 +137,7 @@ export function Navbar() {
             <Link href="/login" className="flex h-10 items-center justify-center rounded-md border border-slate-200 text-sm font-medium text-slate-800 hover:bg-slate-50">
               Sign in
             </Link>
-            <Link href="/register" className="flex h-10 items-center justify-center gap-1.5 rounded-md bg-emerald-600 text-sm font-semibold text-white hover:bg-emerald-700">
+            <Link href="/register" className="flex h-10 items-center justify-center gap-1.5 rounded-md bg-emerald-700 text-sm font-semibold text-white hover:bg-emerald-800">
               Request access <ArrowRight className="h-4 w-4" />
             </Link>
           </div>

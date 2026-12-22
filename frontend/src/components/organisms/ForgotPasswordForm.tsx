@@ -191,7 +191,7 @@ export function ForgotPasswordForm({ initialEmail = "" }: { initialEmail?: strin
             <Item>
               <Link
                 href="/login"
-                className="group flex h-11 w-full items-center justify-center rounded-lg bg-emerald-600 text-[14.5px] font-semibold text-white shadow-[0_1px_2px_rgba(6,78,59,0.25),0_8px_20px_-10px_rgba(5,150,105,0.7)] transition-colors hover:bg-emerald-700"
+                className="group flex h-11 w-full items-center justify-center rounded-lg bg-emerald-700 text-[14.5px] font-semibold text-white transition-colors hover:bg-emerald-800"
               >
                 Sign in
               </Link>
@@ -206,7 +206,7 @@ export function ForgotPasswordForm({ initialEmail = "" }: { initialEmail?: strin
 function BackToSignIn() {
   return (
     <Item className="mt-8 border-t border-slate-100 pt-6 text-center">
-      <Link href="/login" className="group inline-flex items-center gap-1.5 text-[13.5px] font-medium text-slate-600 transition-colors hover:text-slate-900">
+      <Link href="/login" className="group inline-flex min-h-6 items-center gap-1.5 text-[13.5px] font-medium text-slate-600 transition-colors hover:text-slate-900">
         <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5" /> Back to sign in
       </Link>
     </Item>
