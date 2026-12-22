@@ -13,6 +13,9 @@ export type Permission =
   | "DATASET_SHARE"
   | "DATASET_CREATE_DASHBOARD"
   | "REPORT_CREATE"
+  | "REPORT_EXPORT"
+  | "REPORT_DELETE"
+  | "REPORT_DELETE_OWN"
   | "REPORT_SCHEDULE"
 
 const ROLE_HOME = /^\/(owner|organization-admin|manager|analyst|viewer)\/dashboard/

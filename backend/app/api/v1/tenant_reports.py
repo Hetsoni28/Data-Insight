@@ -126,7 +126,8 @@ async def get_report_stats(
 
         # Success rate (exclude still-generating from denominator)
         completed = ready_count + error_count
-        success_rate = round((ready_count / completed * 100), 1) if completed > 0 else 100.0
+        # None until a report has finished: no rate is better than an invented 100%
+        success_rate = round((ready_count / completed * 100), 1) if completed > 0 else None
 
         # Avg generation time from ready reports (updated_at - created_at)
         time_stmt = select(
@@ -272,6 +273,8 @@ async def list_reports(
                 "created_at": r.created_at.isoformat(),
                 "output_size_bytes": r.output_size_bytes or 0,
                 "dataset_id": str(r.dataset_id) if r.dataset_id else None,
+                # Lets the page offer "Delete" to people who may only delete their own
+                "created_by_id": str(r.created_by_id) if r.created_by_id else None,
             },
         )
 
@@ -374,23 +377,22 @@ async def get_report_insights(
 
         try:
             data = json.loads(content)
-        except Exception:
-            data = {
-                "executive_summary": "Report analyzed successfully.",
-                "key_findings": ["Data processed", "Metrics calculated"],
-                "trends": ["Stable performance"],
-                "anomalies": ["No critical anomalies"],
-                "risks": ["Standard operational risks"],
-                "opportunities": ["Optimize workflows"],
-                "recommendations": ["Monitor performance regularly"],
-            }
+        except ValueError:
+            data = None
+        # Never made-up notes: without a readable answer the page says that it did not work
+        if not isinstance(data, dict):
+            raise HTTPException(
+                status_code=502, detail="AI could not write notes this time. Please try again.",
+            )
 
         return {"status": "success", "data": data}
-    except Exception as e:
-        import traceback
-
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Report notes failed")
+        raise HTTPException(
+            status_code=500, detail="AI could not write notes this time. Please try again.",
+        )
 
 
 @router.get(
@@ -453,14 +455,34 @@ async def get_report_activities(
         )
 
         audit_res = await db.execute(audit_stmt)
+        logs = audit_res.scalars().all()
+        # Who did it and to which report, so the list can say it in words
+        people = await users_by_id(db, (log.user_id for log in logs))
+        report_ids = set()
+        for log in logs:
+            try:
+                report_ids.add(uuid.UUID(log.resource_id or ""))
+            except ValueError:
+                pass
+        titles = {}
+        if report_ids:
+            rows = await db.execute(
+                select(Report.id, Report.title).where(
+                    Report.id.in_(report_ids), Report.tenant_id == tenant_id,
+                ),
+            )
+            titles = {str(row.id): row.title for row in rows}
         audit_logs = []
-        for log in audit_res.scalars().all():
+        for log in logs:
+            person = people.get(log.user_id)
             audit_logs.append(
                 {
                     "id": str(log.id),
                     "action": log.action,
                     "created_at": log.created_at.isoformat(),
                     "type": "audit",
+                    "user": (person.full_name or person.email) if person else None,
+                    "report": titles.get(log.resource_id or ""),
                 },
             )
 

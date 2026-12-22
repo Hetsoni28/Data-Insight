@@ -249,6 +249,46 @@ async def test_insights_are_never_invented(client, in_workspace, sales, monkeypa
     }
 
 
+async def test_report_notes_are_never_invented(client, in_workspace, new_report, monkeypatch):
+    from app.services.ai_service import AIService
+
+    async def answer(self, **kwargs):
+        return {"answer": "Not the JSON that was asked for."}
+
+    monkeypatch.setattr(AIService, "copilot_chat", answer)
+    report = await new_report()
+    res = await client.get(
+        f"{API}/tenant-reports/{report.id}/insights", headers=in_workspace("analyst"),
+    )
+    assert res.status_code == 502
+    assert "Stable performance" not in res.text
+
+
+async def test_report_success_rate_waits_for_a_finished_report(client, in_workspace, new_report):
+    await new_report(status=ReportStatus.generating, progress=10)
+    res = await client.get(f"{API}/tenant-reports/stats", headers=in_workspace("analyst"))
+    assert res.status_code == 200, res.text
+    assert res.json()["data"]["success_rate"] is None
+
+
+async def test_report_activity_names_the_person_and_report(
+    client, test_db, world, in_workspace, new_report,
+):
+    from app.models.audit_log import AuditLog
+
+    report = await new_report(title="March numbers")
+    test_db.add(AuditLog(
+        tenant_id=world.acme.id, user_id=world.users["manager"].id, action="report.export",
+        resource_type="report", resource_id=str(report.id),
+    ))
+    await test_db.commit()
+    res = await client.get(f"{API}/tenant-reports/activities", headers=in_workspace("viewer"))
+    assert res.status_code == 200, res.text
+    step = next(s for s in res.json()["data"]["audit_logs"] if s["action"] == "report.export")
+    assert step["report"] == "March numbers"
+    assert step["user"] == (world.users["manager"].full_name or world.users["manager"].email)
+
+
 async def test_ai_excel_uses_the_answer_of_the_ai(test_db, world, sales, monkeypatch):
     import polars as pl
 

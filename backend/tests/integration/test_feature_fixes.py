@@ -397,6 +397,16 @@ async def test_delete_report_permissions(
     assert report.is_deleted is allowed
 
 
+async def test_report_list_says_who_made_each_report(
+    client, world, in_workspace, new_report,
+):
+    report = await new_report("analyst")
+    res = await client.get(f"{API}/tenant-reports", headers=in_workspace("viewer"))
+    assert res.status_code == 200, res.text
+    listed = next(r for r in res.json()["data"] if r["id"] == str(report.id))
+    assert listed["created_by_id"] == str(world.users["analyst"].id)
+
+
 @pytest.mark.parametrize(
     ("role", "creator", "allowed"),
     [
