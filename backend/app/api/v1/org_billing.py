@@ -5,6 +5,7 @@ import stripe
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_org_admin, get_db
@@ -138,8 +139,17 @@ async def _get_or_create_tenant_contract(
         deployment_model="Hosted by Data Insight",
         notes=f"Contract for {tenant.name}.",
     )
-    db.add(contract)
-    await db.commit()
+    try:
+        db.add(contract)
+        await db.commit()
+    except (IntegrityError, OperationalError):
+        # Another request of the same page made it first: use that one
+        await db.rollback()
+        await db.refresh(tenant)  # the rollback expired it, and callers still read it
+        made = await db.scalar(newest)
+        if made is None:
+            raise
+        return made
     await db.refresh(contract)
     return contract
 

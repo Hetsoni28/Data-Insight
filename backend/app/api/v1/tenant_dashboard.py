@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -26,6 +27,7 @@ from app.models.user_session import UserSession
 # but adding try/except and dynamic status logic.
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 # ─── OVERVIEW ──────────────────────────────────────────────────────────────────
@@ -254,17 +256,18 @@ async def get_dashboard_charts(
     try:
         tenant_id = current_user.tenant_id
         now = datetime.now(timezone.utc)
-        thirty_days_ago = now - timedelta(days=30)
+        # The last 30 days, today included
+        first_day = (now - timedelta(days=29)).replace(hour=0, minute=0, second=0, microsecond=0)
 
         # AI Usage grouping
         ai_stmt = (
             select(
-                func.date_trunc("day", AITokenUsage.created_at).label("day"),
+                func.date(AITokenUsage.created_at).label("day"),
                 func.count(AITokenUsage.id).label("count"),
             )
             .where(
                 AITokenUsage.tenant_id == tenant_id,
-                AITokenUsage.created_at >= thirty_days_ago,
+                AITokenUsage.created_at >= first_day,
             )
             .group_by(text("1"))
             .order_by(text("1"))
@@ -283,10 +286,10 @@ async def get_dashboard_charts(
         # Reports grouping
         reports_stmt = (
             select(
-                func.date_trunc("day", Report.created_at).label("day"),
+                func.date(Report.created_at).label("day"),
                 func.count(Report.id).label("count"),
             )
-            .where(Report.tenant_id == tenant_id, Report.created_at >= thirty_days_ago)
+            .where(Report.tenant_id == tenant_id, Report.created_at >= first_day)
             .group_by(text("1"))
             .order_by(text("1"))
         )
@@ -304,12 +307,12 @@ async def get_dashboard_charts(
         # Storage grouping (cumulative approximation based on dataset creation)
         storage_stmt = (
             select(
-                func.date_trunc("day", Dataset.created_at).label("day"),
+                func.date(Dataset.created_at).label("day"),
                 func.sum(Dataset.file_size_bytes).label("bytes"),
             )
             .where(
                 Dataset.tenant_id == tenant_id,
-                Dataset.created_at >= thirty_days_ago,
+                Dataset.created_at >= first_day,
                 Dataset.is_deleted == False,
             )
             .group_by(text("1"))
@@ -329,7 +332,7 @@ async def get_dashboard_charts(
         # Build dense 30-day array
         chart_data = []
         for i in range(30):
-            target_date = thirty_days_ago + timedelta(days=i)
+            target_date = first_day + timedelta(days=i)
             date_str = target_date.strftime("%Y-%m-%d")
             display_str = target_date.strftime("%b %d")
 
@@ -347,6 +350,7 @@ async def get_dashboard_charts(
 
         return {"status": "success", "data": chart_data}
     except Exception:
+        logger.exception("[dashboard] Chart data failed")
         raise HTTPException(
             status_code=500, detail="An error occurred while fetching chart data.",
         )

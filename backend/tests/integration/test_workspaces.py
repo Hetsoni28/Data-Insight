@@ -55,3 +55,24 @@ async def test_an_empty_workspace_can_be_deleted_by_an_admin_only(client, test_d
         f"{API}/workspaces/overview", headers=world.headers("org_admin"),
     )).json()["data"]]
     assert names == ["w"]
+
+
+async def test_dashboard_chart_covers_the_last_30_days_with_today(client, test_db, world):
+    from datetime import datetime, timezone
+
+    from app.models.report import Report
+
+    ds = await world.dataset(world.acme)
+    test_db.add(Report(
+        tenant_id=world.acme.id, workspace_id=world.workspace.id, dataset_id=ds.id,
+        created_by_id=world.users["org_admin"].id, title="Today", report_type="excel", status="ready",
+    ))
+    await test_db.commit()
+
+    res = await client.get(f"{API}/tenant-dashboard/charts", headers=world.headers("viewer"))
+    assert res.status_code == 200, res.text
+    days = res.json()["data"]
+    assert len(days) == 30
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    assert days[-1]["full_date"] == today
+    assert days[-1]["reports"] == 1
