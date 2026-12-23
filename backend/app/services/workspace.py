@@ -230,7 +230,17 @@ class WorkspaceService:
         )
         rp_count = await self.session.scalar(rp_query) or 0
 
-        # Count members (all users in the tenant)
+        # AI requests made on this workspace's datasets
+        from app.models.ai_token_usage import AITokenUsage
+
+        ai_query = select(func.count(AITokenUsage.id)).where(
+            AITokenUsage.dataset_id.in_(
+                select(Dataset.id).where(Dataset.workspace_id == workspace_id),
+            ),
+        )
+        ai_count = await self.session.scalar(ai_query) or 0
+
+        # Members: everyone active in the organization (workspaces have no own members)
         mem_query = select(func.count(UserModel.id)).where(
             UserModel.tenant_id == actor.tenant_id, UserModel.is_active == True,
         )
@@ -239,6 +249,6 @@ class WorkspaceService:
         return {
             "datasets_count": ds_count,
             "reports_count": rp_count,
-            "ai_analyses_count": rp_count,  # Proxy for now
+            "ai_analyses_count": ai_count,
             "members_count": mem_count,
         }

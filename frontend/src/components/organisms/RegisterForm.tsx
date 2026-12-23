@@ -144,7 +144,7 @@ export function RegisterForm() {
                 <SubmitButton loading={loading} loadingText="Sending request…">Send request</SubmitButton>
               </Item>
             </form>
-            <Item className="mt-8 border-t border-slate-100 pt-6 text-center text-[13.5px] text-slate-500">
+            <Item className="mt-6 border-t border-slate-100 pt-5 text-center text-[13.5px] text-slate-500">
               Already have an account?{" "}
               <Link href="/login" className="inline-flex min-h-6 items-center rounded font-medium text-slate-900 underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-emerald-500/40">Sign in</Link>
             </Item>

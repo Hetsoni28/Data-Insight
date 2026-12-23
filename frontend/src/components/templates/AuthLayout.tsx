@@ -36,7 +36,7 @@ export function AuthLayout({ children, variant, orgName, role }: AuthLayoutProps
           </Link>
         </motion.header>
 
-        <main className="flex flex-1 items-center justify-center py-10">
+        <main className="flex flex-1 items-center justify-center py-6 sm:py-8">
           <div className="w-full max-w-[400px]">{children}</div>
         </main>
 

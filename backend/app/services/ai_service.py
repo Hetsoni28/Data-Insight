@@ -263,14 +263,41 @@ class AIService:
             f"User Question: {clean_question}\nAnalyst:"
         )
 
+        usage: dict[str, Any] = {}
+        answer = ""
+        started = time.perf_counter()
         async for chunk in self.router.generate_stream(
             prompt=prompt,
             task_type="chat",
             preferred_provider=preferred_provider,
             temperature=0.3,
             max_tokens=2048,
+            usage=usage,
         ):
+            answer += chunk
             yield chunk
+
+        # Count the tokens like every other AI call. A streamed reply runs after the
+        # request's own commit, so save it here.
+        if tenant_id:
+            provider = str(usage.get("provider") or "unknown")
+            model = str(usage.get("model") or "unknown")
+            prompt_tokens = int(usage.get("prompt_tokens") or len(prompt) // 4)
+            completion_tokens = int(usage.get("completion_tokens") or len(answer) // 4)
+            maker = self.router.get_provider(provider)
+            await self._track_tokens(
+                tenant_id=tenant_id,
+                user_id=actor.id if actor else None,
+                provider=provider,
+                model=model,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                feature="copilot_chat",
+                cost_usd=maker.calculate_cost(model, prompt_tokens, completion_tokens) if maker else 0.0,
+                latency_ms=round((time.perf_counter() - started) * 1000, 2),
+                dataset_id=dataset_id,
+            )
+            await self.session.commit()
 
     async def nl_query(
         self,

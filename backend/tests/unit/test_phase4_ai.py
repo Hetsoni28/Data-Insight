@@ -319,8 +319,10 @@ class TestAIService:
 
         async def mock_stream(*args, **kwargs):
             chunks = ["Here ", "is ", "your ", "data ", "insight."]
+            kwargs["usage"].update(provider="groq", model="openai/gpt-oss-120b")
             for c in chunks:
                 yield c
+            kwargs["usage"].update(prompt_tokens=30, completion_tokens=5)
 
         with patch.object(ai_svc.router, "generate_stream", side_effect=mock_stream):
             collected = []
@@ -332,6 +334,15 @@ class TestAIService:
 
             full_text = "".join(collected)
             assert full_text == "Here is your data insight."
+
+            # The tokens are counted like every other AI call
+            from sqlalchemy import select
+            from app.models.ai_token_usage import AITokenUsage
+
+            row = (await test_db.execute(
+                select(AITokenUsage).where(AITokenUsage.feature == "copilot_chat"),
+            )).scalars().one()
+            assert (row.prompt_tokens, row.completion_tokens) == (30, 5)
 
 
 # ==============================================================================

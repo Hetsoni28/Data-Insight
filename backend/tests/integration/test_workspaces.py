@@ -76,3 +76,25 @@ async def test_dashboard_chart_covers_the_last_30_days_with_today(client, test_d
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     assert days[-1]["full_date"] == today
     assert days[-1]["reports"] == 1
+
+
+async def test_workspace_stats_count_real_ai_requests(client, test_db, world):
+    from app.models.ai_token_usage import AITokenUsage
+    from app.models.report import Report
+
+    ds = await world.dataset(world.acme)
+    test_db.add(Report(
+        tenant_id=world.acme.id, workspace_id=world.workspace.id, dataset_id=ds.id,
+        created_by_id=world.users["org_admin"].id, title="R", report_type="excel", status="ready",
+    ))
+    test_db.add(AITokenUsage(
+        tenant_id=world.acme.id, user_id=world.users["analyst"].id, dataset_id=ds.id,
+        model="m", prompt_tokens=1, completion_tokens=1, total_tokens=2, feature="copilot_chat",
+    ))
+    await test_db.commit()
+
+    res = await client.get(f"{API}/workspaces/{world.workspace.id}/stats", headers=world.headers("viewer"))
+    assert res.status_code == 200, res.text
+    stats = res.json()
+    assert stats["reports_count"] == 1
+    assert stats["ai_analyses_count"] == 1  # one AI request, not a copy of the reports

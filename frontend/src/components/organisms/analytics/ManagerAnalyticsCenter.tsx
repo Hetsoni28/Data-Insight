@@ -72,28 +72,28 @@ export function ManagerAnalyticsCenter() {
   const { data: kpiRes, isLoading: loadingKpis, isFetching, error, dataUpdatedAt, refetch: refetchKpis } = useQuery({
     queryKey: ['analytics-kpis', activeWs?.id, activeDatasetId],
     queryFn: () => AnalyticsService.getKpis(activeWs!.id, activeDatasetId),
-    enabled: !!activeWs?.id,
+    enabled: !!activeWs?.id && !loadingDatasets, // wait for the dataset choice
   });
 
   const { data: trendRes, isLoading: loadingTrends, refetch: refetchTrends } = useQuery({
     queryKey: ['analytics-trends', activeWs?.id, activeDatasetId],
     queryFn: () => AnalyticsService.getTrends(activeWs!.id, activeDatasetId),
-    enabled: !!activeWs?.id,
+    enabled: !!activeWs?.id && !loadingDatasets, // wait for the dataset choice
   });
 
   const { data: perfRes, isLoading: loadingPerf, refetch: refetchPerf } = useQuery({
     queryKey: ['analytics-perf', activeWs?.id, activeDatasetId],
     queryFn: () => AnalyticsService.getPerformance(activeWs!.id, activeDatasetId),
-    enabled: !!activeWs?.id,
+    enabled: !!activeWs?.id && !loadingDatasets, // wait for the dataset choice
   });
 
   const { data: anomalyRes, isLoading: loadingAnomalies, refetch: refetchAnomalies } = useQuery({
     queryKey: ['analytics-anomalies', activeWs?.id, activeDatasetId],
     queryFn: () => AnalyticsService.getAnomalies(activeWs!.id, activeDatasetId),
-    enabled: !!activeWs?.id,
+    enabled: !!activeWs?.id && !loadingDatasets, // wait for the dataset choice
   });
 
-  const loading = loadingKpis || loadingTrends || loadingPerf || loadingAnomalies;
+  const loading = loadingDatasets || loadingKpis || loadingTrends || loadingPerf || loadingAnomalies;
   const refreshing = isFetching;
   const refetch = () => {
     void refetchKpis();
