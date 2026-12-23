@@ -136,7 +136,7 @@
   --chart-5: #A7F3D0;
 
   --series-1: #10b981;
-  --series-2: #d97706;
+  --series-2: #fbbf24; /* lighter than series-1, so colour-blind people can tell them apart */
   --series-3: #3987e5;
   --series-4: #d55181;
   --series-5: #9085e9;
@@ -173,9 +173,13 @@
 
   /* Focus rings → emerald (replaces browser blue) */
   /* data-own-focus: the element (or its box) draws its own focus style */
+  /* A solid outline that is easy to see (3:1 or more on every surface); utilities may move its offset */
   *:focus-visible:not([data-own-focus]) {
-    outline-color: #10B981 !important;
-    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15) !important;
+    outline: 2px solid #047857 !important;
+    outline-offset: 2px;
+  }
+  .dark *:focus-visible:not([data-own-focus]) {
+    outline-color: #34d399 !important;
   }
 
   /* Text selection → emerald tint */

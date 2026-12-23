@@ -1,9 +1,10 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import type { SuggestionItem } from "@/lib/ai.service"
 import { useWorkspaceStore } from "@/store/workspaceStore"
-import { useCan, useHome } from "../access"
+import { useCan, useHome, usePermissionsKnown } from "../access"
 import { Composer } from "../chat/Composer"
 import { useOwnerData, type Page } from "../data"
 import { Empty, FilterSelect, Loading, Notice, OwnerPage, PageLink, Panel, PrimaryButton } from "../ui"
@@ -18,8 +19,15 @@ const QUESTIONS = [
   "Are there unusual or missing values?",
 ]
 
-function Conversation({ datasetId, savedId, onSaved }: { datasetId: string; savedId?: string; onSaved: (id: string) => void }) {
+function Conversation({ datasetId, savedId, onSaved, ask }: { datasetId: string; savedId?: string; onSaved: (id: string) => void; ask?: string }) {
   const chat = useTeamChat({ savedId, datasetId, onSaved })
+  // A question typed on the home page is sent once, as soon as the chat is open
+  const asked = useRef(false)
+  useEffect(() => {
+    if (!ask || savedId || asked.current) return
+    asked.current = true
+    chat.send(ask)
+  }, [ask, savedId, chat])
   const suggested = useOwnerData<{ suggestions: SuggestionItem[] }>(`/ai/suggestions/${datasetId}`, undefined, { enabled: !!datasetId })
   const questions = suggested.data?.suggestions?.slice(0, 4).map((s) => s.question) ?? QUESTIONS
   const end = useRef<HTMLDivElement>(null)
@@ -33,7 +41,7 @@ function Conversation({ datasetId, savedId, onSaved }: { datasetId: string; save
             <div>
               <h2 className="text-base font-semibold text-foreground">Ask about your data</h2>
               <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-                Answers about your files are worked out from every row, often with a chart or key figures. General questions are answered too. Check important numbers before you share them.
+                Answers about your datasets are worked out from every row, often with a chart or key figures. General questions are answered too. Check important numbers before you share them.
               </p>
               <ul className="mt-5 divide-y divide-border border-y border-border text-sm">
                 {questions.map((question) => (
@@ -61,17 +69,27 @@ function Conversation({ datasetId, savedId, onSaved }: { datasetId: string; save
 export function TeamChat() {
   const home = useHome()
   const can = useCan()
+  const known = usePermissionsKnown()
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  // From the home page: ?q=<question>, asked about all datasets. It is read once and then taken off the address.
+  const [ask] = useState(() => searchParams.get("q")?.trim() || "")
+  useEffect(() => { if (ask) router.replace(pathname, { scroll: false }) }, [ask, router, pathname])
   const workspace = useWorkspaceStore((state) => state.activeWs)
   const list = useOwnerData<Page<{ id: string; name: string; status: string }>>(
     "/tenant-datasets/", { limit: 100, workspace_id: workspace?.id }, { enabled: !!workspace },
   )
   const ready = list.data?.data.filter((d) => d.status === "ready") ?? []
-  const [chosen, setChosen] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<string | null>(ask ? "" : null)
   // The first ready dataset, until the person picks another one or "All datasets"
   const datasetId = chosen !== null && (chosen === "" || ready.some((d) => d.id === chosen)) ? chosen : ready[0]?.id ?? ""
   // A new number starts an empty chat, also if one is open already
   const [chat, setChat] = useState<{ key: string | number; id?: string }>({ key: 0 })
 
+  if (!known) {
+    return <OwnerPage title="AI Copilot"><Panel><Loading rows={6} /></Panel></OwnerPage>
+  }
   if (!can("AI_CHAT")) {
     return (
       <OwnerPage title="AI Copilot">
@@ -83,7 +101,7 @@ export function TeamChat() {
   return (
     <OwnerPage
       title="AI Copilot"
-      description={workspace ? `Questions about the files in ${workspace.name}.` : "Questions about your files."}
+      description={workspace ? `Questions about the datasets in ${workspace.name}.` : "Questions about your datasets."}
       actions={
         <>
           {ready.length > 0 && (
@@ -100,7 +118,7 @@ export function TeamChat() {
       {list.data && !ready.length && (
         <Notice>
           No file in this workspace is ready yet, so answers cannot use your data.{" "}
-          {can("DATASET_UPLOAD") ? <PageLink href={`${home}/upload-dataset`}>Upload a file</PageLink> : "Ask your team to upload one."}
+          {can("DATASET_UPLOAD") ? <PageLink href={`${home}/upload-dataset`}>Upload dataset</PageLink> : "Ask your team to upload one."}
         </Notice>
       )}
       <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
@@ -113,7 +131,7 @@ export function TeamChat() {
         ) : (
           <Conversation
             key={`${datasetId}-${chat.key}`} datasetId={datasetId} savedId={chat.id}
-            onSaved={(id) => setChat((now) => ({ ...now, id }))}
+            onSaved={(id) => setChat((now) => ({ ...now, id }))} ask={chat.key === 0 ? ask : undefined}
           />
         )}
       </div>

@@ -15,14 +15,14 @@ import type { User as UserType } from "@/types"
 import { PageSkeleton } from "@/components/organisms/PageSkeleton"
 
 const MEMBER_NAV: { icon: typeof Users; label: string; href: string; permission?: string; allowedRoles: string[] }[] = [
-  { icon: LayoutDashboard, label: "Dashboard", href: "/dashboard", allowedRoles: ["organization-admin", "manager", "analyst", "viewer", "org_admin"] },
+  { icon: LayoutDashboard, label: "Home", href: "/dashboard", allowedRoles: ["organization-admin", "manager", "analyst", "viewer", "org_admin"] },
   
   { icon: Users, label: "Team Management", href: "/dashboard/team", allowedRoles: ["organization-admin", "org_admin"] },
   
   { icon: Database, label: "Datasets", href: "/dashboard/datasets", allowedRoles: ["organization-admin", "org_admin", "manager", "analyst", "viewer"] },
   { icon: UploadCloud, label: "Upload Dataset", href: "/dashboard/upload-dataset", permission: "DATASET_UPLOAD", allowedRoles: ["organization-admin", "org_admin", "manager", "analyst"] },
   
-  { icon: Brain, label: "AI Copilot", href: "/dashboard/ai", permission: "AI_CHAT", allowedRoles: ["organization-admin", "org_admin", "manager", "analyst"] },
+  { icon: Brain, label: "AI Copilot", href: "/dashboard/ai", permission: "AI_CHAT", allowedRoles: ["organization-admin", "org_admin", "manager", "analyst", "viewer"] },
   
   { icon: LayoutTemplate, label: "Dashboard Builder", href: "/dashboard/builder", allowedRoles: ["organization-admin", "org_admin", "manager", "analyst"] },
   

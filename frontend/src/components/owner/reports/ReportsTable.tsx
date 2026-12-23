@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useWorkspaceStore } from "@/store/workspaceStore"
 import { useCan } from "../access"
 import { useDebounced, useOwnerList } from "../data"
@@ -23,6 +24,10 @@ export function ReportsTable({ onNew }: { onNew: () => void }) {
   const [search, setSearch] = useState("")
   const [state, setState] = useState("")
   const [open, setOpen] = useState<Report | null>(null)
+  // ?open=<id> opens that report, for example from the home page
+  const router = useRouter()
+  const pathname = usePathname()
+  const linked = useSearchParams().get("open")
   const mayCreate = useCan()("REPORT_CREATE")
   const rights = useReportRights()
   const wanted = useDebounced(search.trim())
@@ -48,6 +53,11 @@ export function ReportsTable({ onNew }: { onNew: () => void }) {
     }] : []),
   ]
   const filtered = !!(wanted || state)
+  const shown = open ?? (linked ? list.rows?.find((one) => one.id === linked) ?? null : null)
+  const close = () => {
+    setOpen(null)
+    if (linked) router.replace(pathname, { scroll: false })
+  }
   return (
     <>
       <div className="flex flex-wrap gap-2">
@@ -63,7 +73,7 @@ export function ReportsTable({ onNew }: { onNew: () => void }) {
           ) : <Empty title="No reports yet">Reports that people in your organization make show up here.</Empty>}
         />
       </Panel>
-      {open && <ReportDrawer report={list.rows?.find((one) => one.id === open.id) ?? open} onClose={() => setOpen(null)} />}
+      {shown && <ReportDrawer report={list.rows?.find((one) => one.id === shown.id) ?? shown} onClose={close} />}
     </>
   )
 }

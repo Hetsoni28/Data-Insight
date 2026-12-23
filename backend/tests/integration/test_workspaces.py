@@ -115,3 +115,24 @@ async def test_workspace_stats_count_real_ai_requests(client, test_db, world):
     stats = res.json()
     assert stats["reports_count"] == 1
     assert stats["ai_analyses_count"] == 1  # one AI request, not a copy of the reports
+
+
+async def test_home_numbers_follow_the_open_workspace(client, test_db, world):
+    other = Workspace(tenant_id=world.acme.id, name="Other", slug="other")
+    test_db.add(other)
+    await test_db.commit()
+    await world.dataset(world.acme, name="Here", data_quality_score=91)
+    there = await world.dataset(world.acme, name="There")
+    there.workspace_id = other.id
+    await test_db.commit()
+
+    in_here = {**world.headers("viewer"), "x-workspace-id": str(world.workspace.id)}
+    data = (await client.get(f"{API}/tenant-dashboard/kpis", headers=in_here)).json()["data"]
+    assert data["datasets"]["total"] == 1
+    assert "productivity_score" not in data and "data_quality_score" not in data
+    rows = (await client.get(f"{API}/tenant-dashboard/datasets", headers=in_here)).json()["data"]
+    assert [(r["name"], r["quality"]) for r in rows] == [("Here", 91)]
+
+    # Without an open workspace it counts the whole organization
+    data = (await client.get(f"{API}/tenant-dashboard/kpis", headers=world.headers("viewer"))).json()["data"]
+    assert data["datasets"]["total"] == 2

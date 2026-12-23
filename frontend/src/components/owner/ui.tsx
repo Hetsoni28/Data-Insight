@@ -40,7 +40,7 @@ export function PrimaryButton({ className, ...props }: ButtonProps) {
   return (
     <Button
       size="lg"
-      className={cn("bg-emerald-700 px-3.5 text-white hover:bg-emerald-800 dark:bg-emerald-700 dark:hover:bg-emerald-600", className)}
+      className={cn("bg-emerald-700 px-3.5 text-white hover:bg-emerald-800 dark:bg-emerald-700 dark:hover:bg-emerald-800", className)}
       {...props}
     />
   )
@@ -106,6 +106,8 @@ export interface Stat {
   value: React.ReactNode
   note?: React.ReactNode
   tone?: "bad" | "warn"
+  /** Opens the page behind the number; the whole box is the link */
+  href?: string
 }
 
 const COLUMNS: Record<number, string> = {
@@ -129,9 +131,14 @@ export function StatStrip({ stats, loading, error, onRetry }: {
       {stats.map((stat, index) => (
         <div
           key={stat.label}
-          className={cn("bg-card px-4 py-3.5", stats.length === 5 && index === 0 && "max-lg:col-span-2")}
+          className={cn(
+            "bg-card px-4 py-3.5", stats.length === 5 && index === 0 && "max-lg:col-span-2",
+            stat.href && "relative hover:bg-muted/40 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-emerald-700 dark:has-[a:focus-visible]:outline-emerald-400",
+          )}
         >
-          <dt className="text-sm text-muted-foreground">{stat.label}</dt>
+          <dt className="text-sm text-muted-foreground">
+            {stat.href ? <Link href={stat.href} data-own-focus className="outline-none after:absolute after:inset-0">{stat.label}</Link> : stat.label}
+          </dt>
           <dd className="mt-1">
             {loading ? (
               <span className="block h-7 w-20 animate-pulse bg-muted motion-reduce:animate-none" />

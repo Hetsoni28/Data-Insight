@@ -9,6 +9,7 @@ from app.api.deps import (
     RequirePermission,
     RequireRole,
     get_current_active_tenant_user,
+    get_current_workspace,
     get_db,
 )
 from app.models.ai_token_usage import AITokenUsage
@@ -22,12 +23,18 @@ from app.models.report_bookmark import ReportBookmark
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.models.user_session import UserSession
+from app.models.workspace import Workspace
 
 # Re-using dict return types to avoid breaking the frontend which expects {"status": "success", "data": ...}
 # but adding try/except and dynamic status logic.
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+def _in(model, workspace: Workspace | None) -> list:
+    """Only rows of the open workspace, when one is open."""
+    return [model.workspace_id == workspace.id] if workspace else []
 
 
 # ─── OVERVIEW ──────────────────────────────────────────────────────────────────
@@ -86,8 +93,10 @@ async def get_dashboard_overview(
 async def get_dashboard_kpis(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(RequirePermission("DATASET_VIEW")),
+    workspace: Workspace | None = Depends(get_current_workspace),
 ):
-    """Dynamic metrics for the tenant including growth comparisons."""
+    """Counts for the home page. Datasets, reports and dashboards follow the open workspace;
+    people, storage and AI requests are for the whole organization (plan limits cover all of it)."""
     try:
         tenant_id = current_user.tenant_id
         now = datetime.now(timezone.utc)
@@ -108,7 +117,7 @@ async def get_dashboard_kpis(
         total_datasets = (
             await db.scalar(
                 select(func.count(Dataset.id)).where(
-                    Dataset.tenant_id == tenant_id, Dataset.is_deleted == False,
+                    Dataset.tenant_id == tenant_id, Dataset.is_deleted == False, *_in(Dataset, workspace),
                 ),
             )
             or 0
@@ -119,30 +128,27 @@ async def get_dashboard_kpis(
                     Dataset.tenant_id == tenant_id,
                     Dataset.is_deleted == False,
                     Dataset.created_at < thirty_days_ago,
+                    *_in(Dataset, workspace),
                 ),
             )
             or 0
         )
-        datasets_growth = (
-            (total_datasets - prev_datasets) / max(prev_datasets, 1)
-        ) * 100
 
         # 3. Reports
         total_reports = (
             await db.scalar(
-                select(func.count(Report.id)).where(Report.tenant_id == tenant_id),
+                select(func.count(Report.id)).where(Report.tenant_id == tenant_id, *_in(Report, workspace)),
             )
             or 0
         )
         prev_reports = (
             await db.scalar(
                 select(func.count(Report.id)).where(
-                    Report.tenant_id == tenant_id, Report.created_at < thirty_days_ago,
+                    Report.tenant_id == tenant_id, Report.created_at < thirty_days_ago, *_in(Report, workspace),
                 ),
             )
             or 0
         )
-        reports_growth = ((total_reports - prev_reports) / max(prev_reports, 1)) * 100
 
         # 4. Storage Used (bytes to MB)
         storage_used_bytes = (
@@ -175,14 +181,13 @@ async def get_dashboard_kpis(
             )
             or 0
         )
-        ai_growth = ((ai_requests - prev_ai_requests) / max(prev_ai_requests, 1)) * 100
 
         # 6. Additional Viewer Analytics
         start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
         total_dashboards = (
             await db.scalar(
                 select(func.count(Dashboard.id)).where(
-                    Dashboard.tenant_id == tenant_id, Dashboard.is_deleted == False,
+                    Dashboard.tenant_id == tenant_id, Dashboard.is_deleted == False, *_in(Dashboard, workspace),
                 ),
             )
             or 0
@@ -215,24 +220,16 @@ async def get_dashboard_kpis(
             or 0
         )
 
-        # Dynamic productivity and data quality score based on actual usage
-        productivity_score = min(
-            100, max(0, int(70 + (ai_growth / 10) + (reports_growth / 10))),
-        )
-        data_quality_score = min(100, max(0, int(75 + (datasets_growth / 5))))
-
         return {
             "status": "success",
             "data": {
                 "active_users": total_users,
                 "datasets": {
                     "total": total_datasets,
-                    "growth": round(datasets_growth, 1),
                     "new_30d": total_datasets - prev_datasets,
                 },
                 "reports": {
                     "total": total_reports,
-                    "growth": round(reports_growth, 1),
                     "new_30d": total_reports - prev_reports,
                 },
                 "dashboards": {"total": total_dashboards},
@@ -242,16 +239,14 @@ async def get_dashboard_kpis(
                 "storage_mb": storage_mb,
                 "ai_requests": {
                     "total": ai_requests,
-                    "growth": round(ai_growth, 1),
                     "previous_30d": prev_ai_requests,
                 },
-                "productivity_score": productivity_score,
-                "data_quality_score": data_quality_score,
             },
         }
     except Exception:
+        logger.exception("[dashboard] Counts failed")
         raise HTTPException(
-            status_code=500, detail="An error occurred while fetching KPIs.",
+            status_code=500, detail="The numbers could not be counted. Try again in a minute.",
         )
 
 
@@ -260,6 +255,7 @@ async def get_dashboard_kpis(
 async def get_dashboard_charts(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(RequirePermission("DATASET_VIEW")),
+    workspace: Workspace | None = Depends(get_current_workspace),
 ):
     """Returns 30-day aggregated chart data for charts with ZERO dummy data."""
     try:
@@ -298,7 +294,7 @@ async def get_dashboard_charts(
                 func.date(Report.created_at).label("day"),
                 func.count(Report.id).label("count"),
             )
-            .where(Report.tenant_id == tenant_id, Report.created_at >= first_day)
+            .where(Report.tenant_id == tenant_id, Report.created_at >= first_day, *_in(Report, workspace))
             .group_by(text("1"))
             .order_by(text("1"))
         )
@@ -361,7 +357,7 @@ async def get_dashboard_charts(
     except Exception:
         logger.exception("[dashboard] Chart data failed")
         raise HTTPException(
-            status_code=500, detail="An error occurred while fetching chart data.",
+            status_code=500, detail="The chart could not be drawn. Try again in a minute.",
         )
 
 
@@ -372,12 +368,14 @@ async def get_recent_datasets(
     limit: int = Query(5, ge=1, le=50),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(RequirePermission("DATASET_VIEW")),
+    workspace: Workspace | None = Depends(get_current_workspace),
 ):
     try:
         stmt = (
             select(Dataset)
             .where(
                 Dataset.tenant_id == current_user.tenant_id, Dataset.is_deleted == False,
+                *_in(Dataset, workspace),
             )
             .order_by(desc(Dataset.created_at))
             .offset(skip)
@@ -394,14 +392,16 @@ async def get_recent_datasets(
                     "rows": d.row_count or 0,
                     "columns": d.column_count or 0,
                     "status": d.status,
+                    "quality": d.data_quality_score,
                     "created_at": d.created_at,
                 }
                 for d in datasets
             ],
         }
     except Exception:
+        logger.exception("[dashboard] Newest datasets failed")
         raise HTTPException(
-            status_code=500, detail="An error occurred while fetching datasets.",
+            status_code=500, detail="The newest datasets could not be loaded. Try again in a minute.",
         )
 
 
@@ -412,11 +412,12 @@ async def get_recent_reports(
     limit: int = Query(5, ge=1, le=50),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(RequirePermission("DATASET_VIEW")),
+    workspace: Workspace | None = Depends(get_current_workspace),
 ):
     try:
         stmt = (
             select(Report)
-            .where(Report.tenant_id == current_user.tenant_id)
+            .where(Report.tenant_id == current_user.tenant_id, *_in(Report, workspace))
             .order_by(desc(Report.created_at))
             .offset(skip)
             .limit(limit)
@@ -437,8 +438,9 @@ async def get_recent_reports(
             ],
         }
     except Exception:
+        logger.exception("[dashboard] Newest reports failed")
         raise HTTPException(
-            status_code=500, detail="An error occurred while fetching reports.",
+            status_code=500, detail="The newest reports could not be loaded. Try again in a minute.",
         )
 
 

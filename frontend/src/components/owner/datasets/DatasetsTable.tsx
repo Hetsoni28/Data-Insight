@@ -16,7 +16,7 @@ interface Dataset {
   row_count: number | null; column_count: number | null; data_quality_score: number | null; updated_at: string; owner: { id: string | null; name: string }
 }
 
-const BUSY = ["uploading", "profiling"]
+export const BUSY = ["uploading", "profiling"]
 
 export function DatasetState({ status }: { status: string }) {
   if (BUSY.includes(status)) return <Status tone="neutral">Being read</Status>

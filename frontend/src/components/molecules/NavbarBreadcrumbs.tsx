@@ -52,7 +52,7 @@ export function NavbarBreadcrumbs() {
   parts.slice(2).forEach((segment, i) => {
     crumbs.push({ label: labelOf(segment), href: `${base}/${parts.slice(2, 3 + i).join("/")}` })
   })
-  if (crumbs.length === 1) crumbs.push({ label: "Overview", href: base })
+  if (crumbs.length === 1) crumbs.push({ label: isOwner ? "Overview" : "Home", href: base })
 
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">

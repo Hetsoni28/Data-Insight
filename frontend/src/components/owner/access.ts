@@ -35,5 +35,11 @@ export function useHome() {
  */
 export function useCan() {
   const permissions = useAuth().data?.permissions
-  return (permission: Permission) => !permissions || permissions.includes(permission)
+  // Nothing is offered until the permissions are known, so no button shows and then goes away
+  return (permission: Permission) => !!permissions && permissions.includes(permission)
+}
+
+/** Whether the person's permissions have loaded, so "your role does not include this" is not shown too early. */
+export function usePermissionsKnown() {
+  return !!useAuth().data?.permissions
 }

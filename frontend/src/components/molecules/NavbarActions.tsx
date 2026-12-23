@@ -70,7 +70,8 @@ export function NavbarActions({ onSearchClick, onUploadClick, showUploadButton =
           <Button
             onClick={handleUploadClick}
             disabled={loadingWs}
-            className="h-9 gap-2 rounded-md bg-slate-900 px-3 text-[13px] font-medium text-white shadow-sm hover:bg-slate-800 sm:px-3.5 dark:bg-white dark:text-slate-900 dark:hover:bg-zinc-200"
+            aria-label="Upload dataset"
+            className="h-9 gap-2 rounded-md bg-emerald-700 px-3 text-[13px] font-medium text-white shadow-sm hover:bg-emerald-800 sm:px-3.5 dark:bg-emerald-700 dark:hover:bg-emerald-800"
           >
             {loadingWs ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
             <span className="hidden sm:inline">Upload dataset</span>
