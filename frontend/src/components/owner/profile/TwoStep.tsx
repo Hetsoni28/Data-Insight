@@ -5,6 +5,7 @@ import Image from "next/image"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { disableMFA, enableMFA, setupMFA, type MFASetupResponse } from "@/lib/auth.service"
+import { useHome } from "../access"
 import { errorText, useOwnerAction } from "../data"
 import { Field, FormDialog, Panel, PrimaryButton, QuietButton, Status, TextInput } from "../ui"
 
@@ -22,9 +23,10 @@ export function TwoStep({ enabled }: { enabled: boolean }) {
       setStarting(false)
     }
   }
+  const why = useHome() === "/owner/dashboard" ? "Your account can manage every customer, so keep this on." : "Then a stolen password alone does not open your account."
   return (
     <Panel
-      title="Two-step sign-in" description="Besides your password, you enter a code from an app on your phone. Your account can manage every customer, so keep this on."
+      title="Two-step sign-in" description={`Besides your password, you enter a code from an app on your phone. ${why}`}
       actions={enabled
         ? <QuietButton onClick={() => setDisabling(true)}>Turn off</QuietButton>
         : <PrimaryButton disabled={starting} onClick={start}>{starting ? "One moment…" : "Turn on"}</PrimaryButton>}

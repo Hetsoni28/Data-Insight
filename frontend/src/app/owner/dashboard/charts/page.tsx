@@ -1,13 +1,7 @@
-import { ChartsTable } from "@/components/owner/saved-charts/ChartsTable"
-import { OwnerPage, PrimaryLink, RefreshButton } from "@/components/owner/ui"
+"use client"
 
-export default function ChartsPage() {
-  return (
-    <OwnerPage
-      title="Charts" description="Saved charts of the workspace that is open. Everybody in the workspace can see them."
-      actions={<><RefreshButton /><PrimaryLink href="/owner/dashboard/charts/new">Create chart</PrimaryLink></>}
-    >
-      <ChartsTable />
-    </OwnerPage>
-  )
+import { ChartsPage } from "@/components/owner/saved-charts/ChartsPage"
+
+export default function Charts() {
+  return <ChartsPage />
 }

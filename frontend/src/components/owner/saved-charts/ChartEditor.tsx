@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { ChartService } from "@/lib/services/chart.service"
+import { useHome } from "../access"
 import { useOwnerAction } from "../data"
 import { Field, OwnerPage, PageLink, Panel, PrimaryButton, QuietButton, SelectInput, TextInput } from "../ui"
 import { DataFields } from "../visual/DataFields"
@@ -11,11 +12,11 @@ import { Visual } from "../visual/Visual"
 import { kindOf, KINDS, type SavedChart } from "./chart"
 import { DeleteChart } from "./DeleteChart"
 
-const LIST = "/owner/dashboard/charts"
 
 /** Makes a new chart, or changes a saved one. The picture follows the settings right away. */
 export function ChartEditor({ chart }: { chart?: SavedChart }) {
   const router = useRouter()
+  const LIST = `${useHome()}/charts`
   const [name, setName] = useState(chart?.name ?? "")
   const [description, setDescription] = useState(chart?.description ?? "")
   const [kind, setKind] = useState<Kind>(chart ? kindOf(chart) : "bar")

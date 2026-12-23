@@ -13,16 +13,19 @@ const TYPES = {
   "image/*": [".png", ".jpg", ".jpeg"],
 }
 
-export function Composer({ disabled, answering, onSend, onStop }: {
+export function Composer({ disabled, answering, onSend, onStop, attach = true, placeholder = "Ask a question" }: {
   disabled: boolean
   answering: boolean
   onSend: (question: string, files: File[]) => void
   onStop: () => void
+  /** Off where the answer cannot read attached files */
+  attach?: boolean
+  placeholder?: string
 }) {
   const [text, setText] = useState("")
   const [files, setFiles] = useState<File[]>([])
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
-    noClick: true, noKeyboard: true, accept: TYPES, onDrop: (more) => setFiles((now) => [...now, ...more]),
+    noClick: true, noKeyboard: true, noDrag: !attach, accept: TYPES, onDrop: (more) => setFiles((now) => [...now, ...more]),
   })
   const ready = !disabled && !answering && (!!text.trim() || files.length > 0)
   const send = () => {
@@ -49,9 +52,9 @@ export function Composer({ disabled, answering, onSend, onStop }: {
           </ul>
         )}
         <div className="flex items-end gap-2">
-          <QuietButton type="button" aria-label="Attach files" title="Attach CSV, Excel, PDF or an image" onClick={open}><Paperclip aria-hidden /></QuietButton>
+          {attach && <QuietButton type="button" aria-label="Attach files" title="Attach CSV, Excel, PDF or an image" onClick={open}><Paperclip aria-hidden /></QuietButton>}
           <textarea
-            rows={1} value={text} disabled={disabled} aria-label="Your question" placeholder={isDragActive ? "Drop the files here" : "Ask a question"}
+            rows={1} value={text} disabled={disabled} aria-label="Your question" placeholder={isDragActive ? "Drop the files here" : placeholder}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send() } }}
             className="field-sizing-content max-h-40 min-h-9 flex-1 resize-none border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"

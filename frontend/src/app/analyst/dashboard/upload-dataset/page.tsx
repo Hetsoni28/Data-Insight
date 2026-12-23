@@ -1,10 +1,7 @@
 "use client"
-import dynamic from "next/dynamic"
 
+import { UploadPage } from "@/components/owner/upload/UploadPage"
 
-
-const DatasetIngestionWorkspace = dynamic(() => import('@/components/organisms/dataset-ingestion/DatasetIngestionWorkspace').then(m => m.DatasetIngestionWorkspace), { ssr: false })
-
-export default function AnalystUploadDatasetPage() {
-  return <DatasetIngestionWorkspace role="analyst" />
+export default function UploadDataset() {
+  return <UploadPage />
 }

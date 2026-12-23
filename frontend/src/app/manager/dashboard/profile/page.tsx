@@ -1,19 +1,7 @@
 "use client"
-import dynamic from "next/dynamic"
-;
 
+import { ProfilePage } from "@/components/owner/profile/ProfilePage"
 
-
-const ViewerProfileCenter = dynamic(() => import('@/components/organisms/profile/ViewerProfileCenter').then(m => m.ViewerProfileCenter), { ssr: false })
-
-;
-
-export default function ViewerProfilePage() {
-  return (
-    <div className="flex-1 p-6 lg:p-8 min-h-full overflow-y-auto">
-      <div className="max-w-7xl mx-auto min-h-full">
-        <ViewerProfileCenter />
-      </div>
-    </div>
-  );
+export default function Profile() {
+  return <ProfilePage />
 }

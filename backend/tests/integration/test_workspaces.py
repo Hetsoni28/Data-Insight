@@ -78,6 +78,23 @@ async def test_dashboard_chart_covers_the_last_30_days_with_today(client, test_d
     assert days[-1]["reports"] == 1
 
 
+async def test_dashboard_numbers_count_what_is_new_in_30_days(client, test_db, world):
+    from datetime import datetime, timedelta, timezone
+
+    old = await world.dataset(world.acme, name="Old")
+    await world.dataset(world.acme, name="New")
+    old.created_at = datetime.now(timezone.utc) - timedelta(days=40)
+    await test_db.commit()
+
+    res = await client.get(f"{API}/tenant-dashboard/kpis", headers=world.headers("viewer"))
+    assert res.status_code == 200, res.text
+    data = res.json()["data"]
+    assert data["datasets"]["total"] == 2
+    assert data["datasets"]["new_30d"] == 1
+    assert data["reports"]["new_30d"] == 0
+    assert data["ai_requests"]["previous_30d"] == 0
+
+
 async def test_workspace_stats_count_real_ai_requests(client, test_db, world):
     from app.models.ai_token_usage import AITokenUsage
     from app.models.report import Report

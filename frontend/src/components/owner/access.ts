@@ -5,6 +5,10 @@ import { useAuth } from "@/hooks/useAuth"
 
 /** The permissions the server checks (backend/app/permissions/roles.py) that change what a page offers. */
 export type Permission =
+  | "DATASET_UPLOAD"
+  | "DATASET_DELETE"
+  | "DATASET_DELETE_OWN"
+  | "AI_CHAT"
   | "DATASET_QUERY"
   | "DATASET_ANALYZE"
   | "DATASET_AI_EXCEL"

@@ -1,15 +1,7 @@
 "use client"
-import dynamic from "next/dynamic"
-import React from "react"
 
+import { ChartsPage } from "@/components/owner/saved-charts/ChartsPage"
 
-
-const AnalystChartsShell = dynamic(() => import('@/components/organisms/AnalystChartsShell').then(m => m.AnalystChartsShell), { ssr: false })
-
-export default function AnalystChartsPage() {
-  return (
-    <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-slate-950 overflow-hidden">
-      <AnalystChartsShell />
-    </div>
-  )
+export default function Charts() {
+  return <ChartsPage />
 }

@@ -227,7 +227,9 @@ export class AIService {
     onError?: OnError,
     sessionId?: string | null,
     onArtifact?: OnArtifact,
-    onStatus?: (status: string) => void
+    onStatus?: (status: string) => void,
+    /** Stops the answer: then onDone is called, not onError */
+    signal?: AbortSignal
   ) {
     const token = useAuthStore.getState().token ?? "";
     const { activeWs } = useWorkspaceStore.getState();
@@ -250,6 +252,7 @@ export class AIService {
           ...(activeWs?.id ? { "x-workspace-id": activeWs.id } : {})
         },
         body,
+        signal,
       });
 
       if (!response.ok) throw new Error(await readHttpError(response));
@@ -312,7 +315,8 @@ export class AIService {
       }
       onDone?.();
     } catch (error) {
-      if (onError) onError(error);
+      if (signal?.aborted) onDone?.();
+      else if (onError) onError(error);
     }
   }
 

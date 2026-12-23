@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { TenantService, type Tenant } from "@/lib/tenant.service"
+import { useHome } from "../access"
 import { useOwnerAction } from "../data"
 import { date, isUnlimited, number, plan } from "../format"
 import { Details, Field, PageLink, Panel, PrimaryButton, SelectInput, TextInput } from "../ui"
@@ -30,8 +31,13 @@ export function OrganizationForm({ organization }: { organization: Tenant }) {
 }
 
 export function OrganizationPlan({ organization: o }: { organization: Tenant }) {
+  const home = useHome()
+  const owner = home === "/owner/dashboard"
   return (
-    <Panel title="Plan" description="Plans, limits and invoices are managed under Subscriptions." actions={<PageLink href="/owner/dashboard/subscriptions">Open subscriptions</PageLink>}>
+    <Panel
+      title="Plan" description={owner ? "Plans, limits and invoices are managed under Subscriptions." : "Costs, invoices and requests for more are under Billing."}
+      actions={<PageLink href={owner ? `${home}/subscriptions` : `${home}/billing`}>{owner ? "Open subscriptions" : "Open billing"}</PageLink>}
+    >
       <Details items={[
         ["Plan", plan(o.plan)],
         ["People", isUnlimited(o.max_users, "users") ? "No limit" : `Up to ${number(o.max_users)}`],

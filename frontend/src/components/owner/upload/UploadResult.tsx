@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { useCan, useHome } from "../access"
 import { useOwnerData } from "../data"
 import { isBusy, type DatasetDetails } from "../datasets/detail/dataset"
 import { number } from "../format"
@@ -11,6 +12,8 @@ import { CleanCopy } from "./CleanCopy"
 /** What the server found in the file that was just uploaded. */
 export function UploadResult({ id, onAgain }: { id: string; onAgain: () => void }) {
   const router = useRouter()
+  const home = useHome()
+  const can = useCan()
   const [waiting, setWaiting] = useState(false)
   const { data, error, refetch } = useOwnerData<{ data: DatasetDetails }>(`/tenant-datasets/${id}`, undefined, {
     every: (loaded) => (!loaded || isBusy(loaded.data.status) ? 3_000 : waiting && !loaded.data.excel_url?.startsWith("clean_export::") ? 5_000 : false),
@@ -46,8 +49,8 @@ export function UploadResult({ id, onAgain }: { id: string; onAgain: () => void 
       />
       <Panel title={`${dataset.name} is ready`} description="You can look at the rows, make charts, ask for a summary and create reports.">
         <div className="flex flex-wrap gap-2">
-          <PrimaryButton onClick={() => router.push(`/owner/dashboard/datasets/${dataset.id}`)}>Open dataset</PrimaryButton>
-          {(!!double || !!empty) && <CleanCopy dataset={dataset} onWait={() => setWaiting(true)} />}
+          <PrimaryButton onClick={() => router.push(`${home}/datasets/${dataset.id}`)}>Open dataset</PrimaryButton>
+          {(!!double || !!empty) && can("DATASET_EXPORT") && <CleanCopy dataset={dataset} onWait={() => setWaiting(true)} />}
           {again}
         </div>
       </Panel>

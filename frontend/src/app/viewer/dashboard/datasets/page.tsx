@@ -1,10 +1,7 @@
 "use client"
-import dynamic from "next/dynamic"
 
+import { DatasetsPage } from "@/components/owner/datasets/DatasetsPage"
 
-
-const ViewerDatasetExplorer = dynamic(() => import('@/components/organisms/ViewerDatasetExplorer').then(m => m.ViewerDatasetExplorer), { ssr: false })
-
-export default function DatasetsPage() {
-  return <ViewerDatasetExplorer />
+export default function Datasets() {
+  return <DatasetsPage />
 }
