@@ -12,6 +12,7 @@ import { kindName } from "../reports/kinds"
 import { ReportState } from "../reports/ReportMenu"
 import { Empty, Loading, OwnerPage, PageLink, Panel, PrimaryLink, Problem, RefreshButton, StatStrip } from "../ui"
 import { AskBox } from "./AskBox"
+import { GetStarted } from "./GetStarted"
 import { OrgPanel } from "./OrgPanel"
 
 interface Overview { organization_name: string; subscription_plan: string | null }
@@ -73,6 +74,8 @@ export function TeamHome() {
   const k = kpis.data?.data
   const first = me?.full_name?.trim().split(/\s+/)[0]
   const space = workspace?.name
+  // A workspace without any dataset gets the first steps instead of zeros and empty lists
+  const fresh = k?.datasets.total === 0
   const totals = days.data?.data.reduce((sum, d) => ({ ai: sum.ai + d.ai_usage, reports: sum.reports + d.reports }), { ai: 0, reports: 0 })
 
   return (
@@ -86,6 +89,12 @@ export function TeamHome() {
         </>
       }
     >
+      {fresh ? (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <GetStarted workspace={space} admin={admin} />
+          {admin && <OrgPanel planName={o?.subscription_plan} />}
+        </div>
+      ) : (<>
       {can("AI_CHAT") && <AskBox workspace={space} />}
 
       <StatStrip
@@ -178,6 +187,7 @@ export function TeamHome() {
           ) : reports.error ? <Problem error={reports.error} onRetry={reports.refetch} /> : <div className="px-4 py-3"><Loading /></div>}
         </Panel>
       </div>
+      </>)}
     </OwnerPage>
   )
 }

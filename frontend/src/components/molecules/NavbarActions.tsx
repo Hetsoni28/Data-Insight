@@ -56,7 +56,7 @@ export function NavbarActions({ onSearchClick, onUploadClick, showUploadButton =
         type="button"
         onClick={onSearchClick}
         aria-label="Search"
-        className="rounded-md p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:hidden dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+        className="rounded-md p-2 max-sm:p-[13px] text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:hidden dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
       >
         <Search className="h-[18px] w-[18px]" />
       </button>
@@ -71,7 +71,7 @@ export function NavbarActions({ onSearchClick, onUploadClick, showUploadButton =
             onClick={handleUploadClick}
             disabled={loadingWs}
             aria-label="Upload dataset"
-            className="h-9 gap-2 rounded-md bg-emerald-700 px-3 text-[13px] font-medium text-white shadow-sm hover:bg-emerald-800 sm:px-3.5 dark:bg-emerald-700 dark:hover:bg-emerald-800"
+            className="h-9 max-sm:size-11 gap-2 rounded-md bg-emerald-700 px-3 text-[13px] font-medium text-white shadow-sm hover:bg-emerald-800 sm:px-3.5 dark:bg-emerald-700 dark:hover:bg-emerald-800"
           >
             {loadingWs ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
             <span className="hidden sm:inline">Upload dataset</span>

@@ -36,22 +36,25 @@ export function OwnerPage({ title, description, actions, children }: {
   )
 }
 
+/** On phones buttons and fields are 44px tall, the size a thumb hits reliably. */
+const TAP = "max-sm:h-11"
+
 export function PrimaryButton({ className, ...props }: ButtonProps) {
   return (
     <Button
       size="lg"
-      className={cn("bg-emerald-700 px-3.5 text-white hover:bg-emerald-800 dark:bg-emerald-700 dark:hover:bg-emerald-800", className)}
+      className={cn("bg-emerald-700 px-3.5 text-white hover:bg-emerald-800 dark:bg-emerald-700 dark:hover:bg-emerald-800", props.size !== "sm" && TAP, className)}
       {...props}
     />
   )
 }
 
 export function QuietButton({ className, ...props }: ButtonProps) {
-  return <Button variant="outline" size="lg" className={cn("px-3", className)} {...props} />
+  return <Button variant="outline" size="lg" className={cn("px-3", props.size !== "sm" && TAP, className)} {...props} />
 }
 
 export function DangerButton({ className, ...props }: ButtonProps) {
-  return <Button size="lg" className={cn("bg-red-700 px-3.5 text-white hover:bg-red-800", className)} {...props} />
+  return <Button size="lg" className={cn("bg-red-700 px-3.5 text-white hover:bg-red-800", props.size !== "sm" && TAP, className)} {...props} />
 }
 
 /** The main action of a page when it is a page of its own. */
@@ -313,7 +316,7 @@ export function SearchField({ value, onChange, placeholder }: { value: string; o
       <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
       <Input
         type="text" role="searchbox" value={value} placeholder={placeholder} aria-label={placeholder}
-        onChange={(event) => onChange(event.target.value)} className="h-9 bg-card px-8"
+        onChange={(event) => onChange(event.target.value)} className="h-9 bg-card px-8 max-sm:h-11"
       />
       {value && (
         <button type="button" onClick={() => onChange("")} aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground">
@@ -324,7 +327,7 @@ export function SearchField({ value, onChange, placeholder }: { value: string; o
   )
 }
 
-const SELECT = "h-9 border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-[#121212]"
+const SELECT = "h-9 max-sm:h-11 border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-[#121212]"
 
 export interface Option { value: string; label: string }
 
@@ -364,7 +367,7 @@ export function Field({ label, hint, children }: { label: string; hint?: React.R
 }
 
 export function TextInput({ className, ...props }: React.ComponentProps<"input">) {
-  return <Input className={cn("h-9", className)} {...props} />
+  return <Input className={cn("h-9 max-sm:h-11", className)} {...props} />
 }
 
 export function TextArea({ className, ...props }: React.ComponentProps<"textarea">) {

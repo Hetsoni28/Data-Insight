@@ -18,7 +18,7 @@ export default function Navbar({ onUploadClick, showUploadButton = true }: { onU
           type="button"
           onClick={() => openMenu(true)}
           aria-label="Open menu"
-          className="-ml-1 rounded-md p-2 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 md:hidden dark:text-slate-300 dark:hover:bg-white/10"
+          className="-ml-1 rounded-md p-2 max-sm:p-[13px] text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 md:hidden dark:text-slate-300 dark:hover:bg-white/10"
         >
           <Menu className="h-5 w-5" />
         </button>

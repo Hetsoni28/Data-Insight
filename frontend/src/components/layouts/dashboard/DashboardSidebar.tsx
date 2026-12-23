@@ -134,8 +134,11 @@ function useToggleKey(onToggle: () => void) {
   }, [onToggle])
 }
 
-/** The brand green, a touch lighter at the top so the sidebar has depth without effects. */
-const SURFACE = "bg-[#0b3d2b] bg-linear-to-b from-[#0e4532] via-[#0b3d2b] via-38% to-[#09351f]"
+/**
+ * The brand green, a touch lighter at the top so the sidebar has depth without effects.
+ * In dark mode a deep, quiet green, so it does not outshine the page next to it.
+ */
+const SURFACE = "bg-[#0b3d2b] bg-linear-to-b from-[#0e4532] via-[#0b3d2b] via-38% to-[#09351f] dark:bg-[#0a1a13] dark:from-[#0d2219] dark:via-[#0a1a13] dark:to-[#08150f]"
 
 export default function Sidebar(props: DashboardSidebarProps) {
   const pathname = usePathname()

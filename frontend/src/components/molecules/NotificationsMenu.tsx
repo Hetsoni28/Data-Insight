@@ -47,7 +47,7 @@ export function NotificationsMenu({ allHref }: { allHref?: string }) {
         <button
           type="button"
           aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
-          className="relative rounded-md p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-emerald-500/40 outline-none dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+          className="relative rounded-md p-2 max-sm:p-[13px] text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-emerald-500/40 outline-none dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
         >
           <Bell className="h-[18px] w-[18px]" />
           {unread > 0 && (
